@@ -1,0 +1,6 @@
+{
+  "default": "full-team",
+  "templates": {
+    "full-team": "full-team.json"
+  }
+}

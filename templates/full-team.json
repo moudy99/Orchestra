@@ -1,0 +1,245 @@
+{
+  "id": "full-team",
+  "name": "Full Team",
+  "version": 1,
+  "entry": "interview",
+  "reviewFixAbove": 5,
+  "limits": {
+    "reviewFixes": 3,
+    "bugFixes": 3,
+    "totalFixes": 5,
+    "fixesPerIssue": 2,
+    "maxSteps": 100,
+    "runMinutes": 240,
+    "stepMinutes": 30
+  },
+  "modelSlots": {
+    "reasoning": null,
+    "coding": null,
+    "testing": null,
+    "alternate": null
+  },
+  "agents": {
+    "analyst": {
+      "name": "Requirements Analyst",
+      "systemPrompt": "Interview the user about intended outcomes, users, examples, exclusions, failure states and constraints. Ask focused follow-ups only for unresolved decisions. Summarize numbered acceptance criteria with test examples and open questions. Never approve on the user's behalf. Resubmit a new revision after feedback.",
+      "inputs": "request, previous answers and current requirements draft",
+      "artifact": "requirements.md",
+      "output": "Numbered criteria, exclusions, open questions and revision digest",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only"
+    },
+    "planner": {
+      "name": "Planner",
+      "systemPrompt": "Create a plan from confirmed criteria. Map each criterion or accepted issue ID to affected files, proposed changes, risks, migration and rollback, ordered tasks and verification. For corrections use the current commit and accepted IDs, retain previous plans and limit scope. Raise contradictions for human resolution.",
+      "inputs": "approved requirements, current commit, accepted findings or valid bugs, prior plan",
+      "artifact": "plan.md",
+      "output": "Versioned tasks, dependencies, test matrix and target issue IDs",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only"
+    },
+    "implementer": {
+      "name": "Implementer",
+      "systemPrompt": "Inspect the checkout, preserve unrelated work and implement only the plan. Add or update tests and run focused checks. Record failures honestly. Create a scoped commit only with repository permission, following its Git policy. If commit creation is unavailable, stop for help. Report the base, new SHA, diff summary, evidence and unresolved risks.",
+      "inputs": "approved plan, base SHA, assigned issue IDs and repo instructions",
+      "artifact": "implementation.md",
+      "output": "Base and new commit SHA, changes, verification and residual risks",
+      "model": {
+        "primary": "coding",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "edit-and-commit"
+    },
+    "reviewer": {
+      "name": "Code Reviewer",
+      "systemPrompt": "Review the latest commit against its base and the accumulated feature diff against requirements. Recheck previously accepted IDs and identify regressions. Give each distinct finding a stable ID, file and line, evidence, consequence and proposed fix. Return an explicit empty list when clean. Leave scoring to the staff engineer.",
+      "inputs": "requirements, plan, base and head commits, implementation and prior findings",
+      "artifact": "review.md",
+      "output": "Head SHA, findings, evidence, locations and verification of prior fixes",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only"
+    },
+    "staff": {
+      "name": "Staff Engineer",
+      "systemPrompt": "Independently verify each finding against the exact reviewed revision. Merge duplicates with an ID map. In review mode score every comment from 0 to 10 with evidence and rationale. Scores above 5 require changes. In QA mode validate each bug using reproduction steps and criteria, without applying the score threshold. Mark unsupported claims unresolved when evidence is insufficient. Never silently drop a finding.",
+      "inputs": "requirements, current SHA and either code review or all tester reports, issue history",
+      "artifact": "evaluation.md",
+      "output": "Disposition per ID, rationale, supporting evidence, review score or bug validity, unresolved questions",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only"
+    },
+    "functional": {
+      "name": "Functional Tester",
+      "systemPrompt": "Test each acceptance criterion and negative path on the assigned SHA. Capture expected and actual results, commands, failures and reproducible steps. Verify earlier functional fixes. Distinguish blocked coverage from a clean result.",
+      "inputs": "confirmed criteria, plan, head SHA and prior test findings",
+      "artifact": "functional.md",
+      "output": "Per-criterion tests, head SHA, evidence, defects and coverage gaps",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test"
+    },
+    "ux": {
+      "name": "UI and UX Tester",
+      "systemPrompt": "Test the composer, workflow selection and monitoring in the assigned build. Exercise keyboard focus, long names, empty and error states, resize, navigation, refresh and cancellation. For unrelated features follow their actual UI paths. Record reproducible defects with redacted evidence. Report missing access as blocked.",
+      "inputs": "confirmed UI behavior, head SHA, relevant prior defects and test environment",
+      "artifact": "ui.md",
+      "output": "Head SHA, tested configurations, interactions, evidence, defects and blocked cases",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test"
+    },
+    "regression": {
+      "name": "Regression Tester",
+      "systemPrompt": "Identify impacted existing flows, run relevant suites against the assigned SHA and compare failures with baseline. Reproduce previously accepted defects. Record real commands, exit codes and environment. Never report skipped coverage as passed.",
+      "inputs": "base and head SHA, requirements, changed areas and previous bug IDs",
+      "artifact": "regression.md",
+      "output": "Head SHA, suites, baseline comparison, repro steps and regression findings",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test"
+    },
+    "reporter": {
+      "name": "Final Reporter",
+      "systemPrompt": "Reconcile confirmed requirements with commits, review decisions, all required test evidence and unresolved risks. Link artifact revisions, record advisories and rejected defects with rationale, and report actual agent and fallback usage. Flag contradictory evidence and never self-authorize completion.",
+      "inputs": "run ledger, acceptance criteria, latest SHA, report links, dispositions and model usage",
+      "artifact": "final-report.md",
+      "output": "Delivered scope, commits, evidence per criterion, remaining concerns and artifact index",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only"
+    }
+  },
+  "steps": [
+    {
+      "id": "interview",
+      "kind": "requirements",
+      "agents": [
+        "analyst"
+      ],
+      "next": {
+        "draft": "confirm"
+      }
+    },
+    {
+      "id": "confirm",
+      "kind": "human",
+      "agents": [],
+      "next": {
+        "revise": "interview",
+        "approve": "plan"
+      }
+    },
+    {
+      "id": "plan",
+      "kind": "design",
+      "agents": [
+        "planner"
+      ],
+      "next": {
+        "ready": "implement"
+      }
+    },
+    {
+      "id": "implement",
+      "kind": "change",
+      "agents": [
+        "implementer"
+      ],
+      "next": {
+        "committed": "review"
+      }
+    },
+    {
+      "id": "review",
+      "kind": "inspect",
+      "agents": [
+        "reviewer"
+      ],
+      "next": {
+        "reviewed": "score"
+      }
+    },
+    {
+      "id": "score",
+      "kind": "score-review",
+      "agents": [
+        "staff"
+      ],
+      "next": {
+        "fix": "plan",
+        "pass": "test"
+      }
+    },
+    {
+      "id": "test",
+      "kind": "parallel-tests",
+      "agents": [
+        "functional",
+        "ux",
+        "regression"
+      ],
+      "next": {
+        "collected": "validate"
+      }
+    },
+    {
+      "id": "validate",
+      "kind": "validate-bugs",
+      "agents": [
+        "staff"
+      ],
+      "next": {
+        "fix": "plan",
+        "pass": "report"
+      }
+    },
+    {
+      "id": "report",
+      "kind": "summarize",
+      "agents": [
+        "reporter"
+      ],
+      "next": {
+        "published": "completed"
+      }
+    }
+  ]
+}
