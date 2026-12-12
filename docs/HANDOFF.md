@@ -21,4 +21,4 @@
 
 **004-workflow-guide** · The offline walkthrough illustrates decisions with synthetic data. Keep its score threshold, roles and route in sync with the Full Team template. Test keyboard operation, mobile width and both sides of each gate.
 
-**006-review-gate** · [Progress](../specs/006-review-gate/progress.md) records the live provider check and simulated routes. Verify the required check on the bootstrap PR, then remove the bootstrap pin after rebase. Keep Neon disabled until a separate authorized trial. Follow the [operator guide](PR_REVIEW.md).
+**006-review-gate** · [Progress](../specs/006-review-gate/progress.md) records the live blocked review. Verify publication after both builds and scope, then remove the pin after rebase. Keep Neon disabled pending an authorized trial. See the [operator guide](PR_REVIEW.md).

@@ -26,12 +26,12 @@ Choose a valid model from the [OpenCode provider catalog](https://opencode.ai/do
 ## What actually runs
 
 1. Validation runs on opened, updated, reopened and ready-for-review PRs, and pushes to main. Both Ubuntu and Windows run `npm ci --ignore-scripts`, `npm run check`, `npm run build` and `node dist/scripts/demo.js`. This builds the TypeScript application that exists today. There is no desktop installer build yet.
-2. The [workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run) listener runs from the default branch after Validation or Spec scope completes. The reviewer waits until both validation jobs and scope have passed on the same commit. Runs for the same head are serialized.
+2. Validation includes the separate required `scope` job on PRs. One [listener](../.github/workflows/review-agent.yml) runs after the entire workflow succeeds. Its concurrency group covers publication and downstream writes for the head.
 3. The reviewer checks the repository, branch, exact head and open state. It reads changed files through the GitHub API without running PR content or accepting artifacts. Only text patches from the first 100 files within a combined 60,000-character budget are sent. It flags omitted files. A diff without usable text requires manual review.
 4. The trusted job checks the pinned OpenCode binary digest. The model runs in a temporary workspace with tool permissions denied and no GitHub token. It receives the trusted prompt and untrusted patch data. Review content goes to the provider you choose, including contributions from forks. Apply Actions approval and provider spending policies accordingly.
 5. The publisher rechecks the PR and posts up to eight numbered findings as a comment-only review. The gate checks the bot identity, published state, exact head and versioned decision for this base. Review reruns can reuse the same report. A new head, changed base or old report format needs a fresh review.
 
-The reviewer has no custom job or CLI timeout. GitHub runner limits still apply. For `zai-coding-plan/glm-5.3` the publisher asks for low reasoning effort and JSON output. Invalid or incomplete results still block merging.
+The reviewer uses GitHub runner limits. For `zai-coding-plan/glm-5.3` it requests low effort and JSON. If stalled, cancel the run in Actions. Verify there is no active reviewer or write before rerunning Validation on the current revision. Missing evidence still blocks merging.
 
 ## Merge requirements
 
@@ -51,13 +51,13 @@ Set the Actions variable `AUTO_MERGE_ENABLED=true` to let the [merge workflow](.
 
 Keep `IMPLEMENTER_ENABLED=false` for the initial rollout. A contributor must push corrections. No implementation secrets are needed in this mode.
 
-Before an authorized trial, confirm [Antigravity CLI authentication](https://antigravity.google/docs/install/?tab=cli) and model access for `IMPLEMENTER_MODEL=gemini-4-neon`. The [repair workflow](../.github/workflows/implement.yml) expects separate Actions secrets `GEMINI_API_KEY` and `REPAIR_PUSH_TOKEN`. Scope the latter to this repository with Contents read/write and no workflow editing permission. A separate token allows new PR checks to run after a fix [without the default token's workflow approval restriction](https://docs.github.com/en/actions/concepts/security/github_token).
+An authorized trial requires [Antigravity](https://antigravity.google/docs/install/?tab=cli), `IMPLEMENTER_MODEL=gemini-4-neon`, `GEMINI_API_KEY` and `REPAIR_PUSH_TOKEN`. Scope the token to this repository with Contents read/write and no workflow edits so pushes [trigger fresh checks](https://docs.github.com/en/actions/concepts/security/github_token).
 
-When explicitly enabled, the implementer receives blocking IDs, the review and eligible changed text files. It can propose replacements in existing source, test, script, documentation, spec and template files. It cannot update workflows. Unique replacements must cover every blocking ID. Unsupported files, excessive input, ineffective changes or three consecutive repair commits require human intervention. The publisher updates the same branch without force and posts DONE with the fix commit. Validation runs on the new commit in the normal unprivileged workflow. Only a new independent review can clear it.
+The [repair workflow](../.github/workflows/implement.yml) accepts exact replacements in eligible changed files for every blocking ID. It stops after three consecutive repair commits. DONE means a non-force update succeeded. Fresh validation and review are still required.
 
 ## Verify or recover
 
-During initial rollout only, a maintainer can pin an independently inspected owner commit in the repository variable `REVIEW_BOOTSTRAP_SHA`. Validation invokes the same publisher for that exact same-repository PR head after both builds. The publisher verifies scope too. It has no merge or repair job. Remove the variable after landing. Normal reviews run from main.
+For the first rollout only, pin the inspected owner revision in `REVIEW_BOOTSTRAP_SHA`. Validation runs the publisher after both builds and scope. Remove the pin after rebase.
 
 - Missing configuration produces a visible notice without a provider call. After configuring, rerun a successful PR validation on a current head or update the PR. Pushes to main do not trigger model reviews.
 - A failed or cancelled validation skips review. A stale or ambiguous PR skips publication. A provider error or malformed output fails the reviewer without a false all-clear. Check model spelling, provider compatibility and account limits before retrying.
