@@ -8,11 +8,13 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "check": "prettier --check src tests scripts && tsc --noEmit && node --test tests/*.test.ts && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
+    "check": "prettier --check src tests scripts && tsc --noEmit && npm run team:check && node --test tests/*.test.ts && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
     "test": "node --test tests/*.test.ts",
     "demo": "node scripts/demo.ts",
     "skills:sync": "node scripts/check-skills.mjs --sync",
-    "format": "prettier --write src tests scripts"
+    "format": "prettier --write src tests scripts",
+    "team:build": "node scripts/build-team.ts",
+    "team:check": "node scripts/build-team.ts --check"
   },
   "dependencies": {
     "zod": "4.6.7"

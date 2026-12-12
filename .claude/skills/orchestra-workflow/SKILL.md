@@ -3,7 +3,7 @@ name: orchestra-workflow
 description: Change the Full Team template, agent prompts, report contracts, model fallback selection, routing, retry budgets or simulation in Orchestra.
 ---
 
-Read templates/full-team.json and docs/FULL_TEAM.md. Trace the affected route through src/adapters/template.ts, src/domain/decisions.ts, src/application/replay.ts and tests/full-team.test.ts.
+Read templates/full-team/README.md, templates/full-team/workflow.json and docs/FULL_TEAM.md. Edit the authoring sources, then run npm run team:build. Do not manually edit generated templates/full-team.json. Trace the affected route through src/adapters/template.ts, src/domain/decisions.ts, src/application/replay.ts and tests/full-team.test.ts.
 
 - Keep agent text separate from routing. Reject malformed results and require exact decision coverage against the current revision. Human approval is bound to a draft.
 - Only scores above five return to planning. Every valid bug does. All edits need a new review and a complete fresh tester set. Keep counters monotonic across resume and fallback.

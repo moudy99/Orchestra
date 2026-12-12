@@ -42,7 +42,7 @@ These are initial defaults. A round can address multiple accepted IDs. Budgets a
 
 ## Configure a team
 
-Copy the template before editing. Keep its v1 built-in routes intact. Rename display names, edit instructions and bind a role to an available slot. To add a tester, create a unique agent with isolated-test permissions, report filename and instructions. Add its ID once to the test step. A later generic workflow spec will cover arbitrary graphs.
+Edit the [role library](../templates/full-team/README.md) and [authoring manifest](../templates/full-team/workflow.json). Run `npm run team:build` and review the generated JSON. Keep its v1 built-in routes intact. Rename display names, edit instructions and bind a role to an available slot. To add a tester, create a unique agent with isolated-test permissions, report filename and instructions. Add its ID once to the test step. A later generic workflow spec will cover arbitrary graphs.
 
 Model slots start as null. Example local bindings using illustrative IDs are shown below. Resolve IDs from the selected host and never store credentials in the template.
 
