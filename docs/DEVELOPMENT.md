@@ -71,3 +71,5 @@ Both assistants include orchestra-typescript, orchestra-zod, orchestra-react, or
 ## Authoring Full Team
 
 See [the library](../templates/full-team/README.md). Edit the manifest, definitions, system prompts or assigned skill files, then run `npm run team:build`. The output is the portable v1 JSON. `npm run team:check` compares it to the authoring files. Commit the source and generated file together. The prebuilt example requires no local model.
+
+Use npm run build and then node dist/scripts/demo.js to verify the emitted application. See [the reviewer guide](PR_REVIEW.md) for the CI sequence.

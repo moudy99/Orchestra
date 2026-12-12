@@ -16,3 +16,5 @@
 4. Keep each spec in its own branch and PR. Agent commits use Moudy-Agent alone without model attribution.
 
 **Unverified** · Live agents, actual system prompt support, provider limits, approval identity, streaming, real Git effects by the product, persistence, automatic composer integration and desktop installation.
+
+**003-pr-review** · See [the operations guide](PR_REVIEW.md). Local mock checks are separate from a real GitHub review. The repository owner must set the provider key and chosen model in Actions settings for live requests.

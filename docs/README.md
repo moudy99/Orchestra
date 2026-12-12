@@ -15,3 +15,5 @@
 | Spec discovery | [Spec register](../specs/README.md) | A branch adds or updates a spec |
 
 Use the spec register on the relevant branch for its requirements, plan, tasks and evidence. Pending work is visible in [open PRs](https://github.com/moudy99/Orchestra/pulls).
+
+See [PR validation and OpenCode](PR_REVIEW.md) for provider configuration, review limits and recovery.

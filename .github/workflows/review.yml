@@ -1,0 +1,63 @@
+name: Reviewer agent
+on:
+  workflow_run:
+    workflows: [Validation]
+    types: [completed]
+permissions: {}
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/check.yml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: review-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      # workflow_run uses the trusted default branch. Never checkout a PR here.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/review
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Find the exact open PR and fetch its diff as data
+        id: prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/review/github.mjs prepare
+      - name: Check reviewer configuration
+        if: steps.prepare.outputs.ready == 'true'
+        id: config
+        env:
+          PROVIDER_KEY: ${{ secrets.PROVIDER_KEY }}
+          MODEL: ${{ vars.MODEL }}
+        run: |
+          if [[ -z "$PROVIDER_KEY" || -z "$MODEL" ]]; then
+            echo "::notice::Review skipped. Configure the PROVIDER_KEY secret and MODEL variable."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install verified OpenCode CLI
+        if: steps.config.outputs.ready == 'true'
+        run: bash .github/review/install.sh
+      - name: Review without tools or repository credentials
+        if: steps.config.outputs.ready == 'true'
+        env:
+          PROVIDER_KEY: ${{ secrets.PROVIDER_KEY }}
+          MODEL: ${{ vars.MODEL }}
+          BASE_URL: ${{ vars.BASE_URL }}
+        run: node .github/review/run.mjs
+      - name: Recheck head and publish a comment-only review
+        if: steps.config.outputs.ready == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/review/github.mjs publish
