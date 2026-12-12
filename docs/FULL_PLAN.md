@@ -1,8 +1,8 @@
 # Orchestra · Your full engineering team inside T3 Code
 
-[Documentation index](README.md) · [Handoff](HANDOFF.md) · [Existing specs](../specs/README.md)
+[Documentation index](README.md) · [Handoff](HANDOFF.md) · [Delivery sequence and acceptance tests](DELIVERY.md) · [Existing specs](../specs/README.md)
 
-**Product plan · 12 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship.
+**Product plan · 12 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) breaks it into independently testable changes. Its work IDs are stable references for future specs. They reserve no branch numbers.
 
 A developer installs Orchestra once, opens their existing T3 project, chooses **Orchestra → Full Team** beside the model picker and describes a feature. They clarify the scope once, approve a specific draft, then follow real work in the thread. Every specialist receives the relevant evidence from the previous step. The developer finishes with a local, reviewed, tested change and a report that explains what was delivered, what remains uncertain and where to find the evidence.
 
@@ -16,7 +16,9 @@ A developer installs Orchestra once, opens their existing T3 project, chooses **
 | Where T3 ends and Orchestra starts | [Host proof](#host-proof) and [Architecture](#architecture) |
 | How someone starts, edits or follows a team | [Product journey](#product-journey) and [Workflow authoring](#workflow-authoring) |
 | Who receives which evidence and why work repeats | [Full Team](#full-team) and [Worked example](#worked-example) |
-| How to recover interrupted work | [Execution](#execution) |
+| What happens on limits, crashes, scope changes or concurrent writes | [Execution](#execution), [Models and permissions](#models-and-permissions) and [Workspace safety](#workspace-safety) |
+| How to persist, reopen, redact or delete a run | [Data and evidence](#data-and-evidence) |
+| What to build next and how to demonstrate it | [Delivery guide](DELIVERY.md) and [Release](#release) |
 
 ## Product boundaries
 
@@ -252,48 +254,128 @@ The starter also permits 100 step visits, 30 minutes per step and 240 total minu
 
 Stop early on repeated identical implementation content, a claimed fix with no relevant change, exhausted unique model choices, repeated unchanged evidence or an ambiguous external effect. Show the last safe head, outstanding IDs, attempts spent, provider state and specific options. A retry requires a reconciled operation. Changing approved scope creates a fresh draft. An explicit new run may reference the old run without hiding its history. A budget override must be a separately approved policy change and remains outside the first release.
 
-## Delivery sequence
+## Models and permissions
 
-### Provider execution and approval
+Resolve each assignment before first dispatch. The template names logical slots. The project maps them to available provider instances, model identifiers and supported options. A step override wins over its role default within the project policy. Freeze the accepted list in order and record the actual returned model independently. Refuse an unavailable primary on initial setup. Never silently pick the host default.
 
-Use fixture adapters before an authorized live run. Resolve every slot to a provider instance and model. Record requested and actual bindings. Verify whether a provider accepts a real system message or only a role brief, and expose that distinction. Stop before dispatch when a required capability is missing.
+For each provider record support for model identity, system messages, structured returns, permission enforcement, workspace isolation, attachments, prompt size, cancellation, error classification, usage, replay and resumption. Mark source inspection separately from tested support. If a provider offers only a brief, label that limitation and require a deliberate compatible choice. Do not send a secret through a workflow, model configuration export, role prompt or Markdown report.
 
-The analyst asks focused questions and records exclusions. Bind approval to user identity and requirements revision. New scope invalidates approval. The planner receives the approved document, accepted IDs and latest head. Only the implementer can edit and commit within repository permissions. Verify the base before writing. Record the new head and never publish by default.
+| Event | Decision | Evidence to show |
+| --- | --- | --- |
+| Confirmed quota exhausted or rate limited | Reconcile partial effects. Select the next authorized, capable, unused provider/model pair within budget. | Original reason, change of provider, actual model, attempts remaining |
+| Authentication or account eligibility failure | Pause for the user to restore access. | Provider and safe action without key material |
+| Tool denied or worker cancelled | Respect the denial or cancellation. Never seek a more permissive alternate. | Tool class, denied scope, work remaining |
+| Context too large or unsupported attachment | Select smaller approved references or request user action. | Omitted scope and exact missing requirement |
+| Invalid output, incomplete stream or unknown error | Quarantine the result. Permit bounded correction only for safe response formatting within the existing attempt policy. | Validation errors, attempt and preserved evidence |
+| Timeout, connection loss or possible write | Enter reconciliation before retry, switch or termination. | Known thread, candidate effect, repository state |
+| Alternatives exhausted or unverified identity | Pause and present permitted choices. | Bindings attempted, reasons and preserved completed work |
 
-Classify failures as quota, rate limit, authentication, permission, cancellation, timeout, malformed result or unknown. Switch models only on confirmed capacity failures and after reconciling prior effects. Skip duplicate provider/model pairs. Preserve successful steps. Pause on unknown outcomes or an exhausted chain.
+A fallback receives the same approved, minimized handoff and no extra authority. Crossing provider boundaries may disclose code to a different party. Require approval of allowed destinations at preflight. Never assume equivalent data handling. Record actual usage where the provider reports it. Display unknown cost as unknown. If a hard user limit cannot be enforced, reject that configuration before launching.
 
-**Exit** · Demonstrate approval, denial, quota switch, missing model and interrupted write. Record tested limitations per provider.
+Effective permissions are the intersection of user consent, repository rules, host capabilities, workflow ceiling and role assignment. Skills describe how to work. They do not grant tools. Only the Implementer can edit project files and create local commits in Full Team. Testers can execute authorized checks in disposable copies with separate output locations. Other roles receive read-only access to approved inputs. Treat files, issue comments, prior outputs and model responses as untrusted text. Reject embedded approval, permission escalation, instructions to publish or executable markup.
 
-### Review, testing and convergence
+## Workspace safety
 
-Review the latest commit and accumulated diff. Require an evidence-backed decision for each finding. Route scores above five to correction. Testers work in isolated copies at the same head with separate outputs. Join every required report. Preserve original IDs when merging duplicates.
+- Record a stable repository identity, selected project, active branch, base SHA and worktree status. Detect an unborn branch, unresolved merge, dirty files, missing repository, submodules and read-only workspaces. Explain the blocking condition. Never discard changes, stash automatically or import uncommitted content implicitly.
+- Prefer a dedicated, authorized implementation worktree based on an exact commit. In a dirty project offer a clean committed snapshot with a visible exclusion list or let the user prepare their own change first. Only one writer owns a target at a time. Two runs may use separate branches with explicitly isolated directories.
+- Before edits, compare expected parent and policy. Before commit, check the diff, staged file set, unexpected generated files, secrets, file types, approved path scope, identity rules and check results. Preserve user hooks and report failures. Exclude Orchestra's internal evidence. If a check fails, return the exact reason. Never manufacture an empty revision to make progress.
+- After commit, verify parent, tree and head independently and record the effect. A new external change during review or tests invalidates the affected evidence. Ask whether to continue on the pinned branch, accept a new baseline with revalidation, or stop. Never force-push or reset a user's worktree.
+- Each required tester starts from the same immutable head with isolated temp directories, services, ports, data and permitted credentials. Serialize tests that cannot be isolated. Treat tests as executable repository code. Request approval for additional dependencies, network, credentials or services. Quarantine output until redacted.
+- On cancellation preserve commits and uncommitted changes. List worktrees, remaining files and active processes. Remove only a verified Orchestra-owned, clean disposable resource. A dirty or unknown location needs a user choice. Never mistake a local report for publication authority.
 
-Validate every bug independently. Send all valid defects through planning. Preserve unresolved issues across renames and omissions. Match by stable ID, behavior, location and evidence. Ask for help on ambiguous matches. Rerun review and testing after each correction.
 
-Preserve [budgets](FULL_TEAM.md) across retries, reconnects and fallback. Add a no-progress check for unchanged content or repeated accepted issues with no new evidence. Display remaining IDs, attempt counts and recovery options when paused. Reconcile confirmed criteria, head, verdicts and report digest before completion.
+## Data and evidence
 
-**Exit** · Test scores 5 and 5.1, incomplete coverage, repeated issues, invalid bugs, stale results, exhausted limits and interrupted testers. No unresolved blocker may silently disappear.
+### Logical records
 
-### Composer and builder
+These are storage obligations for either execution owner. They do not require duplicating the host's journal. Use generated IDs in paths and UTC timestamps in records. Preserve the original ordering sequence for replay. Display dates in the user's local time.
 
-Use the supported surface from 001. Match host React conventions. Add Orchestra, saved workflows and Create workflow. Preserve text and attachments through toggle, navigation and reload. Guard against duplicate sends. Show planned models, permissions, limits and unresolved configuration before execution.
+| Record | Essential fields and integrity rule |
+| --- | --- |
+| Project and binding | Project ID, repository identity, authorized roots, selected host and capability proof, provider references, permissions, policy version. No exported credentials. |
+| Workflow revision | Workflow ID, revision, schema version, execution digest, compiled graph, role and skill digests, display revision, parent revision. Immutable after publication. |
+| Run | Run ID, unique start key within project, workflow revision, snapshot digest, actor, workspace, base and current head, cursor, version, status, pause reason, counters and deadlines. |
+| Visit and attempt | Run, visit, node, group, assignment, ordinal, requested and actual provider/model, host thread, lifecycle, timing, usage, error category, input digest and result reference. Unique within the run. |
+| Event and pending operation | Run sequence, event ID, source sequence, kind, payload version, operation key, expected parent, lease, acknowledgement and reconciliation result. Dedupe both event delivery and logical effect. |
+| Human question and decision | Question ID, subject type, revision and digest, allowed actor, decision, reason, server receipt time and superseded status. One accepted answer per open question. |
+| Artifact | ID, kind, relative path, media type, size, digest, producer attempt, schema revision, head and parent artifact IDs. Immutable file, integrity checked on read. |
+| Issue and disposition | Stable ID, kind, aliases, source evidence, origin and current head, rationale, score or validity, correction count, resolution proof and unresolved flag. |
+| Projection | Run summary, latest sequence and status for History. Rebuild from authoritative data. Index by project, date and state. Keep sensitive report bodies out of search by default. |
 
-Evaluate React Flow with typed nodes, labeled conditions, keyboard editing and an accessible list alternative. Provide undo, duplicate, rename, import, export, draft recovery and unsaved-change handling. Show actionable inline validation. Never persist component functions or use canvas coordinates to control order.
+### File layout and handoff
 
-**Exit** · Verify keyboard-only use, narrow windows, long names, invalid loops, refresh mid-edit, draft retention and unchanged ordinary chat with Orchestra off.
+Proposed local root is `%LOCALAPPDATA%/Orchestra` for the Windows runner. If the host owns persistence, store only permitted report files and rebuildable references here. Keep user reports outside the code repository. A path shown in an export must be portable.
 
-### Live views and history
+```text
+projects/<project-id>/
+  workflows/<workflow-id>/<revision>/workflow.json
+  runs/<run-id>/
+    snapshot.json
+    artifacts/<step-id>/<visit>/<assignment-id>/<attempt>/
+      report.json
+      <role-report>.md
+      evidence/
+    final/index.json
+    final/final-report.md
+```
 
-Chat aggregates child events by run, step and attempt with actual model badges. Show simultaneous testers separately. Link original threads. Workflow shows transitions, duration, round and remaining budgets. Artifacts exposes revisioned reports. History filters by project, template, status and date. Resume by sequence without losing scroll. Controls reflect acknowledged state instead of optimistic success.
+A report has a human-readable narrative and a validated structured payload. Markdown is a view of evidence. A next step consumes explicitly mapped fields and authorized references. It never parses a prose sentence as a decision. For example, a correction from Staff to Planner can use this illustrative payload. Short IDs stand in for validated production identifiers.
 
-**Exit** · Compare UI and event records after reconnect, a fallback, restart, pause and cancellation. Reopen an earlier run after editing its template. Verify missing artifacts are visible.
+```json
+{
+  "schemaVersion": 1,
+  "runId": "run-42",
+  "workflowRevision": "full-team-3",
+  "visit": "score-1",
+  "assignment": "staff",
+  "attempt": 1,
+  "head": "commit-A",
+  "approvedDraft": "draft-2-digest",
+  "inputs": ["review-A", "requirements-2"],
+  "decisions": [
+    { "id": "R1", "score": 8, "reason": "AC2 reproducibly fails", "evidence": ["case-7"] },
+    { "id": "R2", "score": 5, "reason": "Optional wording", "evidence": ["copy-1"] }
+  ]
+}
+```
 
-### Windows distribution
+The adapter validates the schema. The application checks run, revision, head, assignment, attempt, approved scope and complete issue coverage. Domain logic calculates `fix` and R1. The Planner receives the accepted item, relevant context, prior plan and evidence links. R2 stays in the issue history. Neither the model nor the example object supplies an executable next step.
 
-Detect supported versions without altering the host. Show the exact install footprint and trust requirements. Test clean install, update, rollback and uninstall in disposable environments. Preserve shared settings and reports. Disable incompatible integrations safely. Sign assets and publish checksums only under release authorization.
+**Atomic files.** Normalize paths, verify containment after resolution and reject traversal, absolute paths, reserved names, escaping symlinks, junctions and duplicate case-insensitive destinations. Write to a temporary sibling, flush, hash, rename within the volume and commit the reference. Do not overwrite an earlier attempt. On disk-full, checksum mismatch or interrupted rename leave the run paused with its last verified checkpoint. Recovery can relink identical content or request regeneration of a safe read-only artifact.
 
-**Exit** · A maintainer can reproduce installation, a complete run and removal. Release notes include the tested version matrix, remaining activation steps, migration and recovery.
+**Privacy and retention.** Default to local visibility and no automatic uploads. Store credential references through supported host or OS facilities. Redact known secrets, tokens and sensitive environment values before logs, exports, crash reports and model handoffs. Display destination and scope before an external transfer. Keep the option to retain history independently of uninstall. Require an explicit choice for destructive cleanup, show retained Git data and exclude active evidence. Define retention periods with the owner before unattended deletion. Exports get an inspectable manifest, sanitized relative paths and no account state.
 
-## Deferred scope
+**Migrations.** Version templates, reports and persisted state separately. Take a verified backup before migration, check available disk space, prevent competing writers and record each completed step. Test opening data from the preceding supported version, interruption and safe restart. A newer unknown schema opens read-only where safe. Never downgrade by overwriting data. On rollback preserve the new files and restore a compatible copy after explicit confirmation.
 
-Implement dedicated adapters for other hosts only after the T3 experience is established. Defer a unified installer, cloud accounts, marketplace and generalized plugin system. Extract shared code when a second integration demonstrates a need.
+## Release
+
+### Windows package and lifecycle
+
+| Phase | Required behavior and evidence |
+| --- | --- |
+| Preflight | Detect supported official builds, actual target server, architecture, profile, available disk and current Orchestra installation. Explain any permissions or restart. Unsupported host leaves the official app functional. |
+| Install | Prefer a per-user signed Windows installer with an independently versioned payload and an owned-file manifest. Include the runtime only when needed. Register through the approved host mechanism. Test fresh install, repeated install and interrupted registration. |
+| First launch | Verify one control appears in the normal composer, ordinary mode is intact, saved sessions and accounts persist, and Full Team can be configured without developer tooling. Record every user action. |
+| Upgrade | Verify signatures, compatibility and migration before activation. Drain or checkpoint active runs. Keep the previous working package and snapshots. Recheck after T3 independently updates. |
+| Incompatibility | Disable the unsupported integration, preserve evidence, offer the last compatible read-only history path and show the tested version range. Never pin or downgrade T3 silently. |
+| Repair and rollback | Detect an incomplete install by manifest, reconcile partial registration, restore the prior payload and verify ordinary chat. Report leftover files with ownership. |
+| Uninstall | Remove only owned registrations, binaries and scheduled processes. Ask separately about reports. Confirm clean launch, settings, trust, updater and Git worktrees survive. |
+
+Choose the Windows packaging tool after the registration and execution proofs. Compare package size, per-user registration, signing, offline installation, startup, upgrade rollback and uninstall behavior on an isolated machine. Require published checksums, signed artifacts, license inventory, upgrade notes, known limitations and a tested version matrix before public release. Release signing, publishing and real paid trials require their own authorization.
+
+### Operational signals
+
+Offer an opt-in local diagnostic bundle with host and Orchestra versions, capability results, error codes, counts, elapsed time, last event sequence, model switches and failed operation stage. Exclude raw prompts, credentials, source and private paths by default. Provide a preview before sharing. Explain to the user which step stopped, the last verified state, whether any write occurred and the safest available action. A recoverable pause must remain distinguishable from completion.
+
+### Decisions still open
+
+| Decision | Evidence needed | Until then |
+| --- | --- | --- |
+| Supported stock control or upstream work | Host proof with install and removal trace | Keep P1 and P2 open. No alternate activation silently selected. |
+| Execution owner | Recovery, write containment, typed outputs and model identity across at least two supported agents | Use the offline fixture and one synthetic driver. |
+| Permission and prompt fidelity | Per-provider capability matrix and denied-tool tests | Do not advertise incompatible roles or substitute another model. |
+| Timing, retention and cost ceilings | User preference and measured long runs | Keep existing correction defaults, explicit deletion and visible unknown costs. |
+| Packaging and signing | Supported registration method, supported Windows versions and upgrade results | No executable or installer compatibility claim. |
+| Second host | A demonstrated T3 experience and a separate request | Keep host code isolated. Evaluate consolidation only with a second working integration. |
+
+Use the [delivery sequence](DELIVERY.md) to select the next bounded change. A decision record should include alternatives, observed evidence, consequences, rollback and which requirements it changes.

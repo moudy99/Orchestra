@@ -131,6 +131,7 @@ The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover form
 
 | Goal | Start here |
 | --- | --- |
+| Explore the product and implementation roadmap | [Full product plan](docs/FULL_PLAN.md) · [Delivery and acceptance scenarios](docs/DELIVERY.md) |
 | Understand the defaults | [Full Team guide](docs/FULL_TEAM.md) |
 | Find a decision or task | [Documentation index](docs/README.md) |
 | Understand the code | [Clean Architecture](docs/ARCHITECTURE.md) |

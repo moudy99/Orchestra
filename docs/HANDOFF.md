@@ -2,9 +2,9 @@
 
 **Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
-**Planning branch · `docs/orchestra-product-plan`** · Read [the product boundaries](FULL_PLAN.md#product-boundaries) and [execution rules](FULL_PLAN.md#execution). This is a pre-specification roadmap. No new spec number is reserved. The packaged desktop and server manifests both reported 0.1.15. The actual connected server, composer registration, human approval and workflow retry semantics still require the [host proof](FULL_PLAN.md#host-proof).
+**Planning branch · `docs/orchestra-product-plan`** · Read [the product boundaries](FULL_PLAN.md#product-boundaries) and [W01–W15 with A01–A25](DELIVERY.md). This is a pre-specification roadmap. No new spec number is reserved. The packaged desktop and server manifests both reported 0.1.15. The actual connected server, composer registration, human approval and workflow retry semantics still require the [host proof](FULL_PLAN.md#host-proof).
 
-**Next step** · Run `git status --short --branch` and read [001 T003](../specs/001-t3-integration/tasks.md). Capture the connected server and compare it with the matching source before the disposable-profile experiment. Independently, offline work can start with rejecting approval of a superseded draft in a fixture. Keep the installed host unchanged.
+**Next step** · Run `git status --short --branch` and read [001 T003](../specs/001-t3-integration/tasks.md). Capture the connected server and compare it with the matching source before the disposable-profile experiment. Independently, W02 can start with rejecting approval of a superseded draft in a fixture. Keep the installed host unchanged.
 
 | Work | Branch | Next action |
 | --- | --- | --- |

@@ -5,6 +5,7 @@
 | Topic | Canonical reference | Update when |
 | --- | --- | --- |
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
+| Future specs and proof | [Delivery sequence and 25 acceptance scenarios](DELIVERY.md) | A dependency, experiment, test or release condition changes |
 | Domain boundaries | [Clean Architecture](ARCHITECTURE.md) | A dependency or execution owner changes |
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
 | Role library | [Agents, prompts and skills](../templates/full-team/README.md) | Role instructions or skill bindings change |
