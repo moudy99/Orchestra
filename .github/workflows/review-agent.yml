@@ -1,0 +1,45 @@
+name: Reviewer agent
+on:
+  workflow_run:
+    workflows: [Validation, Spec scope]
+    types: [completed]
+permissions: {}
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.path == '.github/workflows/check.yml' ||
+       github.event.workflow_run.path == '.github/workflows/spec.yml')
+    uses: ./.github/workflows/review.yml
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    secrets:
+      PROVIDER_KEY: ${{ secrets.PROVIDER_KEY }}
+  implement:
+    needs: review
+    if: needs.review.outputs.action == 'fix' && vars.IMPLEMENTER_ENABLED == 'true'
+    uses: ./.github/workflows/implement.yml
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    with:
+      number: ${{ needs.review.outputs.number }}
+      review_id: ${{ needs.review.outputs.review_id }}
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      REPAIR_PUSH_TOKEN: ${{ secrets.REPAIR_PUSH_TOKEN }}
+  merge:
+    needs: review
+    if: needs.review.outputs.action == 'clear' && vars.AUTO_MERGE_ENABLED == 'true'
+    uses: ./.github/workflows/merge.yml
+    permissions:
+      contents: write
+      checks: read
+      pull-requests: write
+    with:
+      number: ${{ needs.review.outputs.number }}
+      review_id: ${{ needs.review.outputs.review_id }}

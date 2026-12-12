@@ -1,35 +1,42 @@
-name: Reviewer agent
+name: Publish review
 on:
-  workflow_run:
-    workflows: [Validation, Spec scope]
-    types: [completed]
+  workflow_call:
+    outputs:
+      number:
+        value: ${{ jobs.review.outputs.number }}
+      action:
+        value: ${{ jobs.review.outputs.action }}
+      review_id:
+        value: ${{ jobs.review.outputs.review_id }}
+    secrets:
+      PROVIDER_KEY:
+        required: true
 permissions: {}
 concurrency:
-  group: review-${{ github.event.workflow_run.head_sha }}
+  group: review-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
   cancel-in-progress: false
 jobs:
   review:
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.path == '.github/workflows/check.yml' ||
-       github.event.workflow_run.path == '.github/workflows/spec.yml')
+      github.event_name == 'workflow_run' ||
+      (github.event_name == 'pull_request' && github.actor == github.repository_owner &&
+       vars.REVIEW_BOOTSTRAP_SHA == github.event.pull_request.head.sha &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
-      checks: read
+      checks: write
       pull-requests: write
-      statuses: write
     outputs:
       number: ${{ steps.prepare.outputs.number }}
       action: ${{ steps.gate.outputs.action }}
       review_id: ${{ steps.gate.outputs.review_id }}
     steps:
-      # workflow_run uses the trusted default branch. Never checkout a PR here.
+      # Only use the default branch or an owner-pinned reviewer for initial rollout.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'pull_request' && vars.REVIEW_BOOTSTRAP_SHA || github.sha }}
           persist-credentials: false
           sparse-checkout: .github/review
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -70,35 +77,10 @@ jobs:
         run: node .github/review/github.mjs publish
       - name: Verify published review on the PR commit
         id: gate
-        if: ${{ !cancelled() && steps.prepare.outputs.number != '' }}
+        if: ${{ always() && steps.prepare.outputs.check_id != '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.prepare.outputs.number }}
+          CHECK_ID: ${{ steps.prepare.outputs.check_id }}
           REVIEW_JOB_STATUS: ${{ job.status }}
         run: node .github/review/github.mjs status
-  implement:
-    needs: review
-    if: needs.review.outputs.action == 'fix' && vars.IMPLEMENTER_ENABLED == 'true'
-    uses: ./.github/workflows/implement.yml
-    permissions:
-      checks: read
-      contents: read
-      pull-requests: write
-    with:
-      number: ${{ needs.review.outputs.number }}
-      review_id: ${{ needs.review.outputs.review_id }}
-    secrets:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      REPAIR_PUSH_TOKEN: ${{ secrets.REPAIR_PUSH_TOKEN }}
-  merge:
-    needs: review
-    if: needs.review.outputs.action == 'clear' && vars.AUTO_MERGE_ENABLED == 'true'
-    uses: ./.github/workflows/merge.yml
-    permissions:
-      contents: write
-      checks: read
-      pull-requests: write
-      statuses: read
-    with:
-      number: ${{ needs.review.outputs.number }}
-      review_id: ${{ needs.review.outputs.review_id }}

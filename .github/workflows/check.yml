@@ -32,3 +32,19 @@ jobs:
         run: npm run build
       - name: Smoke test the compiled application
         run: node dist/scripts/demo.js
+  # Install the first trusted reviewer before workflow_run can use it from main.
+  bootstrap:
+    needs: verify
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner &&
+      vars.REVIEW_BOOTSTRAP_SHA == github.event.pull_request.head.sha
+    uses: ./.github/workflows/review.yml
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    secrets:
+      PROVIDER_KEY: ${{ secrets.PROVIDER_KEY }}

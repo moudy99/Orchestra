@@ -1,20 +1,37 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { api, checksPassed, getReview, output, run } from "./client.mjs";
+import { api, checksPassed, gateName, getReview, output, run } from "./client.mjs";
 import { canAutomate, completePatch, eligible, reviewBody } from "./policy.mjs";
 
 const env = process.env;
 const file = (name) => join(env.RUNNER_TEMP, name + ".json");
 const load = (name) => JSON.parse(readFileSync(file(name), "utf8"));
 
-function postStatus(state, description) {
-  return api("statuses/" + run.head_sha, {
-    context: "Orchestra / published review",
-    state,
-    description,
-    target_url:
+async function startCheck() {
+  const check = await api("check-runs", {
+    name: gateName,
+    status: "in_progress",
+    head_sha: run.head_sha,
+    details_url:
       env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + "/actions/runs/" + env.GITHUB_RUN_ID,
+    output: {
+      title: "Reviewer agent",
+      summary: "Reviewing this commit and verifying publication.",
+    },
   });
+  output("check_id", check.id);
+}
+
+function finishCheck(conclusion, summary) {
+  return api(
+    "check-runs/" + env.CHECK_ID,
+    {
+      status: "completed",
+      conclusion,
+      output: { title: "Reviewer agent", summary },
+    },
+    "PATCH",
+  );
 }
 
 async function verifyPublication() {
@@ -22,7 +39,7 @@ async function verifyPublication() {
   const current = env.REVIEW_JOB_STATUS === "success" && eligible(pr, run, env.GITHUB_REPOSITORY);
   const report = current && (await getReview(pr));
   if (!report || !(await checksPassed())) {
-    await postStatus("failure", "Missing current review or required checks. Rerun Validation.");
+    await finishCheck("failure", "Missing current review or required checks. Rerun Validation.");
     throw Error("Could not verify the PR review and required checks.");
   }
   const { decision, review } = report;
@@ -31,7 +48,10 @@ async function verifyPublication() {
     fix: "Resolve MEDIUM, HIGH or CRITICAL findings and push fixes.",
     partial: "Incomplete review. Split the changes into reviewable text diffs.",
   };
-  await postStatus(decision === "clear" ? "success" : "failure", descriptions[decision]);
+  await finishCheck(
+    decision === "clear" ? "success" : "failure",
+    descriptions[decision] + " [Read review](" + review.html_url + ")",
+  );
   output("review_id", review.id);
   output("action", canAutomate(pr) ? decision : "hold");
   console.log(descriptions[decision]);
@@ -51,7 +71,7 @@ async function prepare() {
   }
   const pr = matches[0];
   output("number", pr.number);
-  await postStatus("pending", "Checking for a published Orchestra review.");
+  await startCheck();
   if (await getReview(pr)) {
     console.log("Already reviewed.");
     return;

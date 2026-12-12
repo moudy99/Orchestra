@@ -1,7 +1,13 @@
 import { readFileSync, appendFileSync } from "node:fs";
 import { eligible, publishedReview, canAutomate } from "./policy.mjs";
 
-export const run = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")).workflow_run;
+export const gateName = "Orchestra / published review";
+const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+export const run = event.workflow_run ?? {
+  head_sha: event.pull_request.head.sha,
+  head_branch: event.pull_request.head.ref,
+  head_repository: event.pull_request.head.repo,
+};
 
 export function output(key, value) {
   appendFileSync(process.env.GITHUB_OUTPUT, key + "=" + value + "\n");
