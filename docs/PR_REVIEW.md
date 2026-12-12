@@ -2,6 +2,15 @@
 
 [Documentation index](README.md) · [Spec 003](../specs/003-pr-review/spec.md) · [Validation](../.github/workflows/check.yml) · [Reviewer](../.github/workflows/review.yml)
 
+## Contributor skills
+
+| Question | Codex | Claude Code |
+| --- | --- | --- |
+| Did this revision get a review? | [`$orchestra-review-diagnosis`](../.agents/skills/orchestra-review-diagnosis/SKILL.md) | [`/orchestra-review-diagnosis`](../.claude/skills/orchestra-review-diagnosis/SKILL.md) |
+| Which findings still apply? | [`$orchestra-review-triage`](../.agents/skills/orchestra-review-triage/SKILL.md) | [`/orchestra-review-triage`](../.claude/skills/orchestra-review-triage/SKILL.md) |
+
+Give the assistant the PR URL. Diagnosis checks the separate reviewer run and the bot review on the exact revision. Triage compares each finding with the current code. Both skills run in the contributor's assistant. The GitHub reviewer reads its own [prompt](../.github/review/prompt.md).
+
 ## Configure once
 
 In **Settings → Secrets and variables → Actions**, add the following repository values. Never put a key in a PR, log, prompt or checked-in file.

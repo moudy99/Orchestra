@@ -17,6 +17,6 @@
 
 **Unverified** · Live agents, actual system prompt support, provider limits, approval identity, streaming, real Git effects by the product, persistence, automatic composer integration and desktop installation.
 
-**003-pr-review** · See [the operations guide](PR_REVIEW.md). Local mock checks are separate from a real GitHub review. The repository owner must set the provider key and chosen model in Actions settings for live requests.
+**003-pr-review and 005-review-skills** · See [the operations guide](PR_REVIEW.md). On branch `005-review-skills`, verify the current PR head against the published bot review after Validation. Check the separate Reviewer agent run if a report is missing. Local tests cannot confirm a provider response. Record live evidence on the PR to avoid triggering an extra review.
 
 **004-workflow-guide** · The offline walkthrough illustrates decisions with synthetic data. Keep its score threshold, roles and route in sync with the Full Team template. Test keyboard operation, mobile width and both sides of each gate.
