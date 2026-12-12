@@ -2,6 +2,8 @@
 
 [Documentation index](README.md) · [Handoff](HANDOFF.md) · [Delivery sequence and acceptance tests](DELIVERY.md) · [Existing specs](../specs/README.md)
 
+**Building Orchestra?** Start with the [implementation blueprint](IMPLEMENTATION.md). It maps this plan to files, interfaces, transaction boundaries, storage, UI components and an [ordered first change](implementation/build.md).
+
 **Product plan · 12 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) breaks it into independently testable changes. Its work IDs are stable references for future specs. They reserve no branch numbers.
 
 A developer installs Orchestra once, opens their existing T3 project, chooses **Orchestra → Full Team** beside the model picker and describes a feature. They clarify the scope once, approve a specific draft, then follow real work in the thread. Every specialist receives the relevant evidence from the previous step. The developer finishes with a local, reviewed, tested change and a report that explains what was delivered, what remains uncertain and where to find the evidence.
@@ -186,6 +188,8 @@ This scenario extends the shorter [fixture](../scripts/example.ts). The existing
 
 
 ## Architecture
+
+Follow the [target module layout](IMPLEMENTATION.md#source-layout-and-ownership), [execution contracts](implementation/engine.md), [storage design](implementation/storage.md) and [host integration plan](implementation/host.md) when writing a technical spec. The decisions below explain the constraints on those designs.
 
 Use the existing [Clean Architecture guide](ARCHITECTURE.md) and [constitution](../.specify/memory/constitution.md). Keep one TypeScript project while ownership is still being proved. The smallest useful unit is a tested decision with explicit inputs and outcomes. Do not introduce a service, framework or package solely to mirror a diagram.
 

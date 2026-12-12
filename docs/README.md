@@ -7,6 +7,11 @@
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
 | Future specs and proof | [Delivery sequence and 25 acceptance scenarios](DELIVERY.md) | A dependency, experiment, test or release condition changes |
 | Domain boundaries | [Clean Architecture](ARCHITECTURE.md) | A dependency or execution owner changes |
+| Implementation architecture | [Blueprint and source layout](IMPLEMENTATION.md) | A module, target or execution owner changes |
+| Commands and routing | [Execution contracts](implementation/engine.md) | Inputs, evidence or transitions change |
+| Durable state | [Transactions, SQL and recovery](implementation/storage.md) | Data ownership, migrations or Git effects change |
+| Host and UI | [T3, presentation and Windows](implementation/host.md) | Integration or UI responsibilities change |
+| Implementation sequence | [First PR and build order](implementation/build.md) | A dependency or handoff changes |
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
 | Role library | [Agents, prompts and skills](../templates/full-team/README.md) | Role instructions or skill bindings change |
 | Contributor tools | [Developer setup](DEVELOPMENT.md) | A command, skill or toolchain changes |

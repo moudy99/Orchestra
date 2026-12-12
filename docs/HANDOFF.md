@@ -1,5 +1,7 @@
 # Project handoff
 
+**For an implementation agent** · Start with [the blueprint](IMPLEMENTATION.md) and [the first pull request](implementation/build.md). The reference transactions and interfaces are design examples. Preserve the offline demo and do not install a second execution owner.
+
 **Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
 **Planning branch · `docs/orchestra-product-plan`** · Read [the product boundaries](FULL_PLAN.md#product-boundaries) and [W01–W15 with A01–A25](DELIVERY.md). This is a pre-specification roadmap. No new spec number is reserved. The packaged desktop and server manifests both reported 0.1.15. The actual connected server, composer registration, human approval and workflow retry semantics still require the [host proof](FULL_PLAN.md#host-proof).
