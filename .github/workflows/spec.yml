@@ -1,0 +1,29 @@
+name: Spec scope
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check one new spec per matching branch
+        shell: pwsh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          SPECIFY_FEATURE_NO_PERSIST: "1"
+        run: |
+          $added = @(git diff --name-only --diff-filter=A "$env:BASE...$env:HEAD_SHA" -- 'specs/*/spec.md')
+          if ($LASTEXITCODE) { throw 'Cannot compare branches' }
+          if ($added.Count -gt 1) { throw 'Use one PR per new spec' }
+          if ($added.Count -eq 1) {
+            $feature = ($added[0] -split '/')[1]
+            if ($feature -cne $env:BRANCH) { throw 'Match the branch and spec folder' }
+            $env:SPECIFY_FEATURE_DIRECTORY = "specs/$feature"
+            ./.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks
+          }

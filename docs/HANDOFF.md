@@ -1,0 +1,18 @@
+# Project handoff
+
+**Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
+
+| Work | Branch | Next action |
+| --- | --- | --- |
+| Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
+| Role library | `002-full-team` | Verify separate definitions, prompts and skills against the template |
+| Next feature | [Spec register](../specs/README.md) | Check open PRs before allocating the next number |
+
+## Resume
+
+1. Run `git status --short --branch` and `git log -3 --oneline`. Inspect uncommitted work and the current branch's progress log.
+2. Run `npm ci --ignore-scripts`, `npm run check` and `npm run demo`. The synthetic run exercises one review correction and one bug correction.
+3. Use [developer setup](DEVELOPMENT.md) to select an existing spec. Check requirements, tasks, progress and evidence. Update the affected reference before handing off.
+4. Keep each spec in its own branch and PR. Agent commits use Moudy-Agent alone without model attribution.
+
+**Unverified** · Live agents, actual system prompt support, provider limits, approval identity, streaming, real Git effects by the product, persistence, automatic composer integration and desktop installation.

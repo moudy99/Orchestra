@@ -1,0 +1,69 @@
+# Developer setup
+
+Orchestra uses Spec Kit for development. The application will consume team templates, independently of any contributor's development tools.
+
+## Clean checkout
+
+Use Git, Node.js 24.12 or a newer supported Node release, npm and PowerShell 7. The source uses Node's built-in TypeScript stripping. Python 3.11+ is useful for Spec Kit helpers. The checked-in skills are ready for Codex and Claude Code. You only need the assistant you intend to use.
+
+```powershell
+Set-Location C:\Repos\Orchestra
+node --version
+npm ci --ignore-scripts
+npm run check
+npm run demo
+```
+
+The demo uses fixture IDs a, b and c. It does not open T3, call a model, edit a repository or create commits. No API key, environment file or local service is required. Tests also run with `npm test`. The CI definition targets Windows and Linux. The desktop proof is Windows-specific.
+
+## Select an existing spec
+
+Run from the repository root in PowerShell on a feature branch with a spec folder. The example selects 001. Substitute the actual feature directory for other branches.
+
+```powershell
+$env:SPECIFY_FEATURE_DIRECTORY = 'specs/001-t3-integration'
+./.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks
+Remove-Item Env:SPECIFY_FEATURE_DIRECTORY
+```
+
+The script saves a local pointer in ignored `.specify/feature.json`. Set `SPECIFY_FEATURE_NO_PERSIST=1` for a temporary check. An environment override takes precedence over the pointer. Select the correct spec before running a skill on an existing feature. When starting new work, leave that override unset.
+
+## Work with either assistant
+
+| Purpose | Codex | Claude Code |
+| --- | --- | --- |
+| New feature with user stories | `$speckit-specify` | `/speckit-specify` |
+| Resolve material unknowns | `$speckit-clarify` | `/speckit-clarify` |
+| Design and tasks | `$speckit-plan` then `$speckit-tasks` | `/speckit-plan` then `/speckit-tasks` |
+| Verify alignment | `$speckit-analyze` | `/speckit-analyze` |
+| Work through approved tasks | `$speckit-implement` | `/speckit-implement` |
+| Transfer work | `$orchestra-handoff` | `/orchestra-handoff` |
+
+Also available in both are `speckit-checklist`, `speckit-converge` and `speckit-constitution`. For small fixes within an existing requirement, use the existing spec, add a regression test and update its tasks. Avoid rerunning generators over a reviewed plan. Skills are instructions, not autonomous product agents. Start the assistant in the repository root and restart it after changing discovery paths.
+
+## Tooling maintenance
+
+Spec Kit **1.5.0** was initialized with PowerShell scripts, Codex as default and Claude as an additional integration. A global `specify` may be much older. With `uv` installed, inspect the pinned CLI without changing the global version.
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$kit = 'https://github.com/github/spec-kit/archive/refs/tags/v1.5.0.zip'
+uvx --from $kit specify integration list
+```
+
+For provenance, the initial commands in an empty project were `specify init --here --force --non-interactive --integration codex --script ps` and `specify integration install claude --script ps`. Never repeat a forced initialization as a normal setup step. Review upstream changes in a disposable checkout before upgrading. Keep the existing constitution, local instructions, active specs and [upstream MIT notice](../third_party/spec-kit/LICENSE). See the official [Codex](https://github.github.com/spec-kit/integrations/codex.html) and [Claude](https://github.github.com/spec-kit/integrations/claude.html) integration guides.
+
+For custom development skills, edit `.agents/skills/orchestra-*/SKILL.md`, run `npm run skills:sync`, then `npm run check`. Sync only writes the matching Orchestra entrypoints. Each Spec Kit integration owns its own generated files. Run `git diff --check` and inspect staged files for profile details and secrets before committing.
+
+## Common failures
+
+- **Unknown TypeScript extension** — check the Node executable selected by your shell. Use Node 24.12+.
+- **Spec Kit cannot find the feature** — rerun the selection command above at repository root and check the task file exists.
+- **Skills missing** — confirm both folders are in the checkout, check the client recognizes project skills and restart it. Run the pinned integration list command.
+- **Host release missing** — record it as unverified. Do not change the user's update channel to make an experiment pass.
+- **Model binding missing** — the default template intentionally has null bindings. The offline demo uses fixtures. A future live run must resolve actual provider/model pairs first.
+
+
+## Framework and maintenance skills
+
+Both assistants include orchestra-typescript, orchestra-zod, orchestra-react, orchestra-react-flow, orchestra-effect and orchestra-playwright. React, React Flow, Effect and Playwright skills prepare future integration work. Those packages are not dependencies of the offline core. Use orchestra-clean-architecture and orchestra-readable-code for organization, orchestra-spec-pr for branch scope and orchestra-docs to record each step. See [the complete inventory](../.agents/skills).

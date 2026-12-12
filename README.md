@@ -1,30 +1,128 @@
+<div align="center">
+
 # Orchestra
 
-**Your AI engineering team, working together.**
+**A full engineering team inside your coding agent. Starting with T3 Code.**
 
-Orchestra is a T3 Code–first project for coordinating specialist coding agents. Describe a feature, confirm the requirements and follow the work from planning to a reviewed and tested commit.
+[![Checks](https://github.com/moudy99/Orchestra/actions/workflows/check.yml/badge.svg)](https://github.com/moudy99/Orchestra/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
+[![Node 24](https://img.shields.io/badge/Node.js-24.12%2B-368348)](package.json)
 
-> **Early development** · This first snapshot defines the [Full Team workflow](templates/full-team.json). Desktop integration and an installer are planned. The original T3 composer button still needs a compatibility proof.
+[Full Team](#the-full-team-workflow) · [Try the demo](#run-it-locally) · [Documentation](docs/README.md) · [Roadmap](docs/FULL_PLAN.md) · [Contribute](CONTRIBUTING.md)
 
-## Full Team
+</div>
+
+Describe a feature once. A requirements analyst asks the missing questions. You approve the scope. A planner turns it into tasks. An implementer writes the code. A reviewer, a staff engineer and independent testers check the result before you get a final report.
+
+Orchestra is designed to coordinate that team **inside the coding application you already use**. Each specialist can have a name, instructions, skills, a primary model and backup models. Each handoff includes evidence the next agent can inspect.
+
+> **Developer preview** · The Full Team template, TypeScript simulator and automated checks run locally today. The T3 button, workflow editor, live agents and Windows installer are planned. Automatic integration with the original composer still needs a supported extension point. Try the workflow without T3 or a model subscription.
+
+## The Full Team workflow
+
+[Default template](templates/full-team.json) · [Handoff rules](docs/FULL_TEAM.md)
 
 ```mermaid
-flowchart LR
-  A[Interview] --> B{User approves?}
-  B -- Revise --> A
-  B -- Yes --> C[Plan]
-  C --> D[Implement] --> E[Review] --> F{Any score above 5?}
-  F -- Yes --> C
-  F -- No --> G[Parallel testers] --> H{Valid bugs?}
-  H -- Yes --> C
-  H -- No --> I[Final report]
+flowchart TD
+  A([Feature request]) --> B[Requirements Analyst]
+  B --> C{You confirm the scope?}
+  C -- Revise --> B
+  C -- Approve --> D[Planner]
+  D --> E[Implementer · new commit]
+  E --> F[Code Reviewer]
+  F --> G{Staff Engineer · any score above 5?}
+  G -- Accepted findings --> D
+  G -- Review passed --> P[Run testers on the same commit]
+  P --> T1[Functional]
+  P --> T2[UI and UX]
+  P --> T3[Regression]
+  T1 --> J[Collect all required reports]
+  T2 --> J
+  T3 --> J
+  J --> H{Staff Engineer · any valid bugs?}
+  H -- Yes --> D
+  H -- No --> R[Final Reporter]
+  R --> Z([Complete])
+  classDef human fill:#e0e7ff,stroke:#6366f1,color:#1e1b4b
+  classDef gate fill:#fef3c7,stroke:#d97706,color:#78350f
+  classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class C human
+  class G,H gate
+  class Z done
 ```
 
-The staff engineer evaluates each finding. Every correction goes through fresh review and testing. A budget limit pauses the run for a human decision. Users can assign a model and ordered fallbacks per agent. The template ships with unbound model slots so no account or credentials are included.
+**Nine roles. Two review gates. One approved scope.** The staff engineer handles review scoring and bug validation. Every correction returns through planning, implementation and review.
 
-## Principles
+| Specialist | Responsibility | Handoff |
+| --- | --- | --- |
+| Requirements Analyst | Ask questions until the user confirms testable criteria | `requirements.md` |
+| Planner | Map scope or accepted issues to changes and tests | `plan.md` |
+| Implementer | Apply the plan and identify the new commit | `implementation.md` |
+| Code Reviewer | Inspect the diff and recheck previous findings | `review.md` |
+| Staff Engineer | Score comments and validate defects independently | `evaluation.md` per round |
+| Functional Tester | Check business rules and negative cases | `functional.md` |
+| UI and UX Tester | Check interactions, keyboard access and recovery | `ui.md` |
+| Regression Tester | Compare behavior against a baseline | `regression.md` |
+| Final Reporter | Connect each requirement to evidence and remaining risks | `final-report.md` |
 
-- Preserve the official host installation and its updates.
-- Keep agent instructions, decisions and handoffs explicit.
-- Require current evidence before marking work complete.
-- Use Clean Architecture with simple, independently testable rules.
+### What happens when something fails?
+
+Imagine you request **“Let me save an unfinished workflow and resume it tomorrow.”**
+
+1. The analyst asks whether drafts belong to a project or a user. You approve the clarified scope.
+2. On commit **a**, the reviewer finds a rename that overwrites another draft. Staff scores it **8/10**. The planner receives the finding.
+3. On commit **b**, the remaining comment scores **5/10**. Testing begins. The UI tester finds a refresh bug. Staff validates it and sends it back for a fix.
+4. Commit **c** goes through review and all three testers again. Staff rejects an unsupported report. The final report links evidence for the latest revision.
+
+This illustrates the path in the [synthetic demo](scripts/example.ts). It does not modify files or generate real reviews.
+
+**Loops are bounded.** Defaults allow three review correction rounds, three bug-fix rounds, five total corrections and two fixes per issue. Missing evidence, an outdated commit or an exhausted budget stops progress for intervention.
+
+## Planned T3 experience
+
+Keep normal chat available and add **Orchestra** beside the model controls.
+
+```text
+  Chat        Workflow        Artifacts        History
+  ────
+  ✓  Planner         Plan saved
+  ✓  Implementer     New revision ready
+  ●  Reviewer        Checking the latest changes
+
+  ┌───────────────────────────────────────────────────┐
+  │ Describe the feature you want to build…           │
+  │ +   Model ▾    Orchestra ▾    Full Team ▾    Send │
+  └───────────────────────────────────────────────────┘
+```
+
+Choose a saved team or build one visually. Follow activity and model names in **Chat**, watch retries in **Workflow**, open reports in **Artifacts** and revisit runs in **History**. If a provider reaches its limit, Orchestra should try an approved alternative without repeating completed work.
+
+T3 Code is the first target. Host code stays outside the workflow rules so future integrations can use their own native interfaces.
+
+## Run it locally
+
+Install Git and Node.js 24.12 or newer. No provider key is needed.
+
+```sh
+git clone https://github.com/moudy99/Orchestra.git
+cd Orchestra
+npm ci --ignore-scripts
+npm run demo
+npm run check
+```
+
+The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover formatting, type safety, workflow behavior, dependency boundaries, documentation and skill consistency.
+
+## Explore
+
+| Goal | Start here |
+| --- | --- |
+| Understand the defaults | [Full Team guide](docs/FULL_TEAM.md) |
+| Find a decision or task | [Documentation index](docs/README.md) |
+| Understand the code | [Clean Architecture](docs/ARCHITECTURE.md) |
+| Work with Codex or Claude Code | [Setup](docs/DEVELOPMENT.md) · [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) |
+| Pick up a task | [Handoff](docs/HANDOFF.md) · [Open PRs](https://github.com/moudy99/Orchestra/pulls) |
+
+## License
+
+[MIT](LICENSE). GitHub Spec Kit tooling retains its [own MIT notice](third_party/spec-kit/LICENSE). Orchestra is an independent project unaffiliated with T3 Tools.

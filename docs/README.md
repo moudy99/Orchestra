@@ -1,0 +1,16 @@
+# Orchestra documentation
+
+[Project overview](../README.md) · [Current handoff](HANDOFF.md) · [Contribution rules](../CONTRIBUTING.md)
+
+| Topic | Canonical reference | Update when |
+| --- | --- | --- |
+| Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
+| Domain boundaries | [Clean Architecture](ARCHITECTURE.md) | A dependency or execution owner changes |
+| Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
+| Contributor tools | [Developer setup](DEVELOPMENT.md) | A command, skill or toolchain changes |
+| Documentation | [Writing and indexing](DOCUMENTATION.md) | A record or review convention changes |
+| Current work | [Handoff](HANDOFF.md) | A task pauses, finishes or changes hands |
+| Development principles | [Constitution](../.specify/memory/constitution.md) | A governing principle changes |
+| Spec discovery | [Spec register](../specs/README.md) | A branch adds or updates a spec |
+
+Use the spec register on the relevant branch for its requirements, plan, tasks and evidence. Pending work is visible in [open PRs](https://github.com/moudy99/Orchestra/pulls).
