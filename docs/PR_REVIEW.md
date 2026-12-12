@@ -1,6 +1,6 @@
 # Pull request validation and OpenCode
 
-[Documentation index](README.md) · [Spec 003](../specs/003-pr-review/spec.md) · [Validation](../.github/workflows/check.yml) · [Reviewer](../.github/workflows/review.yml)
+[Documentation index](README.md) · [Spec 003](../specs/003-pr-review/spec.md) · [Validation](../.github/workflows/check.yml) · [Reviewer](../.github/workflows/review-agent.yml) · [Publisher](../.github/workflows/review.yml)
 
 ## Configure once
 
@@ -24,7 +24,7 @@ Choose a valid model from the [OpenCode provider catalog](https://opencode.ai/do
 
 ## Merge requirements
 
-Require a PR and four GitHub Actions checks on main. The checks are `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review`. The last one is a commit status. The Reviewer agent workflow can succeed while this status correctly blocks a merge.
+Require a PR and four GitHub Actions checks on main. The checks are `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review`. Windows and Ubuntu are separate jobs. The last check appears on the PR commit, links to the reviewer run and stays in progress until the bot report is verified. The listener runs on main. Its own success cannot clear a blocking finding.
 
 | Review | Status | Action |
 | --- | --- | --- |
@@ -45,6 +45,8 @@ Before an authorized trial, confirm [Antigravity CLI authentication](https://ant
 When explicitly enabled, the implementer receives blocking IDs, the review and eligible changed text files. It can propose replacements in existing source, test, script, documentation, spec and template files. It cannot update workflows. Unique replacements must cover every blocking ID. Unsupported files, excessive input, ineffective changes or three consecutive repair commits require human intervention. The publisher updates the same branch without force and posts DONE with the fix commit. Validation runs on the new commit in the normal unprivileged workflow. Only a new independent review can clear it.
 
 ## Verify or recover
+
+During initial rollout only, a maintainer can pin an independently inspected owner commit in the repository variable `REVIEW_BOOTSTRAP_SHA`. Validation invokes the same publisher for that exact same-repository PR head after both builds. The publisher verifies scope too. It has no merge or repair job. Remove the variable after landing. Normal reviews run from main.
 
 - Missing configuration produces a visible notice without a provider call. After configuring, rerun a successful PR validation on a current head or update the PR. Pushes to main do not trigger model reviews.
 - A failed or cancelled validation skips review. A stale or ambiguous PR skips publication. A provider error or malformed output fails the reviewer without a false all-clear. Check model spelling, provider compatibility and account limits before retrying.

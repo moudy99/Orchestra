@@ -41,6 +41,7 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
     GITHUB_REPOSITORY: "org/app",
     GITHUB_OUTPUT: join(dir, "outputs"),
     PR_NUMBER: "5",
+    CHECK_ID: "42",
     REVIEW_ID: "21",
     REVIEW_JOB_STATUS: jobStatus,
   });
@@ -48,19 +49,14 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
   const states = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const path = new URL(url).pathname;
-    if (path === "/repos/org/app/commits/abc/status")
-      return Response.json({
-        statuses: [
-          {
-            context: "Orchestra / published review",
-            state: "success",
-            creator: { login: "github-actions[bot]" },
-          },
-        ],
-      });
     if (path === "/repos/org/app/commits/abc/check-runs")
       return Response.json({
-        check_runs: ["scope", "verify (ubuntu-latest)", "verify (windows-latest)"].map((name) => ({
+        check_runs: [
+          "scope",
+          "verify (ubuntu-latest)",
+          "verify (windows-latest)",
+          "Orchestra / published review",
+        ].map((name) => ({
           name,
           app: { id: 15368 },
           conclusion: "success",
@@ -69,11 +65,18 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
     if (path === "/repos/org/app/pulls") return Response.json([current]);
     if (path === "/repos/org/app/pulls/5") return Response.json(current);
     if (path === "/repos/org/app/pulls/5/reviews") return Response.json(reviews);
-    assert.equal(path, "/repos/org/app/statuses/abc");
-    assert.equal(options.method, "POST");
     const status = JSON.parse(options.body);
-    assert.equal(status.context, "Orchestra / published review");
-    states.push(status.state);
+    if (options.method === "POST") {
+      assert.equal(path, "/repos/org/app/check-runs");
+      assert.equal(status.name, "Orchestra / published review");
+      assert.equal(status.head_sha, "abc");
+      states.push(status.status);
+      return Response.json({ id: 42 });
+    }
+    assert.equal(path, "/repos/org/app/check-runs/42");
+    assert.equal(options.method, "PATCH");
+    assert.equal(status.status, "completed");
+    states.push(status.conclusion);
     return Response.json({});
   });
   return states;
@@ -94,11 +97,11 @@ test("rerunning Validation reuses the existing review without requesting a diff 
   const states = mockGitHub(t, pr, [review]);
   process.argv[2] = "prepare";
   await import("./github.mjs?prepare");
-  assert.equal(readFileSync(process.env.GITHUB_OUTPUT, "utf8"), "number=5\n");
+  assert.equal(readFileSync(process.env.GITHUB_OUTPUT, "utf8"), "number=5\ncheck_id=42\n");
   process.argv[2] = "status";
   await import("./github.mjs?verify");
   assert.match(readFileSync(process.env.GITHUB_OUTPUT, "utf8"), /action=clear/);
-  assert.deepEqual(states, ["pending", "success"]);
+  assert.deepEqual(states, ["in_progress", "success"]);
 });
 
 for (const [name, findings, partial, labels, expected] of [

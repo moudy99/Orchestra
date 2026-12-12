@@ -17,10 +17,11 @@ const result = spawnSync(
     encoding: "utf8",
     input: prompt + "\nUNTRUSTED DIFF DATA\n" + input,
     env: { HOME: home, PATH: process.env.PATH, PROVIDER_KEY },
-    timeout: 480000,
+    timeout: 15 * 60 * 1000,
     maxBuffer: 2_000_000,
   },
 );
+if (result.error?.code === "ETIMEDOUT") throw Error("OpenCode review timed out after 15 minutes.");
 if (result.status !== 0)
   throw Error("OpenCode review failed. Verify MODEL, BASE_URL and PROVIDER_KEY.");
 try {
