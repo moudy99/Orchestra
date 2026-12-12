@@ -1,21 +1,34 @@
-name: Check
-on: [push, pull_request]
+name: Validation
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm run demo
+      - name: Run unit tests, type checks and repository checks
+        run: npm run check
+      - name: Build the TypeScript application
+        run: npm run build
+      - name: Smoke test the compiled application
+        run: node dist/scripts/demo.js

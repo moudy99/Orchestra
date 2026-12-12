@@ -1,0 +1,92 @@
+export function eligible(pr, run, repository) {
+  return (
+    pr.state === "open" &&
+    pr.base.repo.full_name === repository &&
+    pr.head.repo?.id === run.head_repository?.id &&
+    pr.head.ref === run.head_branch &&
+    pr.head.sha === run.head_sha
+  );
+}
+
+export function marker(sha) {
+  return "<!-- orchestra-review:" + sha + " -->";
+}
+
+export function alreadyReviewed(reviews, sha) {
+  return reviews.some(
+    (r) => r.user.login === "github-actions[bot]" && r.body?.includes(marker(sha)),
+  );
+}
+
+export function reviewConfig(model, baseURL) {
+  const match = /^([a-z0-9][a-z0-9-]*)\/([a-zA-Z0-9][a-zA-Z0-9_.:/-]*)$/.exec(model);
+  if (!match) throw Error("Set MODEL to provider/model");
+  const [, provider, name] = match;
+  const options = { env: ["PROVIDER_KEY"] };
+  if (baseURL) {
+    const url = new URL(baseURL);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+      throw Error("BASE_URL must be a clean HTTPS endpoint");
+    options.settings = { baseURL };
+  }
+  if (provider === "custom") {
+    if (!baseURL) throw Error("custom models need BASE_URL");
+    options.name = "Orchestra";
+    options.package = "@opencode/ai/providers/openai-compatible";
+    options.models = { [name]: { name } };
+  }
+  return {
+    providers: { [provider]: options },
+    permissions: [{ action: "*", resource: "*", effect: "deny" }],
+  };
+}
+
+export function findingsFromOutput(output) {
+  const events = output
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  if (events.some((e) => e.type === "error" || e.type === "tool_use"))
+    throw Error("Unexpected CLI event");
+  if (events.filter((e) => e.type === "step_finish").at(-1)?.part?.reason !== "stop")
+    throw Error("Incomplete CLI review");
+  const text = events
+    .filter((e) => e.type === "text")
+    .map((e) => e.part.text)
+    .join("");
+  const { findings } = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  if (!Array.isArray(findings) || findings.length > 8) throw Error("Expected up to eight findings");
+  return findings.map(({ severity, location, problem, fix }) => {
+    if (!["high", "medium", "low"].includes(severity)) throw Error("Unknown severity");
+    if ([location, problem, fix].some((s) => typeof s !== "string" || !s.trim() || s.length > 700))
+      throw Error("Malformed finding");
+    return { severity, location, problem, fix };
+  });
+}
+
+export function reviewBody(sha, findings, partial) {
+  const plain = (value) =>
+    value
+      .replace(/[\u0000-\u001f\u007f`<>]/g, " ")
+      .replaceAll("@", "＠")
+      .trim();
+  const lines = ["## Orchestra · Automated review", "Revision `" + sha.slice(0, 12) + "`"];
+  if (partial)
+    lines.push("**Partial review.** Some files were unavailable or exceeded the size limit.");
+  if (!findings.length) lines.push("No concrete defects identified in the reviewed changes.");
+  for (const f of findings) {
+    lines.push(
+      "**" +
+        f.severity.toUpperCase() +
+        "** · `" +
+        plain(f.location) +
+        "`\n\n```text\n" +
+        plain(f.problem) +
+        "\nSuggested fix: " +
+        plain(f.fix) +
+        "\n```",
+    );
+  }
+  lines.push("Advisory only. Verify findings before making changes.", marker(sha));
+  return lines.join("\n\n");
+}

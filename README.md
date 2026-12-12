@@ -4,7 +4,7 @@
 
 **A full engineering team inside your coding agent. Starting with T3 Code.**
 
-[![Checks](https://github.com/moudy99/Orchestra/actions/workflows/check.yml/badge.svg)](https://github.com/moudy99/Orchestra/actions/workflows/check.yml)
+[![Validation](https://github.com/moudy99/Orchestra/actions/workflows/check.yml/badge.svg)](https://github.com/moudy99/Orchestra/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 [![Node 24](https://img.shields.io/badge/Node.js-24.12%2B-368348)](package.json)
 
@@ -121,7 +121,7 @@ The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover form
 | Find a decision or task | [Documentation index](docs/README.md) |
 | Understand the code | [Clean Architecture](docs/ARCHITECTURE.md) |
 | Work with Codex or Claude Code | [Setup](docs/DEVELOPMENT.md) · [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) |
-| Pick up a task | [Handoff](docs/HANDOFF.md) · [Open PRs](https://github.com/moudy99/Orchestra/pulls) |
+| Pick up a task | [Handoff](docs/HANDOFF.md) · [Open PRs](https://github.com/moudy99/Orchestra/pulls) · [OpenCode reviews](docs/PR_REVIEW.md) |
 
 ## License
 
