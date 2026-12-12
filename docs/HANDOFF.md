@@ -2,6 +2,10 @@
 
 **Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
+**Planning branch · `docs/orchestra-product-plan`** · Read [the product boundaries](FULL_PLAN.md#product-boundaries) and [execution rules](FULL_PLAN.md#execution). This is a pre-specification roadmap. No new spec number is reserved. The packaged desktop and server manifests both reported 0.1.15. The actual connected server, composer registration, human approval and workflow retry semantics still require the [host proof](FULL_PLAN.md#host-proof).
+
+**Next step** · Run `git status --short --branch` and read [001 T003](../specs/001-t3-integration/tasks.md). Capture the connected server and compare it with the matching source before the disposable-profile experiment. Independently, offline work can start with rejecting approval of a superseded draft in a fixture. Keep the installed host unchanged.
+
 | Work | Branch | Next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
@@ -17,7 +21,7 @@
 
 **Unverified** · Live agents, actual system prompt support, provider limits, approval identity, streaming, real Git effects by the product, persistence, automatic composer integration and desktop installation.
 
-**003-pr-review and 005-review-skills** · See [the operations guide](PR_REVIEW.md). On branch `005-review-skills`, verify the current PR head against the published bot review after Validation. Check the separate Reviewer agent run if a report is missing. Local tests cannot confirm a provider response. Record live evidence on the PR to avoid triggering an extra review.
+**003-pr-review and 005-review-skills** · [PR 5's published GLM review](https://github.com/moudy99/Orchestra/pull/5#pullrequestreview-6309168671) confirmed the provider and exact revision after both validation jobs. See [the operations guide](PR_REVIEW.md). This CI result provides no evidence about the product's own model execution.
 
 **004-workflow-guide** · The offline walkthrough illustrates decisions with synthetic data. Keep its score threshold, roles and route in sync with the Full Team template. Test keyboard operation, mobile width and both sides of each gate.
 
