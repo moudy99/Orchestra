@@ -6,3 +6,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 | Spec | Scope | Status |
 | --- | --- | --- |
+| [001](001-t3-integration/spec.md) | T3 activation, compatibility and execution ownership | Investigation |
