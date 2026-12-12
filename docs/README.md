@@ -9,13 +9,12 @@
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
 | Role library | [Agents, prompts and skills](../templates/full-team/README.md) | Role instructions or skill bindings change |
 | Contributor tools | [Developer setup](DEVELOPMENT.md) | A command, skill or toolchain changes |
+| Automated PR reviews | [Diagnosis, triage and setup](PR_REVIEW.md) | A review skill, provider setting or validation gate changes |
 | Documentation | [Writing and indexing](DOCUMENTATION.md) | A record or review convention changes |
 | Current work | [Handoff](HANDOFF.md) | A task pauses, finishes or changes hands |
 | Development principles | [Constitution](../.specify/memory/constitution.md) | A governing principle changes |
 | Spec discovery | [Spec register](../specs/README.md) | A branch adds or updates a spec |
 
 Use the spec register on the relevant branch for its requirements, plan, tasks and evidence. Pending work is visible in [open PRs](https://github.com/moudy99/Orchestra/pulls).
-
-See [PR validation and OpenCode](PR_REVIEW.md) for provider configuration, review limits and recovery.
 
 Explore [the workflow diagram](assets/full-team.svg) or open [the offline interactive walkthrough](full-team.html) locally. [Spec 004](../specs/004-workflow-guide/spec.md) records the browser checks.
