@@ -8,6 +8,7 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 | Spec | Scope | Status |
 | --- | --- | --- |
+| [006](006-review-gate/spec.md) | Protect main, classify findings and gate automated updates | Neon repairs disabled |
 | [001](001-t3-integration/spec.md) | T3 activation, compatibility and execution ownership | Investigation |
 | [003](003-pr-review/spec.md) | Build validation and advisory OpenCode review | Implemented |
 | [004](004-workflow-guide/spec.md) | Full Team diagram and interactive walkthrough | Browser tested |

@@ -12,10 +12,52 @@ export function marker(sha) {
   return "<!-- orchestra-review:" + sha + " -->";
 }
 
-export function alreadyReviewed(reviews, sha) {
-  return reviews.some(
-    (r) => r.user.login === "github-actions[bot]" && r.body?.includes(marker(sha)),
+export function canAutomate(pr) {
+  return (
+    !pr.draft &&
+    pr.base.ref === "main" &&
+    pr.head.ref !== "main" &&
+    pr.head.repo?.id === pr.base.repo.id &&
+    pr.user.login === pr.base.repo.owner.login &&
+    !pr.labels.some((label) => label.name === "agent:paused")
   );
+}
+
+const blocking = ["critical", "high", "medium"];
+export function completePatch({ patch, additions, deletions }) {
+  if (!patch) return false;
+  const lines = patch.split("\n");
+  return (
+    lines.filter((line) => line.startsWith("+")).length === additions &&
+    lines.filter((line) => line.startsWith("-")).length === deletions
+  );
+}
+
+export function verdict(findings, partial) {
+  if (partial) return "partial";
+  return findings.some((f) => blocking.includes(f.severity)) ? "fix" : "clear";
+}
+
+function gateMarker(base, decision) {
+  return "<!-- orchestra-gate:v1:" + base + ":" + decision + " -->";
+}
+
+export function publishedReview(reviews, sha, base) {
+  for (const review of reviews) {
+    if (
+      review.user?.login !== "github-actions[bot]" ||
+      review.state !== "COMMENTED" ||
+      review.commit_id !== sha ||
+      !review.body
+    )
+      continue;
+    const lines = review.body.trimEnd().split(/\r?\n/);
+    if (lines.at(-1) !== marker(sha)) continue;
+    for (const decision of ["clear", "fix", "partial"]) {
+      if (lines.at(-2) === gateMarker(base, decision)) return { decision, review };
+    }
+  }
+  return null;
 }
 
 export function reviewConfig(model, baseURL) {
@@ -57,14 +99,14 @@ export function findingsFromOutput(output) {
   const { findings } = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
   if (!Array.isArray(findings) || findings.length > 8) throw Error("Expected up to eight findings");
   return findings.map(({ severity, location, problem, fix }) => {
-    if (!["high", "medium", "low"].includes(severity)) throw Error("Unknown severity");
+    if (![...blocking, "low", "suggestion"].includes(severity)) throw Error("Unknown severity");
     if ([location, problem, fix].some((s) => typeof s !== "string" || !s.trim() || s.length > 700))
       throw Error("Malformed finding");
     return { severity, location, problem, fix };
   });
 }
 
-export function reviewBody(sha, findings, partial) {
+export function reviewBody(sha, findings, partial, base) {
   const plain = (value) =>
     value
       .replace(/[\u0000-\u001f\u007f`<>]/g, " ")
@@ -74,9 +116,11 @@ export function reviewBody(sha, findings, partial) {
   if (partial)
     lines.push("**Partial review.** Some files were unavailable or exceeded the size limit.");
   if (!findings.length) lines.push("No concrete defects identified in the reviewed changes.");
-  for (const f of findings) {
+  for (const [index, f] of findings.entries()) {
     lines.push(
-      "**" +
+      "**REV-" +
+        String(index + 1).padStart(3, "0") +
+        " · " +
         f.severity.toUpperCase() +
         "** · `" +
         plain(f.location) +
@@ -87,6 +131,12 @@ export function reviewBody(sha, findings, partial) {
         "\n```",
     );
   }
-  lines.push("Advisory only. Verify findings before making changes.", marker(sha));
+  const decision = verdict(findings, partial);
+  const messages = {
+    clear: "**WE CAN MERGE NOW**",
+    fix: "**CHANGES REQUIRED** · Resolve every MEDIUM, HIGH and CRITICAL finding.",
+    partial: "**INCOMPLETE REVIEW** · Reduce the diff and rerun validation.",
+  };
+  lines.push(messages[decision], gateMarker(base, decision) + "\n" + marker(sha));
   return lines.join("\n\n");
 }

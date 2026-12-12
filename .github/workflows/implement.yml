@@ -1,0 +1,64 @@
+name: Implement review fixes
+on:
+  workflow_call:
+    inputs:
+      number:
+        required: true
+        type: string
+      review_id:
+        required: true
+        type: string
+    secrets:
+      GEMINI_API_KEY:
+        required: true
+      REPAIR_PUSH_TOKEN:
+        required: true
+permissions: {}
+jobs:
+  repair:
+    if: github.event_name == 'workflow_run' && vars.IMPLEMENTER_ENABLED == 'true'
+    timeout-minutes: 20
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ inputs.number }}
+      REVIEW_ID: ${{ inputs.review_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/review
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Collect blocking findings from the current bot review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/review/repair.mjs prepare
+      - name: Install verified Antigravity CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 --max-time 180 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz' -o agy.tar.gz
+          echo "617ab53be8c77ad6c496ca9d3d108f569612b82785d639c69c45b0075b263555  agy.tar.gz" | sha256sum --check -
+          tar -xzf agy.tar.gz antigravity
+      - name: Propose text replacements in isolation
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IMPLEMENTER_MODEL: ${{ vars.IMPLEMENTER_MODEL }}
+        run: node .github/review/neon.mjs
+      - name: Verify and update the original branch without force
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPAIR_PUSH_TOKEN: ${{ secrets.REPAIR_PUSH_TOKEN }}
+        run: node .github/review/repair.mjs push
+      - name: Report the committed fixes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FIX_SHA: ${{ steps.push.outputs.sha }}
+        run: node .github/review/repair.mjs report
