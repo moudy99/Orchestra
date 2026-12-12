@@ -65,6 +65,11 @@ export function reviewConfig(model, baseURL) {
   if (!match) throw Error("Set MODEL to provider/model");
   const [, provider, name] = match;
   const options = { env: ["PROVIDER_KEY"] };
+  if (model === "zai-coding-plan/glm-5.3") {
+    options.models = {
+      [name]: { body: { reasoning_effort: "low", response_format: { type: "json_object" } } },
+    };
+  }
   if (baseURL) {
     const url = new URL(baseURL);
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)

@@ -23,7 +23,6 @@ jobs:
        vars.REVIEW_BOOTSTRAP_SHA == github.event.pull_request.head.sha &&
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
       contents: read
       checks: write

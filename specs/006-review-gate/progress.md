@@ -7,3 +7,4 @@
 - 2026-12-12 · T003 · Simulated. Replacement and retry tests pass. Verified the pinned Linux archive digest and configured IMPLEMENTER_ENABLED=false. No Neon request or fix push. Next run the full local checks.
 - 2026-12-12 · T004 · Local. Spec Kit prerequisites, actionlint, npm run check (40 tests), demo, build and compiled demo passed. Next verify the bootstrap PR.
 - 2026-12-12 · T005 · Live. The two legacy reviewer attempts on 169ceee failed at the eight-minute limit. With the fourth check required, GitHub reported blocked. The new publisher attaches a check run to the PR head and allows 15 minutes for OpenCode. Next verify the pinned rollout.
+- 2026-12-12 · T005 · [3fb1438](https://github.com/moudy99/Orchestra/actions/runs/48915443787/job/150441359638) timed out during OpenCode. No report was published and the required check failed. Removed both custom reviewer deadlines and requested low effort and JSON from GLM 5.3. Verify the new revision in Actions.
