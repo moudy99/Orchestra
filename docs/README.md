@@ -17,3 +17,5 @@
 Use the spec register on the relevant branch for its requirements, plan, tasks and evidence. Pending work is visible in [open PRs](https://github.com/moudy99/Orchestra/pulls).
 
 See [PR validation and OpenCode](PR_REVIEW.md) for provider configuration, review limits and recovery.
+
+Explore [the workflow diagram](assets/full-team.svg) or open [the offline interactive walkthrough](full-team.html) locally. [Spec 004](../specs/004-workflow-guide/spec.md) records the browser checks.

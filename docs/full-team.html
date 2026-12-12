@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Full Team · Orchestra</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #141624;
+        --light: #eff0fa;
+        --violet: #bdaaff;
+        --mint: #8de4cc;
+        --muted: #b7b9ce;
+        --line: #35384d;
+        --peach: #ffb991;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--light);
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1150px;
+        margin: auto;
+        padding: 24px 38px;
+      }
+      header,
+      nav,
+      .heading,
+      .row,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 20px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      strong {
+        display: flex;
+        gap: 13px;
+        align-items: center;
+        color: var(--light);
+        font-size: 21px;
+        letter-spacing: -0.8px;
+      }
+      header svg {
+        color: var(--violet);
+        width: 30px;
+        height: 35px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(34px, 4.5vw, 54px);
+        line-height: 1.1;
+        letter-spacing: -0.05em;
+      }
+      .heading {
+        margin: 32px 0 25px;
+        flex-wrap: wrap;
+      }
+      .heading p {
+        margin-top: 8px;
+        color: var(--muted);
+      }
+      button,
+      input {
+        font: inherit;
+        cursor: pointer;
+        accent-color: var(--violet);
+      }
+      button {
+        color: inherit;
+        background: transparent;
+        border: none;
+        padding: 9px 15px;
+        border-radius: 8px;
+      }
+      button:hover {
+        background: #30334b;
+      }
+      :focus-visible {
+        outline: 3px solid var(--mint);
+        outline-offset: 2px;
+      }
+      section {
+        display: grid;
+        grid-template-columns: minmax(270px, 0.82fr) 1.55fr;
+        gap: 32px;
+      }
+      fieldset {
+        border: 0;
+        border-top: 1px solid var(--line);
+        padding: 16px 0 8px;
+        margin: 0;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 5px 0;
+      }
+      input[type="checkbox"] {
+        height: 18px;
+        width: 18px;
+        margin: 0;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin: 13px 0;
+      }
+      output {
+        font-weight: bold;
+        color: var(--peach);
+        font-variant-numeric: tabular-nums;
+      }
+      small {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .track {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+        background: #1d2032;
+      }
+      nav {
+        padding: 15px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .primary {
+        background: var(--violet);
+        color: #151325;
+        font-weight: 600;
+      }
+      .primary:hover {
+        background: #d4c8ff;
+      }
+      button:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      #roles {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        padding: 16px;
+      }
+      #roles button {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        text-align: left;
+        padding: 10px;
+      }
+      #roles svg {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        color: var(--violet);
+      }
+      #roles [aria-pressed="true"] {
+        background: #3e375d;
+        color: #fff;
+        box-shadow: inset 0 0 0 1px var(--violet);
+      }
+      article {
+        margin: 0 20px;
+        padding: 23px 0;
+        border-top: 1px solid var(--line);
+      }
+      h2 {
+        font-size: 26px;
+        letter-spacing: -0.8px;
+        line-height: 1.25;
+        margin-bottom: 10px;
+      }
+      article p {
+        color: #d2d3e2;
+      }
+      code {
+        display: block;
+        color: var(--mint);
+        margin-top: 15px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #outcome {
+        font-weight: 600;
+        color: var(--mint);
+        margin-top: 22px;
+      }
+      #path {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 12px 0 25px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      #path span {
+        padding: 4px 9px;
+        background: #26293d;
+        border-radius: 6px;
+      }
+      #path .loop {
+        color: var(--peach);
+        background: #392e32;
+      }
+      #path .active {
+        color: var(--light);
+        outline: 1px solid var(--violet);
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+        color: var(--muted);
+        font-size: 14px;
+        flex-wrap: wrap;
+      }
+      a {
+        color: var(--violet);
+      }
+      @media (max-width: 800px) {
+        main {
+          padding: 18px;
+        }
+        section {
+          grid-template-columns: 1fr;
+          gap: 17px;
+        }
+        .heading {
+          margin-top: 22px;
+        }
+        #roles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          padding: 10px;
+        }
+        #roles button {
+          font-size: 13px;
+          padding: 7px;
+          gap: 6px;
+        }
+        nav {
+          padding: 12px;
+          gap: 5px;
+        }
+        nav button {
+          font-size: 14px;
+          padding: 8px;
+        }
+        header {
+          font-size: 12px;
+        }
+        article {
+          margin: 0 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong
+          ><svg viewBox="0 0 32 36" aria-hidden="true">
+            <path
+              d="M3 12v12m6-18v24m7-27v30m7-23v16m6-12v8"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+            /></svg
+          >Orchestra</strong
+        >Offline walkthrough
+      </header>
+      <div class="heading">
+        <div>
+          <h1>Full Team</h1>
+          <p>Follow a feature from a draft request to a tested commit.</p>
+        </div>
+        <button id="reset">Reset example ↺</button>
+      </div>
+      <section>
+        <div>
+          <fieldset>
+            <label><input type="checkbox" id="approved" checked /> Requirements approved</label>
+            <small>Only you can confirm the draft.</small>
+          </fieldset>
+          <fieldset>
+            <div class="row">
+              <label for="score">Review score</label><output id="value" for="score">8 / 10</output>
+            </div>
+            <input type="range" min="0" max="10" value="8" id="score" />
+            <small id="scoreHint"></small>
+          </fieldset>
+          <fieldset>
+            <label><input type="checkbox" id="bug" checked /> Tester finds a valid bug</label
+            ><small>Every confirmed bug goes back to planning.</small>
+          </fieldset>
+          <fieldset>
+            <b>When the team pauses</b>
+            <p>
+              <small
+                >Missing reports or exhausted limits stop the run. Full Team allows five correction
+                rounds overall and two fixes per issue.</small
+              >
+            </p>
+          </fieldset>
+        </div>
+        <div class="track">
+          <nav aria-label="Handoff navigation">
+            <button id="back">← Back</button><small id="count"></small
+            ><button class="primary" id="next">Next step →</button>
+          </nav>
+          <div id="roles" aria-label="Select a role"></div>
+          <article aria-live="polite">
+            <h2 id="role"></h2>
+            <p id="action"></p>
+            <code id="report"></code>
+          </article>
+        </div>
+      </section>
+      <div aria-live="polite">
+        <p id="outcome"></p>
+        <div id="path"></div>
+      </div>
+      <footer>
+        Illustrative run. Each correction succeeds on the next attempt. No model calls.<a
+          href="https://github.com/moudy99/Orchestra/tree/main/templates/full-team"
+          >Explore the role files ↗</a
+        >
+      </footer>
+    </main>
+    <script>
+      const icons = {
+        analyst: "M2 4h20v13H10l-5 4v-4H2Z M7 9h10 M7 12h6",
+        planner: "M4 3h16v18H4Z M8 8h8 M8 12h8 M8 16h4",
+        implementer: "M7 6l-5 6 5 6 M17 6l5 6-5 6 M14 3l-4 18",
+        reviewer: "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15l6 6",
+        staff: "M12 2l9 4v6q0 6-9 10Q3 18 3 12V6Z M8 12l3 3 5-6",
+        functional: "M7 3h10 M9 3v7L3 20h18l-6-10V3 M7 14h10",
+        ux: "M3 4h18v13H3Z M12 17v4 M8 21h8 M3 8h18",
+        regression: "M4 11a8 8 0 1 1 1 6 M4 4v7h7",
+        reporter: "M4 3h11l5 5v13H4Z M14 3v6h6 M8 14l3 3 5-5",
+      };
+      const roles = {
+        analyst: ["Requirements Analyst", "requirements.md"],
+        planner: ["Planner", "plan.md"],
+        implementer: ["Implementer", "implementation.md"],
+        reviewer: ["Code Reviewer", "review.md"],
+        staff: ["Staff Engineer", "evaluation.md"],
+        functional: ["Functional Tester", "functional.md"],
+        ux: ["UI and UX Tester", "ui.md"],
+        regression: ["Regression Tester", "regression.md"],
+        reporter: ["Final Reporter", "final-report.md"],
+      };
+      const el = (id) => document.getElementById(id);
+      const score = el("score"),
+        bug = el("bug"),
+        approved = el("approved");
+      const sample = {
+        analyst:
+          "Ask whether drafts should survive restart and confirm how duplicate names are handled.",
+        planner: "Plan storage, rename validation and the checks needed after a restart.",
+        implementer: "Apply the approved plan and commit the change for independent review.",
+        reviewer:
+          "Review the latest change and check whether a rename can overwrite a different draft.",
+        staff:
+          "Assess each finding independently. Route scores above five and all valid bugs to planning.",
+        functional: "Verify the approved save, reopen and rename behaviors on this commit.",
+        ux: "Check focus and draft contents after refresh. Record a reproducible failure with its evidence.",
+        regression: "Check that opening, exporting and deleting older drafts still works.",
+        reporter:
+          "Map each criterion to the latest test evidence. Summarize fixes and advisory findings.",
+      };
+      const labels = {
+        analyst: "Analyst",
+        planner: "Planner",
+        implementer: "Implementer",
+        reviewer: "Reviewer",
+        staff: "Staff engineer",
+        functional: "Functional",
+        ux: "UI and UX",
+        regression: "Regression",
+        reporter: "Reporter",
+      };
+      let steps = [],
+        index = 0,
+        selected;
+      for (const id of Object.keys(roles)) {
+        const button = document.createElement("button");
+        button.dataset.role = id;
+        button.innerHTML =
+          '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+          icons[id] +
+          '" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>' +
+          labels[id];
+        button.onclick = () => {
+          selected = id;
+          draw();
+        };
+        el("roles").append(button);
+      }
+      function route() {
+        const repair = Number(score.value) > 5;
+        el("value").textContent = score.value + " / 10";
+        el("scoreHint").textContent = repair
+          ? "Above 5. Plan a fix before testing."
+          : "5 or below. Proceed to testing.";
+        score.disabled = bug.disabled = !approved.checked;
+        const result = [];
+        const add = (title, id, detail, loop = false) => result.push({ title, id, detail, loop });
+        add("Interview", "analyst", sample.analyst);
+        if (!approved.checked) {
+          add(
+            "Await approval",
+            "analyst",
+            "The team waits for you to approve this revision. Planning cannot begin yet.",
+          );
+          return result;
+        }
+        const implement = (head, task) => {
+          add(task ? "Replan" : "Plan", "planner", task || sample.planner, !!task);
+          add(
+            "Commit " + head,
+            "implementer",
+            sample.implementer + " The current revision is " + head + ".",
+          );
+          add("Review", "reviewer", sample.reviewer + " Review revision " + head + ".");
+        };
+        const test = (head) =>
+          add(
+            "Test " + head,
+            "functional",
+            "Functional, UI and regression testers run in parallel on " +
+              head +
+              ". All three reports must match that revision.",
+          );
+        implement("a");
+        add("Score " + score.value, "staff", el("scoreHint").textContent, repair);
+        if (repair) {
+          implement("b", "Prevent a rename from overwriting another draft. Add a regression test.");
+          add("Pass", "staff", "Confirm the rename fix and pass the new revision to testing.");
+        }
+        test(repair ? "b" : "a");
+        if (bug.checked) {
+          add(
+            "Valid bug",
+            "staff",
+            "Confirm that the draft disappears after refresh. Every valid bug requires a fix.",
+            true,
+          );
+          implement(
+            repair ? "c" : "b",
+            "Repair the restore path and verify saved content after refresh.",
+          );
+          add(
+            "Pass",
+            "staff",
+            "All review findings above five are resolved. Repeat all required tests.",
+          );
+          test(repair ? "c" : "b");
+        }
+        add(
+          "Clear",
+          "staff",
+          "Verify all three reports against the latest commit. No valid bugs remain.",
+        );
+        add("Report", "reporter", sample.reporter);
+        return result;
+      }
+      function draw() {
+        const step = steps[index],
+          id = selected || step.id;
+        el("count").textContent = index + 1 + " of " + steps.length;
+        el("back").disabled = index === 0;
+        el("next").disabled = index === steps.length - 1;
+        el("role").textContent = roles[id][0];
+        el("action").textContent = selected ? sample[id] : step.detail;
+        el("report").textContent = (selected ? "Role output" : "Handoff") + "  /  " + roles[id][1];
+        for (const button of el("roles").children)
+          button.setAttribute("aria-pressed", button.dataset.role === id);
+        el("path").replaceChildren();
+        steps.forEach((s, i) => {
+          if (i) el("path").append(" → ");
+          const tag = document.createElement("span");
+          tag.textContent = s.title;
+          if (s.loop) tag.classList.add("loop");
+          if (i === index) tag.classList.add("active");
+          el("path").append(tag);
+        });
+        const fixes = Number(score.value > 5) + Number(bug.checked);
+        el("outcome").textContent = approved.checked
+          ? "Example route · " +
+            fixes +
+            " correction" +
+            (fixes === 1 ? "" : "s") +
+            " · " +
+            (fixes + 1) +
+            " commit" +
+            (fixes ? "s" : "")
+          : "Waiting for your approval";
+      }
+      function reset() {
+        steps = route();
+        index = 0;
+        selected = null;
+        draw();
+      }
+      el("next").onclick = () => {
+        index++;
+        selected = null;
+        draw();
+      };
+      el("back").onclick = () => {
+        index--;
+        selected = null;
+        draw();
+      };
+      el("reset").onclick = () => {
+        approved.checked = bug.checked = true;
+        score.value = 8;
+        reset();
+      };
+      for (const control of [approved, score, bug]) control.oninput = reset;
+      reset();
+    </script>
+  </body>
+</html>
