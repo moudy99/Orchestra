@@ -101,6 +101,15 @@ test("only a published bot comment with the matching commit and final marker cou
     assert.ok(!publishedReview([{ ...review, ...change }], run.head_sha, "base"));
   }
 });
+test("GLM 5.3 uses low effort and JSON without changing other provider requests", () => {
+  const model = "zai-coding-plan/glm-5.3";
+  const provider = reviewConfig(model).providers["zai-coding-plan"];
+  assert.deepEqual(provider.models["glm-5.3"].body, {
+    reasoning_effort: "low",
+    response_format: { type: "json_object" },
+  });
+  assert.equal(reviewConfig("another/glm-5.3").providers.another.models, undefined);
+});
 test("generic key, no tools and no credentials in custom URL", () => {
   const config = reviewConfig("custom/org/model", "https://example.org/v1");
   assert.deepEqual(config.providers.custom.env, ["PROVIDER_KEY"]);

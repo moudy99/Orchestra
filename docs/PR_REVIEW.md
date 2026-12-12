@@ -31,6 +31,8 @@ Choose a valid model from the [OpenCode provider catalog](https://opencode.ai/do
 4. The trusted job checks the pinned OpenCode binary digest. The model runs in a temporary workspace with tool permissions denied and no GitHub token. It receives the trusted prompt and untrusted patch data. Review content goes to the provider you choose, including contributions from forks. Apply Actions approval and provider spending policies accordingly.
 5. The publisher rechecks the PR and posts up to eight numbered findings as a comment-only review. The gate checks the bot identity, published state, exact head and versioned decision for this base. Review reruns can reuse the same report. A new head, changed base or old report format needs a fresh review.
 
+The reviewer has no custom job or CLI timeout. GitHub runner limits still apply. For `zai-coding-plan/glm-5.3` the publisher asks for low reasoning effort and JSON output. Invalid or incomplete results still block merging.
+
 ## Merge requirements
 
 Require a PR and four GitHub Actions checks on main. The checks are `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review`. Windows and Ubuntu are separate jobs. The last check appears on the PR commit, links to the reviewer run and stays in progress until the bot report is verified. The listener runs on main. Its own success cannot clear a blocking finding.
