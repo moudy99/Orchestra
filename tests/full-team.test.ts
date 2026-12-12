@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fullTeam, parseTeam } from "../src/adapters/template.ts";
+import { parseTeam } from "../src/adapters/team-schema.ts";
+import { fullTeam } from "../src/adapters/template.ts";
 import { nextModel } from "../src/domain/team.ts";
 import { simulate } from "../src/simulate.ts";
 import { start, revision, testing, example } from "../scripts/example.ts";

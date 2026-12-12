@@ -5,7 +5,7 @@
 | Work | Branch | Next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
-| Role library | `002-full-team` | Verify separate definitions, prompts and skills against the template |
+| Role library | `002-full-team` | Role library checked offline. Next verify host prompt support through spec 001 |
 | Next feature | [Spec register](../specs/README.md) | Check open PRs before allocating the next number |
 
 ## Resume

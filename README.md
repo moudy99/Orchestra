@@ -20,7 +20,7 @@ Orchestra is designed to coordinate that team **inside the coding application yo
 
 ## The Full Team workflow
 
-[Default template](templates/full-team.json) · [Handoff rules](docs/FULL_TEAM.md)
+[Agent library](templates/full-team/README.md) · [Editable workflow](templates/full-team/workflow.json) · [Portable JSON](templates/full-team.json) · [Handoff rules](docs/FULL_TEAM.md)
 
 ```mermaid
 flowchart TD
@@ -55,15 +55,15 @@ flowchart TD
 
 | Specialist | Responsibility | Handoff |
 | --- | --- | --- |
-| Requirements Analyst | Ask questions until the user confirms testable criteria | `requirements.md` |
-| Planner | Map scope or accepted issues to changes and tests | `plan.md` |
-| Implementer | Apply the plan and identify the new commit | `implementation.md` |
-| Code Reviewer | Inspect the diff and recheck previous findings | `review.md` |
-| Staff Engineer | Score comments and validate defects independently | `evaluation.md` per round |
-| Functional Tester | Check business rules and negative cases | `functional.md` |
-| UI and UX Tester | Check interactions, keyboard access and recovery | `ui.md` |
-| Regression Tester | Compare behavior against a baseline | `regression.md` |
-| Final Reporter | Connect each requirement to evidence and remaining risks | `final-report.md` |
+| [Requirements Analyst](templates/full-team/agents/analyst/AGENT.md) | Ask questions until the user confirms testable criteria | `requirements.md` |
+| [Planner](templates/full-team/agents/planner/AGENT.md) | Map scope or accepted issues to changes and tests | `plan.md` |
+| [Implementer](templates/full-team/agents/implementer/AGENT.md) | Apply the plan and identify the new commit | `implementation.md` |
+| [Code Reviewer](templates/full-team/agents/reviewer/AGENT.md) | Inspect the diff and recheck previous findings | `review.md` |
+| [Staff Engineer](templates/full-team/agents/staff/AGENT.md) | Score comments and validate defects independently | `evaluation.md` per round |
+| [Functional Tester](templates/full-team/agents/functional/AGENT.md) | Check business rules and negative cases | `functional.md` |
+| [UI and UX Tester](templates/full-team/agents/ux/AGENT.md) | Check interactions, keyboard access and recovery | `ui.md` |
+| [Regression Tester](templates/full-team/agents/regression/AGENT.md) | Compare behavior against a baseline | `regression.md` |
+| [Final Reporter](templates/full-team/agents/reporter/AGENT.md) | Connect each requirement to evidence and remaining risks | `final-report.md` |
 
 ### What happens when something fails?
 

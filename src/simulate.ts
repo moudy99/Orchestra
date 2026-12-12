@@ -1,4 +1,5 @@
-import { fullTeam, parseTeam } from "./adapters/template.ts";
+import { parseTeam } from "./adapters/team-schema.ts";
+import { fullTeam } from "./adapters/template.ts";
 import { decodeEvents } from "./adapters/events.ts";
 import { replay } from "./application/replay.ts";
 

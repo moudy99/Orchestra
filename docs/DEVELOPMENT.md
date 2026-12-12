@@ -67,3 +67,7 @@ For custom development skills, edit `.agents/skills/orchestra-*/SKILL.md`, run `
 ## Framework and maintenance skills
 
 Both assistants include orchestra-typescript, orchestra-zod, orchestra-react, orchestra-react-flow, orchestra-effect and orchestra-playwright. React, React Flow, Effect and Playwright skills prepare future integration work. Those packages are not dependencies of the offline core. Use orchestra-clean-architecture and orchestra-readable-code for organization, orchestra-spec-pr for branch scope and orchestra-docs to record each step. See [the complete inventory](../.agents/skills).
+
+## Authoring Full Team
+
+See [the library](../templates/full-team/README.md). Edit the manifest, definitions, system prompts or assigned skill files, then run `npm run team:build`. The output is the portable v1 JSON. `npm run team:check` compares it to the authoring files. Commit the source and generated file together. The prebuilt example requires no local model.

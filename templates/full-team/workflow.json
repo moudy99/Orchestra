@@ -1,0 +1,272 @@
+{
+  "id": "full-team",
+  "name": "Full Team",
+  "version": 1,
+  "entry": "interview",
+  "reviewFixAbove": 5,
+  "limits": {
+    "reviewFixes": 3,
+    "bugFixes": 3,
+    "totalFixes": 5,
+    "fixesPerIssue": 2,
+    "maxSteps": 100,
+    "runMinutes": 240,
+    "stepMinutes": 30
+  },
+  "modelSlots": {
+    "reasoning": null,
+    "coding": null,
+    "testing": null,
+    "alternate": null
+  },
+  "agents": {
+    "analyst": {
+      "name": "Requirements Analyst",
+      "inputs": "request, previous answers and current requirements draft",
+      "artifact": "requirements.md",
+      "output": "Numbered criteria, exclusions, open questions and revision digest",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only",
+      "skills": [
+        "requirements-interview",
+        "acceptance-criteria"
+      ]
+    },
+    "planner": {
+      "name": "Planner",
+      "inputs": "approved requirements, current commit, accepted findings or valid bugs, prior plan",
+      "artifact": "plan.md",
+      "output": "Versioned tasks, dependencies, test matrix and target issue IDs",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only",
+      "skills": [
+        "impact-map",
+        "correction-plan"
+      ]
+    },
+    "implementer": {
+      "name": "Implementer",
+      "inputs": "approved plan, base SHA, assigned issue IDs and repo instructions",
+      "artifact": "implementation.md",
+      "output": "Base and new commit SHA, changes, verification and residual risks",
+      "model": {
+        "primary": "coding",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "edit-and-commit",
+      "skills": [
+        "test-first-change",
+        "commit-handoff"
+      ]
+    },
+    "reviewer": {
+      "name": "Code Reviewer",
+      "inputs": "requirements, plan, base and head commits, implementation and prior findings",
+      "artifact": "review.md",
+      "output": "Head SHA, findings, evidence, locations and verification of prior fixes",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only",
+      "skills": [
+        "behavioral-diff",
+        "fix-verification"
+      ]
+    },
+    "staff": {
+      "name": "Staff Engineer",
+      "inputs": "requirements, current SHA and either code review or all tester reports, issue history",
+      "artifact": "evaluation.md",
+      "output": "Disposition per ID, rationale, supporting evidence, review score or bug validity, unresolved questions",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only",
+      "skills": [
+        "review-scoring",
+        "bug-triage"
+      ]
+    },
+    "functional": {
+      "name": "Functional Tester",
+      "inputs": "confirmed criteria, plan, head SHA and prior test findings",
+      "artifact": "functional.md",
+      "output": "Per-criterion tests, head SHA, evidence, defects and coverage gaps",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test",
+      "skills": [
+        "criterion-matrix",
+        "reproduction"
+      ]
+    },
+    "ux": {
+      "name": "UI and UX Tester",
+      "inputs": "confirmed UI behavior, head SHA, relevant prior defects and test environment",
+      "artifact": "ui.md",
+      "output": "Head SHA, tested configurations, interactions, evidence, defects and blocked cases",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test",
+      "skills": [
+        "interaction-audit",
+        "navigation-recovery"
+      ]
+    },
+    "regression": {
+      "name": "Regression Tester",
+      "inputs": "base and head SHA, requirements, changed areas and previous bug IDs",
+      "artifact": "regression.md",
+      "output": "Head SHA, suites, baseline comparison, repro steps and regression findings",
+      "model": {
+        "primary": "testing",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "isolated-test",
+      "skills": [
+        "baseline-comparison",
+        "impact-regression"
+      ]
+    },
+    "reporter": {
+      "name": "Final Reporter",
+      "inputs": "run ledger, acceptance criteria, latest SHA, report links, dispositions and model usage",
+      "artifact": "final-report.md",
+      "output": "Delivered scope, commits, evidence per criterion, remaining concerns and artifact index",
+      "model": {
+        "primary": "reasoning",
+        "fallbacks": [
+          "alternate"
+        ]
+      },
+      "permissions": "read-only",
+      "skills": [
+        "evidence-reconciliation",
+        "release-summary"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "interview",
+      "kind": "requirements",
+      "agents": [
+        "analyst"
+      ],
+      "next": {
+        "draft": "confirm"
+      }
+    },
+    {
+      "id": "confirm",
+      "kind": "human",
+      "agents": [],
+      "next": {
+        "revise": "interview",
+        "approve": "plan"
+      }
+    },
+    {
+      "id": "plan",
+      "kind": "design",
+      "agents": [
+        "planner"
+      ],
+      "next": {
+        "ready": "implement"
+      }
+    },
+    {
+      "id": "implement",
+      "kind": "change",
+      "agents": [
+        "implementer"
+      ],
+      "next": {
+        "committed": "review"
+      }
+    },
+    {
+      "id": "review",
+      "kind": "inspect",
+      "agents": [
+        "reviewer"
+      ],
+      "next": {
+        "reviewed": "score"
+      }
+    },
+    {
+      "id": "score",
+      "kind": "score-review",
+      "agents": [
+        "staff"
+      ],
+      "next": {
+        "fix": "plan",
+        "pass": "test"
+      }
+    },
+    {
+      "id": "test",
+      "kind": "parallel-tests",
+      "agents": [
+        "functional",
+        "ux",
+        "regression"
+      ],
+      "next": {
+        "collected": "validate"
+      }
+    },
+    {
+      "id": "validate",
+      "kind": "validate-bugs",
+      "agents": [
+        "staff"
+      ],
+      "next": {
+        "fix": "plan",
+        "pass": "report"
+      }
+    },
+    {
+      "id": "report",
+      "kind": "summarize",
+      "agents": [
+        "reporter"
+      ],
+      "next": {
+        "published": "completed"
+      }
+    }
+  ]
+}
