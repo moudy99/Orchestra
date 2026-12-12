@@ -1,0 +1,42 @@
+name: Merge reviewed pull request
+on:
+  workflow_call:
+    inputs:
+      number:
+        required: true
+        type: string
+      review_id:
+        required: true
+        type: string
+permissions: {}
+jobs:
+  merge:
+    if: github.event_name == 'workflow_run' && vars.AUTO_MERGE_ENABLED == 'true'
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      checks: read
+      pull-requests: write
+      statuses: read
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ inputs.number }}
+      REVIEW_ID: ${{ inputs.review_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/review
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Recheck review, hold label and checks before rebase
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          node .github/review/merge.mjs
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --rebase --match-head-commit "$HEAD_SHA"

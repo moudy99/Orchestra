@@ -1,0 +1,58 @@
+import { readFileSync, appendFileSync } from "node:fs";
+import { eligible, publishedReview, canAutomate } from "./policy.mjs";
+
+export const run = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")).workflow_run;
+
+export function output(key, value) {
+  appendFileSync(process.env.GITHUB_OUTPUT, key + "=" + value + "\n");
+}
+
+export async function api(
+  path,
+  payload,
+  method = payload ? "POST" : "GET",
+  token = process.env.GITHUB_TOKEN,
+) {
+  const env = process.env;
+  const response = await fetch(
+    env.GITHUB_API_URL + "/repos/" + env.GITHUB_REPOSITORY + "/" + path,
+    {
+      method,
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/vnd.github+json",
+      },
+      body: payload ? JSON.stringify(payload) : undefined,
+    },
+  );
+  if (!response.ok)
+    throw Error("GitHub returned " + response.status + " for " + method + " " + path.split("/")[0]);
+  return response.json();
+}
+
+export async function checksPassed() {
+  const { check_runs } = await api("commits/" + run.head_sha + "/check-runs?per_page=100");
+  return ["verify (ubuntu-latest)", "verify (windows-latest)", "scope"].every((name) => {
+    const jobs = check_runs.filter((job) => job.app?.id === 15368 && job.name === name);
+    return jobs.length === 1 && jobs[0].conclusion === "success";
+  });
+}
+
+export async function getReview(pr) {
+  for (let page = 1; ; page++) {
+    const reviews = await api("pulls/" + pr.number + "/reviews?per_page=100&page=" + page);
+    const found = publishedReview(reviews, run.head_sha, pr.base.sha);
+    if (found || reviews.length < 100) return found;
+  }
+}
+
+export async function authorizedAction(decision) {
+  const env = process.env;
+  const pr = await api("pulls/" + env.PR_NUMBER);
+  if (!eligible(pr, run, env.GITHUB_REPOSITORY) || !canAutomate(pr) || !(await checksPassed()))
+    throw Error("PR changed, paused or ineligible for automatic writes.");
+  const report = await getReview(pr);
+  if (report?.decision !== decision || String(report.review.id) !== env.REVIEW_ID)
+    throw Error("Expected current verified review.");
+  return { pr, review: report.review };
+}

@@ -20,3 +20,5 @@
 **003-pr-review** · See [the operations guide](PR_REVIEW.md). Local mock checks are separate from a real GitHub review. The repository owner must set the provider key and chosen model in Actions settings for live requests.
 
 **004-workflow-guide** · The offline walkthrough illustrates decisions with synthetic data. Keep its score threshold, roles and route in sync with the Full Team template. Test keyboard operation, mobile width and both sides of each gate.
+
+**006-review-gate** · [Progress](../specs/006-review-gate/progress.md) records the live provider check and simulated routes. After the bootstrap rebase, verify the required status on the paused PR before turning on automatic merge. Keep Neon disabled until a separate authorized trial. Follow the [operator guide](PR_REVIEW.md).

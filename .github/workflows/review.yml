@@ -1,23 +1,30 @@
 name: Reviewer agent
 on:
   workflow_run:
-    workflows: [Validation]
+    workflows: [Validation, Spec scope]
     types: [completed]
 permissions: {}
+concurrency:
+  group: review-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 jobs:
   review:
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.path == '.github/workflows/check.yml'
+      (github.event.workflow_run.path == '.github/workflows/check.yml' ||
+       github.event.workflow_run.path == '.github/workflows/spec.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      checks: read
       pull-requests: write
-    concurrency:
-      group: review-${{ github.event.workflow_run.head_sha }}
-      cancel-in-progress: false
+      statuses: write
+    outputs:
+      number: ${{ steps.prepare.outputs.number }}
+      action: ${{ steps.gate.outputs.action }}
+      review_id: ${{ steps.gate.outputs.review_id }}
     steps:
       # workflow_run uses the trusted default branch. Never checkout a PR here.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -61,3 +68,37 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/review/github.mjs publish
+      - name: Verify published review on the PR commit
+        id: gate
+        if: ${{ !cancelled() && steps.prepare.outputs.number != '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.prepare.outputs.number }}
+          REVIEW_JOB_STATUS: ${{ job.status }}
+        run: node .github/review/github.mjs status
+  implement:
+    needs: review
+    if: needs.review.outputs.action == 'fix' && vars.IMPLEMENTER_ENABLED == 'true'
+    uses: ./.github/workflows/implement.yml
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    with:
+      number: ${{ needs.review.outputs.number }}
+      review_id: ${{ needs.review.outputs.review_id }}
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      REPAIR_PUSH_TOKEN: ${{ secrets.REPAIR_PUSH_TOKEN }}
+  merge:
+    needs: review
+    if: needs.review.outputs.action == 'clear' && vars.AUTO_MERGE_ENABLED == 'true'
+    uses: ./.github/workflows/merge.yml
+    permissions:
+      contents: write
+      checks: read
+      pull-requests: write
+      statuses: read
+    with:
+      number: ${{ needs.review.outputs.number }}
+      review_id: ${{ needs.review.outputs.review_id }}

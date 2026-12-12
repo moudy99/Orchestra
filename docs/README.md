@@ -19,3 +19,5 @@ Use the spec register on the relevant branch for its requirements, plan, tasks a
 See [PR validation and OpenCode](PR_REVIEW.md) for provider configuration, review limits and recovery.
 
 Explore [the workflow diagram](assets/full-team.svg) or open [the offline interactive walkthrough](full-team.html) locally. [Spec 004](../specs/004-workflow-guide/spec.md) records the browser checks.
+
+See [the main branch merge requirements](PR_REVIEW.md#merge-requirements) and [spec 006](../specs/006-review-gate/spec.md) for reviewer decisions and automatic writes.
