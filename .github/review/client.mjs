@@ -36,10 +36,19 @@ export async function api(
   return response.json();
 }
 
-export async function checksPassed() {
-  const { check_runs } = await api("commits/" + run.head_sha + "/check-runs?per_page=100");
-  return ["verify (ubuntu-latest)", "verify (windows-latest)", "scope"].every((name) => {
-    const jobs = check_runs.filter((job) => job.app?.id === 15368 && job.name === name);
+export async function checksPassed(requireReview = false) {
+  const required = ["verify (ubuntu-latest)", "verify (windows-latest)", "scope"];
+  if (requireReview) required.push(gateName);
+  const checks = [];
+  for (let page = 1; ; page++) {
+    const { check_runs } = await api(
+      "commits/" + run.head_sha + "/check-runs?per_page=100&page=" + page,
+    );
+    checks.push(...check_runs.filter((job) => job.app?.id === 15368));
+    if (check_runs.length < 100) break;
+  }
+  return required.every((name) => {
+    const jobs = checks.filter((job) => job.name === name);
     return jobs.length === 1 && jobs[0].conclusion === "success";
   });
 }
@@ -55,7 +64,11 @@ export async function getReview(pr) {
 export async function authorizedAction(decision) {
   const env = process.env;
   const pr = await api("pulls/" + env.PR_NUMBER);
-  if (!eligible(pr, run, env.GITHUB_REPOSITORY) || !canAutomate(pr) || !(await checksPassed()))
+  if (
+    !eligible(pr, run, env.GITHUB_REPOSITORY) ||
+    !canAutomate(pr) ||
+    !(await checksPassed(decision === "clear"))
+  )
     throw Error("PR changed, paused or ineligible for automatic writes.");
   const report = await getReview(pr);
   if (report?.decision !== decision || String(report.review.id) !== env.REVIEW_ID)

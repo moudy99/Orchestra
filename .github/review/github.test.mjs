@@ -30,7 +30,7 @@ const review = {
   body: reviewBody("abc", [], false, "base"),
 };
 
-function mockGitHub(t, current, reviews, jobStatus = "success") {
+function mockGitHub(t, current, reviews, jobStatus = "success", gate = "success") {
   const dir = mkdtempSync(join(tmpdir(), "review-test-"));
   t.after(() => rmSync(dir, { recursive: true }));
   const event = join(dir, "event.json");
@@ -49,7 +49,10 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
   const states = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const path = new URL(url).pathname;
-    if (path === "/repos/org/app/commits/abc/check-runs")
+    if (path === "/repos/org/app/commits/abc/check-runs") {
+      if (new URL(url).searchParams.get("page") === "1")
+        return Response.json({ check_runs: Array(100).fill({ name: "other" }) });
+      assert.equal(new URL(url).searchParams.get("page"), "2");
       return Response.json({
         check_runs: [
           "scope",
@@ -59,9 +62,10 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
         ].map((name) => ({
           name,
           app: { id: 15368 },
-          conclusion: "success",
+          conclusion: name === "Orchestra / published review" ? gate : "success",
         })),
       });
+    }
     if (path === "/repos/org/app/pulls") return Response.json([current]);
     if (path === "/repos/org/app/pulls/5") return Response.json(current);
     if (path === "/repos/org/app/pulls/5/reviews") return Response.json(reviews);
@@ -82,7 +86,7 @@ function mockGitHub(t, current, reviews, jobStatus = "success") {
   return states;
 }
 
-test("merge verifies the exact review ID and refuses a late pause or a different report", async (t) => {
+test("merge finds checks on page two and rejects late pauses and stale reports", async (t) => {
   const current = { ...pr };
   mockGitHub(t, current, [review]);
   await import("./merge.mjs?allowed");
@@ -91,6 +95,11 @@ test("merge verifies the exact review ID and refuses a late pause or a different
   current.labels = [];
   process.env.REVIEW_ID = "22";
   await assert.rejects(import("./merge.mjs?stale"), /verified review/);
+});
+
+test("a failed gate on page two blocks merge", async (t) => {
+  mockGitHub(t, pr, [review], "success", "failure");
+  await assert.rejects(import("./merge.mjs?failed"), /ineligible/);
 });
 
 test("rerunning Validation reuses the existing review without requesting a diff or model", async (t) => {

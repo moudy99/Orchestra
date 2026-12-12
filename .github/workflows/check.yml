@@ -32,9 +32,34 @@ jobs:
         run: npm run build
       - name: Smoke test the compiled application
         run: node dist/scripts/demo.js
+  scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check one new spec per matching branch
+        shell: pwsh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          SPECIFY_FEATURE_NO_PERSIST: "1"
+        run: |
+          $added = @(git diff --name-only --diff-filter=A "$env:BASE...$env:HEAD_SHA" -- 'specs/*/spec.md')
+          if ($LASTEXITCODE) { throw 'Cannot compare branches' }
+          if ($added.Count -gt 1) { throw 'Use one PR per new spec' }
+          if ($added.Count -eq 1) {
+            $feature = ($added[0] -split '/')[1]
+            if ($feature -cne $env:BRANCH) { throw 'Match the branch and spec folder' }
+            $env:SPECIFY_FEATURE_DIRECTORY = "specs/$feature"
+            ./.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks
+          }
   # Install the first trusted reviewer before workflow_run can use it from main.
   bootstrap:
-    needs: verify
+    needs: [verify, scope]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
