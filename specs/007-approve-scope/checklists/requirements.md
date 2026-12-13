@@ -11,4 +11,4 @@
 
 - [x] CHK007 FR-005 has an explicit test for revision feedback in US3 and SC-004.
 
-These checks cover the written specification only. Implementation tasks remain open.
+These checks cover the written specification only. See the progress log for implementation evidence.

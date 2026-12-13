@@ -14,4 +14,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 | [004](004-workflow-guide/spec.md) | Full Team diagram and interactive walkthrough | Browser tested |
 | [005](005-review-skills/spec.md) | Diagnose missing reviews and triage findings | Contributor skills |
 
-- [007-approve-scope](007-approve-scope/spec.md) · Approve one requirements draft · W02a · implementation pending
+- [007-approve-scope](007-approve-scope/spec.md) · Approve one requirements draft · W02a · [Offline decision and tests](../docs/SCOPE_APPROVAL.md)

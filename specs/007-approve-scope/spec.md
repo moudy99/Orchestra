@@ -1,10 +1,10 @@
 # 007 · Approve one requirements draft
 
-**Feature branch** `007-approve-scope` · W02a · A04, A05, A07 · 2026-12-13 · Draft for implementation
+**Feature branch** `007-approve-scope` · W02a · A04, A05, A07 · 2026-12-13 · Offline implementation
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Decisions](research.md) · [Requirements review](checklists/requirements.md)
 
-As a request owner, I want to approve only the exact draft I read or send it back with feedback, so an accidental retry never starts a second plan.
+As a request owner, I want to approve only the exact draft they read or send it back with feedback, so an accidental retry never starts a second plan.
 
 ## User scenarios and testing
 
