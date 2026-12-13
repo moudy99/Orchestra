@@ -23,3 +23,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [010-store-artifacts](010-store-artifacts/spec.md) · Save immutable handoff evidence · W03a · [Offline artifact store](010-store-artifacts/progress.md)
 
 - [012-start-run](012-start-run/spec.md) · Freeze a run at submission · W04a · [Offline run start](012-start-run/progress.md)
+
+- [013-journal-transitions](013-journal-transitions/spec.md) · Commit ordered state transitions · W04a · implementation pending
