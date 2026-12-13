@@ -1,6 +1,7 @@
 import {
   chargeRound,
   correction,
+  sameRound,
   type Correction,
   type Exhausted,
   type Gate,
@@ -50,7 +51,8 @@ export function requestCorrection(
     if (!verified || unresolved.length > 0) {
       const prior = history.find((r) => r.roundId === request.roundId);
       if (!prior) return { kind: "held", unresolved };
-      return prior.sourceGate === request.sourceGate && prior.head === request.head
+      const asked = { ...request, canonicalIds: known };
+      return sameRound(prior, asked, unresolved.length === 0)
         ? { kind: "replay", correction: correction(history, prior) }
         : { kind: "conflict" };
     }
