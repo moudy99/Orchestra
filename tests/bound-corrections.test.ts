@@ -171,7 +171,7 @@ test("another project sees no history and the pause holds identifiers and counts
   });
   const result = await requestCorrection(h.deps, "P1", request("x", "qa", ["R1"]));
   assert.ok(result.kind === "paused");
-  assert.deepEqual(Object.keys(result.pause).sort(), ["exhausted", "history", "roundId"]);
+  assert.deepEqual(Object.keys(result.pause).sort(), ["exhausted", "history", "round", "roundId"]);
 });
 
 test("a committed round replays even after its head is unverified or an alias stops resolving", async () => {
@@ -202,6 +202,9 @@ test("a redelivered exhausted round returns the recorded pause without writing a
   const again = await requestCorrection(h.deps, "P1", request("3", "qa", ["ui/U4"]));
   assert.ok(first.kind === "paused");
   assert.deepEqual(again, first);
+  assert.deepEqual(await requestCorrection(h.deps, "P1", request("3", "review", ["ui/U4"])), {
+    kind: "conflict",
+  });
   assert.equal(h.rows().pauses.length, 1);
   assert.equal(h.rows().rounds.length, 2);
 });

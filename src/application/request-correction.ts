@@ -10,7 +10,12 @@ import {
 } from "../domain/progress.ts";
 import type { Intent } from "./ports/journal.ts";
 
-export type Pause = Readonly<{ roundId: string; exhausted: Exhausted; history: readonly Round[] }>;
+export type Pause = Readonly<{
+  roundId: string;
+  round: Round;
+  exhausted: Exhausted;
+  history: readonly Round[];
+}>;
 export type CorrectionTransaction = {
   history(projectId: string, runId: string): readonly Round[] | undefined;
   canonical(projectId: string, runId: string, id: string): string | undefined;
@@ -58,11 +63,15 @@ export function requestCorrection(
         : { kind: "conflict" };
     }
     const { runId, ids, ...rest } = request;
-    const charge = chargeRound(history, { ...rest, canonicalIds: known }, deps.limits);
+    const round: Round = { ...rest, canonicalIds: [...new Set(known)] };
+    const charge = chargeRound(history, round, deps.limits);
     if (charge.kind === "exhausted") {
       const recorded = tx.paused(projectId, runId, request.roundId);
-      if (recorded) return { kind: "paused", pause: recorded };
-      const pause = { roundId: request.roundId, exhausted: charge.exhausted, history };
+      if (recorded)
+        return sameRound(recorded.round, round)
+          ? { kind: "paused", pause: recorded }
+          : { kind: "conflict" };
+      const pause = { roundId: request.roundId, round, exhausted: charge.exhausted, history };
       tx.pause(projectId, runId, pause);
       return { kind: "paused", pause };
     }

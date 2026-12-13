@@ -33,3 +33,5 @@ Round 2: REV-001 MEDIUM: a request that is unverified or has unresolved ids firs
 Round 3: REV-001 MEDIUM: a held request reusing a committed round id replays only when `sameRound` matches gate, head and ids. All ids must match when every id resolves. With unresolved ids, every resolvable id must already be in the round. Anything else conflicts.
 
 Round 4: REV-001 MEDIUM: an exhausted round looks up its recorded pause through `tx.paused` and returns it, so a redelivered refusal writes nothing new. 9 correction tests.
+
+Round 5: REV-001 MEDIUM: a pause records the refused round. A repeat returns it only when `sameRound` matches gate, head and ids, and conflicts otherwise.
