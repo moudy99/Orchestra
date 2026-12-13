@@ -51,7 +51,7 @@ export function chargeRound(history: readonly Round[], request: Round, limits: L
   const round: Round = { ...request, canonicalIds: ids };
   const prior = history.find((r) => r.roundId === round.roundId);
   if (prior)
-    return same(prior, round)
+    return sameRound(prior, round)
       ? { kind: "replay", correction: correction(history, prior) }
       : { kind: "conflict" };
   const exhausted = firstExhausted(history, round, limits);
@@ -79,10 +79,14 @@ function firstExhausted(
   return undefined;
 }
 
-function same(a: Round, b: Round): boolean {
+export function sameRound(prior: Round, request: Round, complete = true): boolean {
+  const recorded = new Set(prior.canonicalIds);
+  const requested = new Set(request.canonicalIds);
+  const covered = [...requested].every((id) => recorded.has(id));
   return (
-    a.sourceGate === b.sourceGate &&
-    a.head === b.head &&
-    JSON.stringify([...a.canonicalIds].sort()) === JSON.stringify([...b.canonicalIds].sort())
+    prior.sourceGate === request.sourceGate &&
+    prior.head === request.head &&
+    covered &&
+    (!complete || recorded.size === requested.size)
   );
 }

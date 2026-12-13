@@ -186,6 +186,10 @@ test("a committed round replays even after its head is unverified or an alias st
   assert.deepEqual(await requestCorrection(h.deps, "P1", { ...request("1", "qa", ["gone"]) }), {
     kind: "conflict",
   });
+  for (const ids of [["R2"], ["R1", "R2"], ["R2", "gone"]])
+    assert.deepEqual(await requestCorrection(h.deps, "P1", request("1", "review", ids)), {
+      kind: "conflict",
+    });
   assert.equal(h.rows().rounds.length, 1);
   assert.equal(h.rows().intents.length, 1);
 });
