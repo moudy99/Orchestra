@@ -34,3 +34,5 @@
 **012-start-run** · [Contract](../specs/012-start-run/contracts/behavior.md) and [offline evidence](../specs/012-start-run/progress.md). A start command is canonically hashed and bound to its request key. One transaction commits the receipt, a frozen revision snapshot pinned to the head, the started event and one interview intent. A reused key with changed inputs is a conflict. The run store is still a transactional fake. After merge, use `013-journal-transitions`.
 
 **013-journal-transitions** · [Contract](../specs/013-journal-transitions/contracts/behavior.md) and [offline evidence](../specs/013-journal-transitions/progress.md). A transition checks its request receipt and expected version, numbers events contiguously and commits state, events and receipt together. Version counts commits and sequence counts events. Replay from sequence zero reproduces stored state. After merge, use `014-claim-assignments`.
+
+**017-score-reviews** · [Scope](../specs/017-score-reviews/spec.md) · [Start at T001](../specs/017-score-reviews/tasks.md) · [Prerequisites](../specs/017-score-reviews/progress.md). Rebase on current main before implementation.
