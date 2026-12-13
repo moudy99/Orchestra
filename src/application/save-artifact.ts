@@ -48,14 +48,14 @@ export async function saveArtifact(
   if (prior && (prior.digest !== draft.digest || prior.structuredDigest !== draft.structuredDigest))
     return { ok: false, reason: "conflict" };
   const artifact = prior ?? reserve(deps, projectId, draft);
-  if (ledger.linked(projectId, artifact.artifactId))
-    return { ok: true, artifact, status: "existing" };
+  const linked = ledger.linked(projectId, artifact.artifactId) !== undefined;
   const opened = await blobs.open(artifact);
   if (opened.status === "conflict") return { ok: false, reason: "conflict" };
   if (opened.status === "missing") {
     const saved = await blobs.save(artifact, draft);
     if (saved !== "saved") return { ok: false, reason: saved };
   }
+  if (linked) return { ok: true, artifact, status: "existing" };
   ledger.link(artifact);
   return { ok: true, artifact, status: "linked" };
 }

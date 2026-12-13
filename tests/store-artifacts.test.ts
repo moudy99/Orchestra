@@ -440,3 +440,25 @@ test("REV-001 the store reports foreign bytes at the destination as a conflict",
     f.cleanup();
   }
 });
+
+test("REV-001 re-saving a linked artifact repairs removed bytes and refuses corrupted ones", async () => {
+  const f = fixture();
+  try {
+    const draft = renderArtifact(plan("V1"));
+    const saved = await saveArtifact(f.deps, "P1", draft);
+    assert.ok(saved.ok);
+    const file = join(f.store.directory(saved.artifact), "plan.md");
+    rmSync(file);
+    assert.deepEqual(await openArtifact(f.deps, "P1", "art1"), { ok: false, reason: "integrity" });
+    const repaired = await saveArtifact(f.deps, "P1", draft);
+    assert.ok(repaired.ok);
+    assert.equal(repaired.status, "existing");
+    assert.ok((await openArtifact(f.deps, "P1", "art1")).ok);
+    writeFileSync(file, "tampered");
+    assert.deepEqual(await saveArtifact(f.deps, "P1", draft), { ok: false, reason: "conflict" });
+    assert.equal(readFileSync(file, "utf8"), "tampered");
+    assert.equal(f.count(), 1);
+  } finally {
+    f.cleanup();
+  }
+});
