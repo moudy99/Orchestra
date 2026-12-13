@@ -83,7 +83,7 @@ test("US2 reusing a key with different inputs is a conflict and the run is uncha
     assert.equal(conflict.ok, false);
     assert.ok(!conflict.ok && conflict.reason === "key-conflict");
     assert.match(conflict.message, /new key/);
-    assert.deepEqual({ ...f.store.state(), version: 0 }, { ...before, version: 0 });
+    assert.deepEqual(f.store.state(), before);
   }
 });
 
@@ -128,8 +128,7 @@ test("preflight refusals write nothing", async () => {
     const result = await f.start(input);
     assert.ok(!result.ok && result.reason === reason);
   }
-  const { receipts, runs, events, intents } = f.store.state();
-  assert.deepEqual([receipts, runs, events, intents], [[], [], [], []]);
+  assert.equal(f.store.state().version, 0);
 });
 
 test("a storage failure rolls back every record and a retry succeeds once", async () => {
@@ -157,6 +156,7 @@ test("reopened start records show subject only and stay scoped to the actor", as
   const started = await f.start(request());
   assert.ok(started.ok);
   assert.deepEqual(await readStart(f.deps, ctx, "K1"), {
+    status: "found",
     requestId: "K1",
     runId: started.run.runId,
     workflowId: "F",
@@ -164,8 +164,14 @@ test("reopened start records show subject only and stay scoped to the actor", as
     head: "H0",
     snapshotDigest: D,
   });
-  assert.equal(await readStart(f.deps, { ...ctx, actorId: "other" }, "K1"), undefined);
-  assert.equal(await readStart(f.deps, { ...ctx, projectId: "Q" }, "K1"), undefined);
+  const version = f.store.state().version;
+  assert.deepEqual(await readStart(f.deps, { ...ctx, actorId: "other" }, "K1"), {
+    status: "not-found",
+  });
+  assert.deepEqual(await readStart(f.deps, { ...ctx, projectId: "Q" }, "K1"), {
+    status: "not-found",
+  });
+  assert.equal(f.store.state().version, version, "reads do not write");
 });
 
 test("a receipt without its run is reported as missing-run, not as a key conflict", async () => {
@@ -174,15 +180,23 @@ test("a receipt without its run is reported as missing-run, not as a key conflic
   f.store.state().runs.length = 0;
   const result = await f.start(request());
   assert.ok(!result.ok && result.reason === "missing-run");
+  assert.deepEqual(await readStart(f.deps, ctx, "K1"), { status: "missing-run", runId: "run-1" });
 });
 
 test("sustained contention stops after a bounded number of attempts", async () => {
-  const store = runStore();
+  const f = fixture();
   let calls = 0;
   await assert.rejects(
-    store.transact(async () => {
+    f.store.transact(async (tx) => {
       calls++;
-      await store.transact(async () => undefined);
+      await f.start(request({ requestId: "K" + calls }));
+      const run = f.store.state().runs[0];
+      tx.commit(
+        { projectId: "P", actorId: "owner", requestId: "outer", digest: "d", runId: run.runId },
+        run,
+        { runId: run.runId, sequence: 1, type: "started" },
+        { runId: run.runId, kind: "interview" },
+      );
     }),
     /transaction contention/,
   );
