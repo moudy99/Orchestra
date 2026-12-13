@@ -31,7 +31,8 @@ function fixture(
         !row ||
         row.projectId !== expected.projectId ||
         row.status !== expected.status ||
-        row.claimToken !== expected.claimToken
+        row.claimToken !== expected.claimToken ||
+        row.attemptId !== expected.attemptId
       )
         return false;
       rows.set(next.operationKey, next);
@@ -350,6 +351,16 @@ test("REV-001 a lookup that throws leaves expired work paused as uncertain witho
     assert.equal(f.rows.get("O1")?.status, "uncertain");
     assert.equal(f.requests.length, 0);
   }
+});
+
+test("REV-001 a stale writer reusing a claim token cannot overwrite a newer attempt", async () => {
+  const f = fixture();
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
+  const stale = f.rows.get("O1")!;
+  f.rows.set("O1", { ...stale, attemptId: "att-new" });
+  assert.equal(await move(f.store, stale, { ...stale, status: "sending" }), false);
+  assert.equal(f.rows.get("O1")?.attemptId, "att-new");
+  assert.equal(f.rows.get("O1")?.status, "claimed");
 });
 
 test("statuses only move forward", async () => {

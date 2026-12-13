@@ -34,8 +34,8 @@ export async function move(
   if (!forward[current.status].includes(next.status)) throw new Error("Backward attempt status");
   if (next.projectId !== current.projectId || next.operationKey !== current.operationKey)
     throw new Error("Operation identity changed");
-  const { projectId, operationKey, status, claimToken } = current;
-  return store.compareAndSet({ projectId, operationKey, status, claimToken }, next);
+  const { projectId, operationKey, status, claimToken, attemptId } = current;
+  return store.compareAndSet({ projectId, operationKey, status, claimToken, attemptId }, next);
 }
 
 export async function claim(
