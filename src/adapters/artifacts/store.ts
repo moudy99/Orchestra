@@ -9,7 +9,7 @@ const filename = /^[a-z]{1,32}\.md$/;
 export const reportFile = "report.json";
 
 function blocked(error: unknown): boolean {
-  return ["EEXIST", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+  return ["EEXIST", "EISDIR", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
 }
 
 export function sha256(text: string): string {
@@ -45,8 +45,15 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
     directory,
     async open(a) {
       const dir = directory(a);
-      const structured = await read(join(dir, reportFile));
-      const markdown = await read(join(dir, a.filename));
+      let structured: string | undefined;
+      let markdown: string | undefined;
+      try {
+        structured = await read(join(dir, reportFile));
+        markdown = await read(join(dir, a.filename));
+      } catch (error) {
+        if (blocked(error)) return { status: "conflict" };
+        throw error;
+      }
       if (
         (structured !== undefined && sha256(structured) !== a.structuredDigest) ||
         (markdown !== undefined && sha256(markdown) !== a.digest)

@@ -493,3 +493,26 @@ test("a file blocking an ancestor folder is a conflict and nothing is created", 
     f.cleanup();
   }
 });
+
+test("a file blocking the destination or an ancestor is a conflict at the use case", async () => {
+  for (const blocker of [
+    ["P1", "run"],
+    ["P1", "run", "V1", "art1"],
+  ]) {
+    const f = fixture();
+    try {
+      const path = join(f.root, ...blocker);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "blocking file");
+      const result = await saveArtifact(f.deps, "P1", renderArtifact(plan("V1")));
+      assert.deepEqual(result, { ok: false, reason: "conflict" });
+      assert.equal(readFileSync(path, "utf8"), "blocking file");
+      const recovered = await recoverArtifacts(f.deps, "P1");
+      assert.deepEqual(recovered.linked, []);
+      assert.deepEqual([...recovered.conflict, ...recovered.missing], ["art1"]);
+      assert.equal(f.count(), 0);
+    } finally {
+      f.cleanup();
+    }
+  }
+});
