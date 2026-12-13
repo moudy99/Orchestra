@@ -21,3 +21,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [009-correlate-results](009-correlate-results/spec.md) · Correlate replies to the active attempt · W02b · [Offline correlation](009-correlate-results/progress.md)
 
 - [010-store-artifacts](010-store-artifacts/spec.md) · Save immutable handoff evidence · W03a · [Offline artifact store](010-store-artifacts/progress.md)
+
+- [012-start-run](012-start-run/spec.md) · Freeze a run at submission · W04a · implementation pending
