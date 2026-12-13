@@ -41,3 +41,9 @@
 | REV-002 | Staged evidence carries the digest of the report it stored. A mismatch with the verified delivery is quarantined as `evidence-mismatch`. Tested, and the test fails without the check. |
 | REV-003 | The check after eligibility is now an invariant that throws, not a second quarantine path. |
 | REV-004 | A changed body before any settlement is refused as a conflict, with no settlement or events. Tested. |
+
+## PR 16 review 3
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | Staging takes a key built from the source and event ids, and the stage port must be idempotent by that key. The 010 store already returns the existing artifact for identical bytes. Concurrent duplicates write staged evidence once, and the concurrent test asserts it. |
