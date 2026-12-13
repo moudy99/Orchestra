@@ -4,10 +4,10 @@
 
 This is the proposed boundary for W05b. It does not assert a public T3 API. The authoritative rule for `Defect.decision` is in the data model.
 
-| Case | Precondition | Action | Expected observation |
-| --- | --- | --- | --- |
-| US1 | Functional and UI identify one stale save and Regression identifies a baseline issue | Staff validates the stale save and rejects the baseline issue with evidence | one required defect references both reproductions and the rejection retains its rationale |
-| US2 | two possible matches disagree or a defect has no decision | Staff submits the batch | the ambiguous items stay unresolved and completion is blocked |
+| Case | Precondition                                                                         | Action                                                                      | Expected observation                                                                      |
+| ---- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| US1  | Functional and UI identify one stale save and Regression identifies a baseline issue | Staff validates the stale save and rejects the baseline issue with evidence | one required defect references both reproductions and the rejection retains its rationale |
+| US2  | two possible matches disagree or a defect has no decision                            | Staff submits the batch                                                     | the ambiguous items stay unresolved and completion is blocked                             |
 
 **US3 · Reproduction lineage** — A valid low-impact defect must return to planning. A similar title alone must never merge two distinct reproductions. Compare matching titles on different criteria and two titles for one verified reproduction. Retain all three original references and the correct number of canonical issues.
 
