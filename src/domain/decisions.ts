@@ -33,13 +33,56 @@ export type Run = ReturnType<typeof newRun>;
 type Decision = { outcome: string } | { pause: string };
 type Evaluation = Extract<Event, { step: "score" | "validate" }>;
 
-function covers(expected: string[], actual: string[]) {
-  const set = new Set(actual);
-  return (
-    expected.length === actual.length &&
-    set.size === actual.length &&
-    expected.every((x) => set.has(x))
+export type Coverage = Readonly<{
+  missing: readonly string[];
+  duplicate: readonly string[];
+  unexpected: readonly string[];
+}>;
+
+export function coverage(expected: readonly string[], actual: readonly string[]): Coverage {
+  const remaining = new Set(expected);
+  const seen = new Set<string>();
+  const duplicate: string[] = [];
+  const unexpected: string[] = [];
+  for (const id of actual) {
+    if (seen.has(id)) duplicate.push(id);
+    else if (!remaining.has(id)) unexpected.push(id);
+    seen.add(id);
+    remaining.delete(id);
+  }
+  return { missing: [...remaining], duplicate, unexpected };
+}
+
+function covers(expected: readonly string[], actual: readonly string[]) {
+  const { missing, duplicate, unexpected } = coverage(expected, actual);
+  return missing.length + duplicate.length + unexpected.length === 0;
+}
+
+export type Score = Readonly<{ id: string; score: number; reason: string; evidence: string }>;
+export type Routed =
+  | Readonly<{ ok: true; requiredIds: readonly string[]; advisoryIds: readonly string[] }>
+  | (Readonly<{ ok: false; reason: "absent-review" | "stale" | "incomplete" | "out-of-range" }> &
+      Partial<Coverage>);
+
+export function routeScores(
+  review: Readonly<{ head: string; findingIds: readonly string[] }> | undefined,
+  evaluation: Readonly<{ head: string; scores: readonly Score[] }>,
+  fixAbove: number,
+): Routed {
+  if (!review) return { ok: false, reason: "absent-review" };
+  if (evaluation.head !== review.head) return { ok: false, reason: "stale" };
+  const gaps = coverage(
+    review.findingIds,
+    evaluation.scores.map((s) => s.id),
   );
+  if (gaps.missing.length + gaps.duplicate.length + gaps.unexpected.length > 0)
+    return { ok: false, reason: "incomplete", ...gaps };
+  if (evaluation.scores.some((s) => !Number.isFinite(s.score) || s.score < 0 || s.score > 10))
+    return { ok: false, reason: "out-of-range" };
+  const score = new Map(evaluation.scores.map((s) => [s.id, s.score]));
+  const required = review.findingIds.filter((id) => (score.get(id) ?? 0) > fixAbove);
+  const advisory = review.findingIds.filter((id) => (score.get(id) ?? 0) <= fixAbove);
+  return { ok: true, requiredIds: required, advisoryIds: advisory };
 }
 
 function evaluate(run: Run, event: Evaluation, team: TeamPolicy): Decision {
