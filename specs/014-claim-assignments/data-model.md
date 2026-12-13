@@ -5,7 +5,7 @@
 | Record | Definition |
 | --- | --- |
 | Attempt | `operationKey`, `attemptId`, `claimToken`, `visitId`, `assignmentId`, `externalId`, `status` |
-| Attempt.status | pending, claimed, sending, acknowledged, uncertain or settled with forward-only transitions |
+| Attempt.status | pending, claimed, sending, acknowledged, uncertain or settled with forward-only transitions, except release to pending from claimed or from sending proven unsent |
 | Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
 | Accepted evidence | One attempt obtains the claim and one provider request is observed. |
 | Refused or interrupted evidence | The operation is marked uncertain and zero blind resends occur. |

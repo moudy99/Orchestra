@@ -330,6 +330,28 @@ test("US2 a reopened uncertain operation keeps its subject and disposition after
   assert.equal(await f.store.get("Q", "O1"), undefined);
 });
 
+test("REV-001 a lookup that throws leaves expired work paused as uncertain without resending", async () => {
+  for (const status of ["sending", "uncertain"] as const) {
+    const f = fixture();
+    f.rows.set("O1", {
+      ...f.rows.get("O1")!,
+      status,
+      attemptId: "att-w1",
+      claimToken: "w1",
+      claimExpiresAt: 1000,
+    });
+    const failing: Dispatcher = {
+      ...f.dispatcher,
+      lookup: async () => {
+        throw new Error("lookup unavailable");
+      },
+    };
+    assert.equal((await recover(f.store, failing, "P", "O1", 5000)).outcome, "paused");
+    assert.equal(f.rows.get("O1")?.status, "uncertain");
+    assert.equal(f.requests.length, 0);
+  }
+});
+
 test("statuses only move forward", async () => {
   const f = fixture();
   const row = f.rows.get("O1")!;

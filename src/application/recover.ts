@@ -1,5 +1,5 @@
 import { move, released, settle } from "./dispatch.ts";
-import type { Dispatcher, Operation, OperationStore } from "./ports/dispatch.ts";
+import type { Dispatcher, Lookup, Operation, OperationStore } from "./ports/dispatch.ts";
 
 export type Recovery =
   | Readonly<{ outcome: "released" | "adopted" | "paused"; operation: Operation }>
@@ -18,7 +18,12 @@ export async function recover(
   if (!active) return { outcome: "nothing-to-recover" };
   if ((operation.claimExpiresAt ?? 0) > now) return { outcome: "held" };
   if (operation.status === "claimed") return release(store, operation);
-  const found = await dispatcher.lookup(operationKey);
+  let found: Lookup;
+  try {
+    found = await dispatcher.lookup(operationKey);
+  } catch {
+    found = { kind: "uncertain" };
+  }
   if (found.kind === "not-found") {
     if (operation.status === "uncertain") return { outcome: "paused", operation };
     return release(store, operation);
