@@ -5,6 +5,7 @@
 | Topic | Canonical reference | Update when |
 | --- | --- | --- |
 | Why 007 starts before 001 finishes | [Implementation order and approval example](SCOPE_APPROVAL.md) | Host evidence, scope approval or prerequisites change |
+| Specialist handoffs | [Report contract](../specs/008-decode-reports/contracts/behavior.md) | Report fields, validation or diagnostics change |
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
 | Domain boundaries | [Clean Architecture](ARCHITECTURE.md) | A dependency or execution owner changes |
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |

@@ -1,6 +1,6 @@
 # 008 · Validate specialist reports
 
-**Feature branch** `008-decode-reports` · W02b · A05, A09, A10 · 2026-12-13 · Draft for implementation
+**Feature branch** `008-decode-reports` · W02b · A05, A09, A10 · 2026-12-13 · Offline implementation
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Decisions](research.md) · [Requirements review](checklists/requirements.md)
 
