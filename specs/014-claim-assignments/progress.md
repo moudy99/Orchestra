@@ -85,3 +85,9 @@
 | --- | --- |
 | REV-001 | A lookup that throws is treated as an unknown outcome. Expired sending work becomes uncertain and pauses, and nothing is resent. Tested. The suite has 20 claim tests. |
 | REV-002 | The data model now names release to pending as the only backward step, allowed from claimed and from sending proven unsent. |
+
+## PR 14 review 9
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | Conditional writes also match the attempt id, so a stale writer reusing a claim token cannot overwrite a newer attempt. Tested. The suite has 21 claim tests. |

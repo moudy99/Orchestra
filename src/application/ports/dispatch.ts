@@ -37,7 +37,7 @@ export type Dispatcher = {
 export type OperationStore = {
   get(projectId: string, operationKey: string): Promise<Operation | undefined>;
   compareAndSet(
-    expected: Pick<Operation, "projectId" | "operationKey" | "status" | "claimToken">,
+    expected: Pick<Operation, "projectId" | "operationKey" | "status" | "claimToken" | "attemptId">,
     next: Operation,
   ): Promise<boolean>;
 };
