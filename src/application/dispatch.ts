@@ -65,10 +65,16 @@ export async function send(
   projectId: string,
   operationKey: string,
   token: string,
+  now: number,
 ): Promise<Moved> {
   const operation = await store.get(projectId, operationKey);
   if (!operation) return { ok: false, reason: "not-found" };
-  if (operation.status !== "claimed" || operation.claimToken !== token || !operation.attemptId)
+  if (
+    operation.status !== "claimed" ||
+    operation.claimToken !== token ||
+    !operation.attemptId ||
+    (operation.claimExpiresAt ?? Infinity) <= now
+  )
     return { ok: false, reason: "superseded" };
   if (!guards.open(operation)) return { ok: false, reason: "paused" };
   if (!guards.granted(operation)) return { ok: false, reason: "denied" };
