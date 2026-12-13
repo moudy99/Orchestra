@@ -111,6 +111,8 @@ test("the frozen snapshot does not follow later template changes", async () => {
   assert.ok(again.ok);
   assert.deepEqual(again.run.snapshot, { steps: ["interview", "plan"] });
   assert.throws(() => (started.run.snapshot as { steps: string[] }).steps.push("x"));
+  assert.throws(() => (started.run.inputRefs as unknown as unknown[]).push({ id: "x" }));
+  assert.ok(Object.isFrozen(started.run));
   await f.start(request({ requestId: "K2" }));
   const reread = await f.start(request());
   assert.ok(reread.ok && reread.replayed);

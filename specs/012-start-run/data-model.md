@@ -4,7 +4,7 @@
 
 | Record | Definition |
 | --- | --- |
-| Start | `projectId`, `requestId`, `threadId`, `workflowId`, `revision`, `expectedHead`, `grants`, `inputRefs`, `snapshotDigest` |
+| Start | Command fields `requestId`, `threadId`, `workflowId`, `revision`, `expectedHead` and `inputRefs` (artifact ID and digest). `projectId` and the actor come from the trusted context. `snapshotDigest` and the frozen snapshot come from the published revision, never from the caller. Grants are resolved by later dispatch specs, not by the start command. |
 | Start.requestId | unique per project and authenticated actor, bound to the canonical command digest |
 | Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
 | Accepted evidence | One run pins revision 3 and H0 with one pending interview. |
