@@ -23,3 +23,12 @@
 | T011–T012 | Spec Kit prerequisites, 171 tests including 9 acceptance tests, build and both demos passed. Removing the barrier check fails a test.                                                                                                                                                                                                                                                                                                                                                |
 
 **Evidence type** — Offline tests with fakes. A05 covers one settlement and one next intent for a duplicated result. A08 covers missing evidence and a cancellation race. A10 covers replay after an interruption. Next after merge is 016-control-run.
+
+## PR 16 review 1
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | Only a settled outcome is stored. A quarantine writes nothing, so a redelivery after a staging failure or a lifted barrier settles. Tested for both. |
+| REV-002 | A staging failure is reported as `stage-failed`, separate from missing evidence. |
+| REV-003 | No quarantine row exists, so there are no placeholder keys or versions. |
+| REV-004 | `receiveResult` no longer reads the settlement in a separate transaction. The check inside `settleResult` is the only one. |

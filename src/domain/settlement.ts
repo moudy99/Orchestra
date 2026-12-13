@@ -22,6 +22,7 @@ export type Verdict =
         | "attempt-mismatch"
         | "stale-head"
         | "missing-evidence"
+        | "stage-failed"
         | "no-route";
     }>;
 
@@ -34,7 +35,11 @@ export function evaluateSettlement(input: Eligibility): Verdict {
   )
     return { ok: false, reason: "attempt-mismatch" };
   if (input.head !== input.subject.head) return { ok: false, reason: "stale-head" };
-  if (!input.staged?.ok) return { ok: false, reason: "missing-evidence" };
+  if (!input.staged?.ok)
+    return {
+      ok: false,
+      reason: input.staged?.reason === "stage-failed" ? "stage-failed" : "missing-evidence",
+    };
   if (!input.route) return { ok: false, reason: "no-route" };
   return { ok: true, to: input.route.to, intents: input.route.intents };
 }
