@@ -18,4 +18,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [008-decode-reports](008-decode-reports/spec.md) · Validate specialist reports · W02b · [Offline decoder](008-decode-reports/contracts/behavior.md)
 
-- [009-correlate-results](009-correlate-results/spec.md) · Correlate replies to the active attempt · W02b · implementation pending
+- [009-correlate-results](009-correlate-results/spec.md) · Correlate replies to the active attempt · W02b · [Offline correlation](009-correlate-results/progress.md)

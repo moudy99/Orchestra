@@ -11,3 +11,15 @@
 **Second pass · 2026-12-13** — Clarified conflicting redelivery in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 008-decode-reports. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks | Evidence |
+| --- | --- |
+| T001–T002 | Rebased onto main after PR 8 and kept the 007 and 008 register and handoff entries. Baseline demo completed both loops. Fixtures follow contracts/behavior.md. |
+| T003–T005 | `src/adapters/contracts/delivery.ts` decodes the provider envelope separately from the report and hashes the raw payload through a function supplied by `src/classify.ts`. `src/domain/correlation.ts` compares source, external reference, run, visit, assignment, attempt, active head and ordered parent digests. Outcomes are current, stale, unattributed or invalid, with duplicate and conflict for redelivery. |
+| T006–T008 | `src/application/classify-result.ts` runs inside the caller's transaction, records one disposition per project, source and event, and returns a proposal only for new current evidence. Model identity is marked unverified. Stale replies for superseded A1, old head H1, changed parent digest and reordered parents produce no proposal and leave dispatches unchanged on two runs. Reopened records match the original disposition and contain no payload text. Cross-project collisions stay isolated. |
+| T009–T010 | Replaying E7 from source S2 is classified separately. Changed bytes under S1/E7 return a conflict twice, with no proposal, and the original digest is unchanged. Repeated on a fresh fixture. |
+| T011–T012 | Spec Kit prerequisites, 73 tests including 8 correlation tests, the architecture boundary check, build and both demos passed. A mutation that disabled the head rule failed the suite. |
+
+**Evidence type** — Simulated offline tests only. A03, A05 and A10 have correlation evidence for attempt, head, duplicate and stale delivery. Actual model identity, tester joins and cursor advancement remain for later specs. The transaction owner must commit the disposition record and any accepted proposal together. Next after merge is 010-store-artifacts.

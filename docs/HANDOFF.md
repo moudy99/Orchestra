@@ -27,4 +27,4 @@
 
 **008-decode-reports** · [Report decoder](../specs/008-decode-reports/contracts/behavior.md) and [offline evidence](../specs/008-decode-reports/progress.md). Diagnostics now follow declared schema fields only. A decoded report is still untrusted. After merge, use `009-correlate-results` to bind each delivery to a trusted attempt, head and source before accepting it.
 
-**009-correlate-results** · [Scope](../specs/009-correlate-results/spec.md) · [Start at T001](../specs/009-correlate-results/tasks.md) · [Prerequisites](../specs/009-correlate-results/progress.md). Rebase on current main before implementation.
+**009-correlate-results** · [Contract](../specs/009-correlate-results/contracts/behavior.md) and [offline evidence](../specs/009-correlate-results/progress.md). Each delivery is bound to the trusted dispatch by project, source and external reference, then classified as current, stale, unattributed or invalid. Redelivery returns the stored disposition, and changed bytes are a conflict. Only new current evidence yields a proposal, with model identity unverified. After merge, use `010-store-artifacts`.
