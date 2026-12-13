@@ -1,12 +1,11 @@
 # Project handoff
 
-**Current state · 2026-12-13** · Specs 007 to 019 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
+**Current state · 2026-12-14** · Specs 007 to 020 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
 | Work | Branch | State and next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
-| Correction limits | `020-bound-corrections` | Rebuilt on main, PR in automated review. Fix findings until it merges |
 | Later specs | [Spec register](../specs/README.md) | 021 to 056 are specified on their own branches, implementation pending. Check open PRs first |
 
 The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
