@@ -149,6 +149,42 @@ test("REV-002 events are scoped to the project that owns the run", async () => {
   assert.deepEqual(await f.store.journal.events("Z", "R"), []);
 });
 
+test("REV-002 unsupported or malformed changes are refused before any write", async () => {
+  const f = fixture();
+  const bad = [
+    [{ type: "renamed", to: "x" }],
+    [{ type: "advanced", to: "", intents: [] }],
+    [{ type: "advanced", to: "plan", intents: [{ id: "" }] }],
+    [{ type: "counted" }],
+    [null],
+  ] as unknown as Change[][];
+  for (const changes of bad)
+    assert.deepEqual(await applyTransition(f.store.journal, ctx, { ...decision, changes }), {
+      ok: false,
+      reason: "invalid",
+    });
+  assert.deepEqual(await applyTransition(f.store.journal, ctx, { ...decision, requestKey: "" }), {
+    ok: false,
+    reason: "invalid",
+  });
+  assert.equal(f.store.snapshot().events.length, 9);
+});
+
+test("REV-001 the journal refuses events for another run", async () => {
+  const f = fixture();
+  const run = await f.store.journal.read("P", "R");
+  assert.ok(run);
+  const stray = {
+    runId: "OTHER",
+    sequence: 10,
+    from: run.cursor,
+    change: { type: "answered" },
+  } as const;
+  const receipt = { ...ctx, requestKey: "k", digest: D, runId: "R", version: 5, sequence: 10 };
+  await assert.rejects(f.store.journal.commit(4, { ...run, version: 5 }, [stray], receipt));
+  assert.equal(f.store.snapshot().events.length, 9);
+});
+
 test("US2 a failure before any write leaves no partial cursor, event, counter or receipt", async () => {
   for (const point of ["state", "events", "receipt"] as FailurePoint[]) {
     for (let run = 0; run < 2; run++) {

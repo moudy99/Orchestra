@@ -31,3 +31,11 @@
 | REV-001 | A version conflict checks the request receipt again, so a concurrent retry of the same request returns the committed outcome as a replay. Tested with two identical submissions. |
 | REV-002 | The journal fake stores events by project and run. A run with the same id in another project keeps its own events. Tested.                                                       |
 | REV-003 | Not changed. `fold` only replays events that `applyTransition` numbered contiguously in one commit. A stored journal with malformed events is outside this spec.                 |
+
+## PR 13 review 2
+
+| Finding | Resolution                                                                                                                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REV-001 | The journal fake stores events under the committed run and refuses events or a receipt for another run. Tested.                                                                                          |
+| REV-002 | `applyTransition` checks the run id, request key, digest and every change variant and its fields, and refuses anything else as invalid before writing. Tested with unknown, empty and malformed changes. |
+| REV-003 | Not changed. A receipt is written in the same commit as the state and events, so it cannot exist without them.                                                                                           |

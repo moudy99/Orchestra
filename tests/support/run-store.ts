@@ -91,10 +91,12 @@ export function journalStore() {
         }
         write();
       };
+      if (receipt.runId !== next.runId || events.some((e) => e.runId !== next.runId))
+        throw new Error("events and receipt must belong to the committed run");
       await step("state", () => draft.runs.set(key(next.projectId, next.runId), next));
       await step("events", () =>
         draft.events.push(
-          ...events.map((event) => ({ key: key(next.projectId, event.runId), event })),
+          ...events.map((event) => ({ key: key(next.projectId, next.runId), event })),
         ),
       );
       await step("receipt", () => draft.receipts.push(receipt));

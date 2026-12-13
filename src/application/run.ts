@@ -57,7 +57,13 @@ export async function applyTransition(
   transition: Transition,
 ): Promise<TransitionResult> {
   const { runId, expectedVersion, requestKey, digest, changes } = transition;
-  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || changes.length === 0)
+  if (
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 0 ||
+    changes.length === 0 ||
+    ![runId, requestKey, digest].every(filled) ||
+    !changes.every(validChange)
+  )
     return { ok: false, reason: "invalid" };
   const replay = async (): Promise<TransitionResult | undefined> => {
     const prior = await journal.receipt(ctx.projectId, ctx.actorId, requestKey);
@@ -91,4 +97,31 @@ export async function applyTransition(
   const outcome = await journal.commit(expectedVersion, next, events, receipt);
   if (outcome === "version-conflict") return conflict();
   return { ok: true, version: next.version, sequence: next.sequence, replayed: false };
+}
+
+function filled(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function validChange(change: Change): boolean {
+  switch (change?.type) {
+    case "started":
+      return filled(change.cursor);
+    case "asked":
+      return filled(change.question);
+    case "answered":
+      return true;
+    case "advanced":
+      return (
+        filled(change.to) &&
+        Array.isArray(change.intents) &&
+        change.intents.every((i) => filled(i?.id) && filled(i?.kind))
+      );
+    case "counted":
+      return filled(change.counter);
+    case "settled":
+      return filled(change.intentId);
+    default:
+      return false;
+  }
 }
