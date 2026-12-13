@@ -79,6 +79,7 @@ const decision = z.strictObject({
   rationale: text,
   evidence: text,
 });
+const envelopeSchema = z.strictObject({ ...envelope, kind: z.unknown() });
 const schema = z.discriminatedUnion("kind", [
   variant("requirements", {
     revision: z.int().positive(),
@@ -123,8 +124,12 @@ export function decodeReport(
   input: unknown,
 ): { ok: true; report: Report } | ReturnType<typeof reportError> {
   const result = schema.safeParse(input);
-  if (!result.success) return reportError(result.error.issues[0].path);
+  if (!result.success) {
+    const kind = input && typeof input === "object" && "kind" in input ? input.kind : undefined;
+    const variantSchema = schema.options.find((option) => option.shape.kind.value === kind);
+    return reportError(variantSchema ?? envelopeSchema, result.error.issues[0].path);
+  }
   if (Date.parse(result.data.finishedAt) < Date.parse(result.data.startedAt))
-    return reportError(["finishedAt"]);
+    return reportError(envelopeSchema, ["finishedAt"]);
   return { ok: true, report: result.data };
 }
