@@ -1,0 +1,12 @@
+# Requirements review · 014-claim-assignments
+
+[Spec](../spec.md) · [Analysis](../analysis.md)
+
+- [x] CHK001 The actor and W04b outcome are stated in the primary story.
+- [x] CHK002 US1 and US2 each specify setup, action and observable outcome.
+- [x] CHK003 The distinction between two workers see pending operation O1 and the transport disconnects after submission but before acknowledgement is testable.
+- [x] CHK004 SC-001 through SC-003 identify the count, repetition and comparison evidence.
+- [x] CHK005 Exclusions are explicit. No real T3 dispatch or assumption that transport failure means nothing happened.
+- [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
+
+These checks cover the written specification only. Implementation tasks remain open.
