@@ -4,10 +4,10 @@
 
 This is the proposed boundary for W04c. It does not assert a public T3 API. The authoritative rule for `Barrier.mode` is in the data model.
 
-| Case | Precondition | Action | Expected observation |
-| --- | --- | --- | --- |
-| US1 | two testers are active | the owner pauses and resumes after they settle | completed evidence is retained and only missing eligible work resumes |
-| US2 | a writer is still running | cancellation races a late success and a resume | no new work is scheduled and cancellation completes only after effects are reconciled |
+| Case | Precondition              | Action                                         | Expected observation                                                                  |
+| ---- | ------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| US1  | two testers are active    | the owner pauses and resumes after they settle | completed evidence is retained and only missing eligible work resumes                 |
+| US2  | a writer is still running | cancellation races a late success and a resume | no new work is scheduled and cancellation completes only after effects are reconciled |
 
 **US3 · Stop takes precedence** — A pending cancellation takes priority over a concurrent resume. An unsettled writer remains visible until its outcome is known. Race pause, resume and cancel with the same version. Reopen while stopping and prove no post-barrier dispatch and no premature lease transfer.
 

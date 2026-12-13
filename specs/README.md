@@ -32,6 +32,6 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [015-accept-results](015-accept-results/spec.md) · Settle verified work once · W04b · [Offline settlement](015-accept-results/progress.md)
 
-- [016-control-run](016-control-run/spec.md) · Pause, resume and cancel safely · W04c · implementation pending
+- [016-control-run](016-control-run/spec.md) · Pause, resume and cancel safely · W04c · [Offline run control](016-control-run/progress.md)
 
 - [017-score-reviews](017-score-reviews/spec.md) · Route reviewed findings · W05a · [Offline scoring](017-score-reviews/progress.md)

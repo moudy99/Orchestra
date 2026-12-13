@@ -2,12 +2,24 @@
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Analysis](analysis.md)
 
-| Date | Stage | Evidence and next action |
-| --- | --- | --- |
+| Date       | Stage               | Evidence and next action                                                                                                                                                          |
+| ---------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-13 | Specify and clarify | Mapped W04c to A08, A14 in spec.md. Checked story boundaries in checklists/requirements.md. No removal of user files, termination of unrelated sessions or forced lease transfer. |
-| 2026-12-13 | Plan | Compared the design to the constitution. See research.md, data-model.md, contracts/behavior.md and quickstart.md. |
-| 2026-12-13 | Tasks and analysis | Linked requirements and field constraints to tasks in analysis.md. Implementation pending. Start T001. |
+| 2026-12-13 | Plan                | Compared the design to the constitution. See research.md, data-model.md, contracts/behavior.md and quickstart.md.                                                                 |
+| 2026-12-13 | Tasks and analysis  | Linked requirements and field constraints to tasks in analysis.md. Implementation pending. Start T001.                                                                            |
 
 **Second pass · 2026-12-13** — Clarified stop takes precedence in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 015-accept-results. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T001–T002 | Built on 015-accept-results. Rebase after PRs 11 and 13–15 merge. Fixtures use a versioned barrier store, the 014 operation store and claim, and the 015 settlement check.                                                                                                                                                                                                                                                                      |
+| T003–T005 | `src/domain/control.ts` holds the barrier modes and rules. Only the owner can control a run, at the expected version. A reused request id replays or conflicts. Cancel dominates pause and blocks a later resume. Resume is refused while writers are unsettled. `src/application/control.ts` revalidates before resuming, commits the barrier first, then requests stops by key. Only `running` is open, so a claim is refused while stopping. |
+| T006–T008 | `reconcileBarrier` in `src/application/recover.ts` rebuilds unsettled keys from the operation store after a restart and completes pausing or cancelling only when none remain. A late success under cancellation is refused by the 015 settlement check, and no new work is claimed. This holds on two runs. The reopened barrier holds identifiers and mode only.                                                                              |
+| T009–T010 | Resume and cancel race at the same version in both orders. A retried cancel always ends in cancelling, a later resume is refused, and an uncertain writer stays visible.                                                                                                                                                                                                                                                                        |
+| T011–T012 | Spec Kit prerequisites, 153 tests including 6 control tests, build and both demos passed. Allowing pause or resume after cancel fails two tests.                                                                                                                                                                                                                                                                                                |
+
+**Evidence type** — Offline tests with fakes. A08 covers stops before dispatch, late success and uncertain writers. A14 covers pause, resume and cancel ordering. No `resuming` mode is stored, because resume revalidates before committing. Next after merge is 018-join-testers.
