@@ -20,7 +20,7 @@ export function classifyResult(
   const dispatch = prior ? undefined : tx.dispatch(projectId, sourceId, externalRef);
   const verdict = correlate(prior, dispatch, delivery);
   if (verdict.status !== "new") return verdict;
-  if (verdict.disposition.kind === "unattributed" && !dispatch) return verdict;
+  if (verdict.disposition.kind === "unattributed") return verdict;
   tx.record(projectId, sourceId, eventId, {
     digest: delivery.digest,
     disposition: verdict.disposition,

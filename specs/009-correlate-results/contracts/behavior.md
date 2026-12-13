@@ -11,7 +11,7 @@ This is the proposed boundary for W02b. It does not assert a public T3 API. The 
 
 **US3 · Conflicting redelivery** — Treat a changed reply under the same source event identity as a conflict. Never replace the original evidence. Replay E7 from a different trusted source, then reuse the original key with changed bytes. Verify source isolation and an immutable original digest.
 
-**Inputs** — runId, visitId, assignmentId, attemptId, sourceId, eventId, head, inputDigests, actualBinding. Resolve the actor and effective scope independently. Caller-controlled fields cannot widen access.
+**Inputs** — the trusted envelope `sourceId`, `eventId` and `externalRef`, and the report claims `runId`, `visitId`, `assignmentId`, `attemptId`, `head`, `parentDigests` and `actualModel`. See the [data model](../data-model.md). Resolve the actor and effective scope independently. Caller-controlled fields cannot widen access.
 
 **Owner** — `src/domain/correlation.ts` owns the central operation. `src/application/classify-result.ts` completes the boundary. Return a typed receipt proposal for current evidence, expose only safe metadata for rejected events and leave cursor mutation to the transaction owner. Test cross-project collisions.
 
