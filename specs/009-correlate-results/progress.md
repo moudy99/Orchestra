@@ -23,3 +23,10 @@
 | T011–T012 | Spec Kit prerequisites, 73 tests including 8 correlation tests, the architecture boundary check, build and both demos passed. A mutation that disabled the head rule failed the suite. |
 
 **Evidence type** — Simulated offline tests only. A03, A05 and A10 have correlation evidence for attempt, head, duplicate and stale delivery. Actual model identity, tester joins and cursor advancement remain for later specs. The transaction owner must commit the disposition record and any accepted proposal together. Next after merge is 010-store-artifacts.
+
+## PR 9 review
+
+- REV-001 fixed. The payload digest now uses a canonical serialization with sorted keys. Reordered keys are a duplicate and a changed value is a conflict. Numbers that parse to the same value, such as 1e2 and 100, are the same reply.
+- REV-002 fixed. A delivery with no matching dispatch is not recorded, so it can be attributed after the dispatch is registered. A delivery that contradicts an existing dispatch is still recorded as unattributed.
+- REV-003 disputed. `src/classify.ts` follows the documented composition-root pattern of `src/answer.ts` and `src/simulate.ts` in docs/ARCHITECTURE.md. tests/architecture.test.ts forbids `node:` imports in adapters, so the hash stays injected from the root.
+- REV-004 deferred (LOW). The invalid marker stays on Delivery until a second consumer needs a different shape.

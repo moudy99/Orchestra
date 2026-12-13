@@ -179,9 +179,9 @@ test("projects are isolated for dispatch and dispositions", () => {
   classifyResult(tx, "P1", delivery(event(report())));
   const other = classifyResult(tx, "P2", delivery(event(report())));
   assert.deepEqual(other, { status: "new", disposition: { kind: "unattributed" } });
-  assert.equal(tx.disposition("P2", "S1", "E7")?.disposition.kind, "unattributed");
+  assert.equal(tx.disposition("P2", "S1", "E7"), undefined);
   assert.equal(tx.disposition("P1", "S1", "E7")?.disposition.kind, "current");
-  assert.equal(records.size, 2);
+  assert.equal(records.size, 1);
 });
 
 test("reopened dispositions keep subject and outcome without payload content", () => {
@@ -217,7 +217,7 @@ test("US3 isolates sources and never replaces the original on changed redelivery
       assert.equal(result.proposal, undefined);
     }
     assert.equal(tx.disposition("P1", "S1", "E7")?.digest, original.digest);
-    assert.equal(records.size, 2);
+    assert.equal(records.size, 1);
   }
 });
 
@@ -236,4 +236,33 @@ test("invalid reports are recorded with a safe path and malformed events are ref
   assert.deepEqual(classifyDelivery(tx, "P1", { type: "result" }), { status: "invalid-delivery" });
   assert.equal(records.size, 1);
   assert.equal(classifyDelivery(tx, "P1", event(report(), "S1", "E8")).status, "new");
+});
+
+test("REV-001 key order does not change the digest but a changed value does", () => {
+  const { tx } = fixture();
+  const original = report();
+  const reordered = Object.fromEntries(Object.entries(original).reverse());
+  assert.equal(classifyResult(tx, "P1", delivery(event(original))).status, "new");
+  assert.equal(classifyResult(tx, "P1", delivery(event(reordered))).status, "duplicate");
+  const changed = report({ payload: { ...original.payload, revision: 2 } });
+  assert.equal(classifyResult(tx, "P1", delivery(event(changed))).status, "conflict");
+});
+
+test("REV-002 a delivery before its dispatch exists can be attributed later", () => {
+  const dispatches: Dispatch[] = [];
+  const { tx, records } = fixture(dispatches);
+  const early = classifyResult(tx, "P1", delivery(event(report())));
+  assert.deepEqual(early.disposition, { kind: "unattributed" });
+  assert.equal(records.size, 0);
+  dispatches.push(A2);
+  const late = classifyResult(tx, "P1", delivery(event(report())));
+  assert.equal(late.disposition.kind, "current");
+  assert.ok(late.proposal);
+  const mismatch = classifyResult(
+    tx,
+    "P1",
+    delivery(event(report({ attemptId: "A9" }), "S1", "E8")),
+  );
+  assert.deepEqual(mismatch.disposition, { kind: "unattributed" });
+  assert.equal(tx.disposition("P1", "S1", "E8")?.disposition.kind, "unattributed");
 });
