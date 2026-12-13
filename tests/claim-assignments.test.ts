@@ -244,6 +244,46 @@ test("statuses only move forward", async () => {
   const f = fixture();
   const row = f.rows.get("O1")!;
   await assert.rejects(move(f.store, row, { ...row, status: "acknowledged" }), /Backward/);
+  const uncertain = { ...row, status: "uncertain" as const };
+  await assert.rejects(move(f.store, uncertain, { ...row, status: "pending" }), /Backward/);
+});
+
+test("REV-001 an expired send the provider cannot find is released in one write", async () => {
+  const f = fixture();
+  f.rows.set("O1", {
+    ...f.rows.get("O1")!,
+    status: "sending",
+    attemptId: "att-w1",
+    claimToken: "w1",
+    claimExpiresAt: 1000,
+  });
+  f.setLookup({ kind: "not-found" });
+  const writes: string[] = [];
+  const counted = {
+    ...f.store,
+    compareAndSet: async (
+      expected: Parameters<typeof f.store.compareAndSet>[0],
+      next: Operation,
+    ) => {
+      writes.push(expected.status + ">" + next.status);
+      return f.store.compareAndSet(expected, next);
+    },
+  };
+  assert.equal((await recover(counted, f.dispatcher, "P", "O1", 5000)).outcome, "released");
+  assert.deepEqual(writes, ["sending>pending"]);
+});
+
+test("REV-003 a row without a lease expiry is treated as expired", async () => {
+  const f = fixture();
+  const { claimExpiresAt, ...row } = {
+    ...f.rows.get("O1")!,
+    status: "claimed" as const,
+    attemptId: "att-w1",
+    claimToken: "w1",
+    claimExpiresAt: 0,
+  };
+  f.rows.set("O1", row);
+  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 1)).outcome, "released");
 });
 
 test("reopened operations show status and references only and are project scoped", async () => {

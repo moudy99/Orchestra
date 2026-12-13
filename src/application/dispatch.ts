@@ -9,9 +9,9 @@ import type {
 const forward: Readonly<Record<AttemptStatus, readonly AttemptStatus[]>> = {
   pending: ["claimed"],
   claimed: ["sending", "pending"],
-  sending: ["acknowledged", "uncertain", "settled"],
+  sending: ["acknowledged", "uncertain", "settled", "pending"],
   acknowledged: ["settled"],
-  uncertain: ["acknowledged", "settled", "pending"],
+  uncertain: ["acknowledged", "settled"],
   settled: [],
 };
 
@@ -73,7 +73,7 @@ export async function send(
     operation.status !== "claimed" ||
     operation.claimToken !== token ||
     !operation.attemptId ||
-    (operation.claimExpiresAt ?? Infinity) <= now
+    (operation.claimExpiresAt ?? 0) <= now
   )
     return { ok: false, reason: "superseded" };
   if (!guards.open(operation)) return { ok: false, reason: "paused" };

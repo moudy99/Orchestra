@@ -20,7 +20,7 @@
 | T003–T005 | `src/application/ports/dispatch.ts` declares the operation record, the accepted, result, rejected and uncertain outcomes, lookup by effect key and compare-and-set. `src/application/dispatch.ts` enforces forward-only statuses. A claim conditionally moves pending to claimed with a token, attempt and lease after checking the barrier and grant. A send checks the token, barrier and grant again, records sending, dispatches outside the transaction with the operation key as a stable effect key, and stores the external reference or uncertainty. |
 | T006–T008 | `src/application/recover.ts` keeps an unexpired claim and releases an expired one, which was never sent. Sent or uncertain work is looked up by its key: a known result is adopted, not-found is released, and an unknown outcome stays uncertain and paused. A thrown transport error is uncertain. The takeover never resends, and a second claim is refused, on two runs. Reopened operations show status, attempt and external reference only, scoped to the project. |
 | T009–T010 | After an expired claim is released and replaced, the first worker's token is superseded before and after the replacement sends. The superseded token makes zero requests and the replacement exactly one, on a fresh fixture and a repeat. |
-| T011–T012 | Spec Kit prerequisites, 124 tests including 9 claim tests, build and both demos passed. |
+| T011–T012 | Spec Kit prerequisites, 124 tests including 9 claim tests at the first push, build and both demos passed. |
 
 **Evidence type** — Offline tests with fakes. A08 covers a stop before dispatch, an uncertain delivery and adoption of a proven result. A03 covers attempt identity and the external reference only. Accepting results follows in 015. Next after merge is 015-accept-results.
 
@@ -38,3 +38,12 @@
 | REV-001 | Recovery holds any claimed, sending or uncertain operation until its lease expires, so it cannot race a worker still inside the send. Tested for sending and uncertain. |
 | REV-002 | An uncertain operation the provider cannot find stays paused instead of returning to pending. Only an expired sending operation that the provider cannot find is released. Tested with zero resends. |
 | REV-003 | Covered by the REV-001 test, which uses a valid lease. |
+
+## PR 14 review 3
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | An expired sending operation the provider cannot find is released with a single write, so a crash cannot strand it as uncertain. Tested by counting writes. |
+| REV-002 | The status table no longer lets uncertain work return to pending. Tested. |
+| REV-003 | A missing lease expiry is treated as expired by `send` and `recover`. Tested. |
+| REV-004 | The suite now has 14 claim tests. The 124-test figure refers to the first push. |
