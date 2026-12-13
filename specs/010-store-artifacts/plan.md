@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/adapters/artifacts/store.ts` — Use an owned root outside Git, server-generated IDs and exclusive staging. Flush and close, verify bytes, publish without overwriting and return a manifest candidate.
 3. `src/application/save-artifact.ts` — Persist an intent before staging. Link both digests only after verification and reconcile interrupted stages by intent identity. Reject an existing mismatched destination. Inject disk failure at each step.
 
+## Integration checkpoint
+
+Inject interruption after staging, after finalization and after linking. Compare structured and Markdown digests. Hold a conflicting prior file byte-for-byte.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/store-artifacts.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Artifact.digest](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that unlinked bytes cannot count as complete and matching evidence can be linked once. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
