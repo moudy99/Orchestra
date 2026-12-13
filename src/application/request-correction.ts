@@ -1,5 +1,6 @@
 import {
   chargeRound,
+  correction,
   type Correction,
   type Exhausted,
   type Gate,
@@ -43,15 +44,18 @@ export function requestCorrection(
     const history = tx.history(projectId, request.runId);
     if (!history) return { kind: "not-found" };
     const resolved = request.ids.map((id) => tx.canonical(projectId, request.runId, id));
+    const known = resolved.filter((id): id is string => id !== undefined);
     const unresolved = request.ids.filter((_, i) => resolved[i] === undefined);
     const verified = tx.verified(projectId, request.runId, request.sourceGate, request.head);
-    if (!verified || unresolved.length > 0) return { kind: "held", unresolved };
+    if (!verified || unresolved.length > 0) {
+      const prior = history.find((r) => r.roundId === request.roundId);
+      if (!prior) return { kind: "held", unresolved };
+      return prior.sourceGate === request.sourceGate && prior.head === request.head
+        ? { kind: "replay", correction: correction(history, prior) }
+        : { kind: "conflict" };
+    }
     const { runId, ids, ...rest } = request;
-    const charge = chargeRound(
-      history,
-      { ...rest, canonicalIds: resolved as string[] },
-      deps.limits,
-    );
+    const charge = chargeRound(history, { ...rest, canonicalIds: known }, deps.limits);
     if (charge.kind === "exhausted") {
       const pause = { roundId: request.roundId, exhausted: charge.exhausted, history };
       tx.pause(projectId, runId, pause);

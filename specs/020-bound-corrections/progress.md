@@ -27,3 +27,5 @@
 ## Review · PR 22
 
 REV-001 MEDIUM: the request no longer carries a `verified` flag. `requestCorrection` asks the store through `tx.verified(projectId, runId, sourceGate, head)` whether a verified gate decision exists for that head, and holds the request otherwise. REV-002 LOW not changed: the suite has 6 top-level tests, as recorded.
+
+Round 2: REV-001 MEDIUM: a request that is unverified or has unresolved ids first looks up its round id. A committed round replays its recorded counts when gate and head match, and otherwise conflicts. REV-002 LOW: `correction` finds the round by id and throws when it is absent. REV-003 LOW: canonical ids are narrowed with a type guard instead of a cast. 7 correction tests.

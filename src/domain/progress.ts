@@ -30,7 +30,9 @@ export type Charge =
   | Readonly<{ kind: "invalid" | "conflict" }>;
 
 export function correction(history: readonly Round[], round: Round): Correction {
-  const upTo = history.slice(0, history.indexOf(round) + 1);
+  const index = history.findIndex((r) => r.roundId === round.roundId);
+  if (index < 0) throw Error("Round " + round.roundId + " is not in the history.");
+  const upTo = history.slice(0, index + 1);
   const attempts = Object.fromEntries(
     round.canonicalIds.map((id) => [id, upTo.filter((r) => r.canonicalIds.includes(id)).length]),
   );
