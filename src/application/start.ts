@@ -56,12 +56,14 @@ export type Started =
   | Readonly<{ ok: true; run: Run; replayed: boolean }>
   | Readonly<{
       ok: false;
-      reason: "key-conflict" | "unknown-revision" | "stale-head" | "unverified-input";
+      reason:
+        "key-conflict" | "missing-run" | "unknown-revision" | "stale-head" | "unverified-input";
       message: string;
     }>;
 
 const messages = {
   "key-conflict": "This request key was already used with different inputs. Submit with a new key.",
+  "missing-run": "This request key has a receipt but its run record is missing.",
   "unknown-revision": "The requested workflow revision is not published.",
   "stale-head": "The project head changed since the request was prepared.",
   "unverified-input": "An attached input is not a verified artifact.",
@@ -77,12 +79,13 @@ export function startRun(
   command: StartCommand,
   digest: string,
 ): Promise<Started> {
+  const runId = deps.newRunId();
   return deps.transact(async (tx): Promise<Started> => {
     const prior = tx.receipt(ctx.projectId, ctx.actorId, command.requestId);
     if (prior) {
+      if (prior.digest !== digest) return refuse("key-conflict");
       const run = tx.run(ctx.projectId, prior.runId);
-      if (prior.digest !== digest || !run) return refuse("key-conflict");
-      return { ok: true, run, replayed: true };
+      return run ? { ok: true, run, replayed: true } : refuse("missing-run");
     }
     const workflow = deps.workflow(ctx.projectId, command.workflowId, command.revision);
     if (!workflow) return refuse("unknown-revision");
@@ -91,7 +94,7 @@ export function startRun(
     if (!command.inputRefs.every((ref) => deps.verified(ctx.projectId, ref)))
       return refuse("unverified-input");
     const run: Run = {
-      runId: deps.newRunId(),
+      runId,
       projectId: ctx.projectId,
       actorId: ctx.actorId,
       threadId: command.threadId,
@@ -126,7 +129,7 @@ export function readStart(deps: Pick<StartDeps, "transact">, ctx: StartContext, 
   });
 }
 
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object") {
     for (const child of Object.values(value)) deepFreeze(child);
     Object.freeze(value);
