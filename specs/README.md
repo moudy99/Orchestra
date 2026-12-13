@@ -40,4 +40,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [019-validate-defects](019-validate-defects/spec.md) · Adjudicate tester defects · W05b · [Offline defect decisions](019-validate-defects/progress.md)
 
-- [020-bound-corrections](020-bound-corrections/spec.md) · Bound correction rounds · W05c · implementation pending
+- [020-bound-corrections](020-bound-corrections/spec.md) · Bound correction rounds · W05c · [Offline correction limits](020-bound-corrections/progress.md)
