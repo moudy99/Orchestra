@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/run.ts` — Fold accepted events deterministically. Increment version once per commit and sequence once per event. Record the old cursor and next intents in the same compare-and-set.
 3. `tests/support/run-store.ts` — Extend the shared fake with failure injection before each mutation. Replay committed events from sequence zero and compare cursor, counters, question and pending effects against stored state.
 
+## Integration checkpoint
+
+Read from version 4 while the transaction is open, then retry after rollback. Observe either sequence 9 or 11, never an intermediate sequence 10.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/storage.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/journal-transitions.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Transition.expectedVersion](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that no partial cursor, event, counter or reservation becomes visible. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
