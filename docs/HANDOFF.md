@@ -26,3 +26,5 @@
 **007-approve-scope** · [Why 007 can proceed before 001](SCOPE_APPROVAL.md) · [Offline evidence](../specs/007-approve-scope/progress.md). After merge, select the existing `008-decode-reports` branch. Continue [001 T003](../specs/001-t3-integration/tasks.md) independently. Live integration remains unverified.
 
 **008-decode-reports** · [Report decoder](../specs/008-decode-reports/contracts/behavior.md) and [offline evidence](../specs/008-decode-reports/progress.md). Diagnostics now follow declared schema fields only. A decoded report is still untrusted. After merge, use `009-correlate-results` to bind each delivery to a trusted attempt, head and source before accepting it.
+
+**009-correlate-results** · [Scope](../specs/009-correlate-results/spec.md) · [Start at T001](../specs/009-correlate-results/tasks.md) · [Prerequisites](../specs/009-correlate-results/progress.md). Rebase on current main before implementation.
