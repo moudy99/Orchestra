@@ -193,3 +193,15 @@ test("a committed round replays even after its head is unverified or an alias st
   assert.equal(h.rows().rounds.length, 1);
   assert.equal(h.rows().intents.length, 1);
 });
+
+test("a redelivered exhausted round returns the recorded pause without writing another", async () => {
+  const h = correctionHistory(limits, [], aliases);
+  await requestCorrection(h.deps, "P1", request("1", "qa", ["D:functional/F1"]));
+  await requestCorrection(h.deps, "P1", request("2", "review", ["ui/U4"]));
+  const first = await requestCorrection(h.deps, "P1", request("3", "qa", ["ui/U4"]));
+  const again = await requestCorrection(h.deps, "P1", request("3", "qa", ["ui/U4"]));
+  assert.ok(first.kind === "paused");
+  assert.deepEqual(again, first);
+  assert.equal(h.rows().pauses.length, 1);
+  assert.equal(h.rows().rounds.length, 2);
+});
