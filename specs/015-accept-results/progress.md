@@ -32,3 +32,12 @@
 | REV-002 | A staging failure is reported as `stage-failed`, separate from missing evidence. |
 | REV-003 | No quarantine row exists, so there are no placeholder keys or versions. |
 | REV-004 | `receiveResult` no longer reads the settlement in a separate transaction. The check inside `settleResult` is the only one. |
+
+## PR 16 review 2
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | `receiveResult` checks for a recorded settlement before staging, so a replay or conflict stages nothing. Tested by counting staged writes. |
+| REV-002 | Staged evidence carries the digest of the report it stored. A mismatch with the verified delivery is quarantined as `evidence-mismatch`. Tested, and the test fails without the check. |
+| REV-003 | The check after eligibility is now an invariant that throws, not a second quarantine path. |
+| REV-004 | A changed body before any settlement is refused as a conflict, with no settlement or events. Tested. |

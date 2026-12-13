@@ -179,6 +179,12 @@ export type Settled =
   | Readonly<{ kind: "refused"; status: Verdict9["status"]; disposition: Verdict9["disposition"] }>
   | Readonly<{ kind: "conflict" }>;
 
+export function replaySettlement(prior: Settlement, delivery: Delivery): Settled {
+  return prior.eventDigest === delivery.digest
+    ? { kind: "settled", settlement: prior, replayed: true }
+    : { kind: "conflict" };
+}
+
 export function settleResult(
   deps: SettleDeps,
   projectId: string,
@@ -187,10 +193,7 @@ export function settleResult(
 ): Promise<Settled> {
   return deps.transact(async (tx): Promise<Settled> => {
     const prior = tx.settlement(projectId, delivery.sourceId, delivery.eventId);
-    if (prior)
-      return prior.eventDigest === delivery.digest
-        ? { kind: "settled", settlement: prior, replayed: true }
-        : { kind: "conflict" };
+    if (prior) return replaySettlement(prior, delivery);
     const classified = classifyResult(tx, projectId, delivery);
     const retry =
       classified.status === "duplicate" &&
@@ -211,10 +214,11 @@ export function settleResult(
       head: tx.head(projectId, subject.runId),
       subject,
       staged,
+      deliveryDigest: delivery.digest,
       route: state && deps.route(state.cursor, report.kind),
     });
     if (!verdict.ok) return { kind: "quarantined", reason: verdict.reason };
-    if (!state || !operation || !staged?.ok) return { kind: "quarantined", reason: "not-found" };
+    if (!state || !operation || !staged?.ok) throw new Error("Settlement eligibility invariant");
     const { next, events } = prepare(state, [
       { type: "settled", intentId: operation.operationKey },
       { type: "advanced", to: verdict.to, intents: verdict.intents },

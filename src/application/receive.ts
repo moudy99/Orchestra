@@ -1,7 +1,7 @@
 import type { Delivery } from "../domain/correlation.ts";
 import type { Report } from "../domain/evidence.ts";
 import type { Staged } from "../domain/settlement.ts";
-import { settleResult, type Settled, type SettleDeps } from "./run.ts";
+import { replaySettlement, settleResult, type Settled, type SettleDeps } from "./run.ts";
 
 export type ReceiveDeps = SettleDeps &
   Readonly<{
@@ -13,6 +13,10 @@ export async function receiveResult(
   projectId: string,
   delivery: Delivery,
 ): Promise<Settled> {
+  const prior = await deps.transact(async (tx) =>
+    tx.settlement(projectId, delivery.sourceId, delivery.eventId),
+  );
+  if (prior) return replaySettlement(prior, delivery);
   let staged: Staged | undefined;
   if (delivery.report.ok) {
     try {
