@@ -2,12 +2,24 @@
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Analysis](analysis.md)
 
-| Date | Stage | Evidence and next action |
-| --- | --- | --- |
+| Date       | Stage               | Evidence and next action                                                                                                                               |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 2026-12-13 | Specify and clarify | Mapped W04b to A05, A08, A10 in spec.md. Checked story boundaries in checklists/requirements.md. No UI projections or provider-specific wire handling. |
-| 2026-12-13 | Plan | Compared the design to the constitution. See research.md, data-model.md, contracts/behavior.md and quickstart.md. |
-| 2026-12-13 | Tasks and analysis | Linked requirements and field constraints to tasks in analysis.md. Implementation pending. Start T001. |
+| 2026-12-13 | Plan                | Compared the design to the constitution. See research.md, data-model.md, contracts/behavior.md and quickstart.md.                                      |
+| 2026-12-13 | Tasks and analysis  | Linked requirements and field constraints to tasks in analysis.md. Implementation pending. Start T001.                                                 |
 
 **Second pass · 2026-12-13** — Clarified receipt after interruption in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 011-scope-handoffs, 014-claim-assignments. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T001–T002 | Rebased on main after PRs 11–14 merged. Fixtures reuse the 009 delivery decoder and a serialized transaction fake that commits a draft only when the work returns.                                                                                                                                                                                                                                                   |
+| T003–T005 | `src/application/receive.ts` checks for a recorded settlement, then stages evidence outside any transaction. A staging error becomes missing evidence. `src/domain/settlement.ts` re-evaluates the barrier, run, acknowledged attempt, current head, staged evidence and the route from the trusted cursor. The report never supplies the next cursor.                                                                                                                               |
+| T006–T008 | `settleResult` in `src/application/run.ts` classifies through `classifyResult`, then in one transaction settles the operation, records the settlement, links the artifact and appends `settled` and `advanced` events. Missing evidence, a stage failure, a cancellation that wins while staging, a stale head, an unacknowledged attempt and an unrouted cursor quarantine the result with no events or link. Staged evidence stays recoverable. Concurrent duplicates settle once. |
+| T009–T010 | An interruption right after the commit, then a replay, yields one settlement, one link and one `advanced` event. A repeat returns the recorded outcome. The same event id with a different body is a conflict.                                                                                                                                                                                                                                                                       |
+| T011–T012 | Spec Kit prerequisites, 171 tests including 9 acceptance tests, build and both demos passed. Removing the barrier check fails a test.                                                                                                                                                                                                                                                                                                                                                |
+
+**Evidence type** — Offline tests with fakes. A05 covers one settlement and one next intent for a duplicated result. A08 covers missing evidence and a cancellation race. A10 covers replay after an interruption. Next after merge is 016-control-run.
