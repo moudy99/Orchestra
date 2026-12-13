@@ -9,4 +9,6 @@
 - [x] CHK005 Exclusions are explicit. No real T3 dispatch or assumption that transport failure means nothing happened.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 
+- [x] CHK007 FR-005 has an explicit test for expired ownership in US3 and SC-004.
+
 These checks cover the written specification only. Implementation tasks remain open.
