@@ -336,3 +336,27 @@ test("rendered Markdown keeps report text inert", () => {
   assert.ok(!draft.markdown.includes("\r"));
   assert.notEqual(draft.digest, draft.structuredDigest);
 });
+
+test("REV-001 identifiers are rendered inside the fence even if they contain backticks", () => {
+  const report = { ...plan("V1"), runId: "x` # injected" } as Report;
+  const lines = renderArtifact(report).markdown.split("\n");
+  assert.equal(lines.filter((line) => line.startsWith("#")).length, 1);
+  assert.equal(lines[2], "```json");
+  assert.ok(lines.indexOf("```", 3) > lines.findIndex((line) => line.includes("injected")));
+});
+
+test("REV-003 bytes that fail verification right after writing are an integrity failure", async () => {
+  const f = fixture((b) => ({
+    open: b.open,
+    save: (a, files) => b.save(a, { ...files, markdown: files.markdown + "corrupt" }),
+  }));
+  try {
+    assert.deepEqual(await saveArtifact(f.deps, "P1", renderArtifact(plan("V1"))), {
+      ok: false,
+      reason: "integrity",
+    });
+    assert.equal(f.count(), 0);
+  } finally {
+    f.cleanup();
+  }
+});
