@@ -6,6 +6,12 @@ import type {
   StartTransaction,
 } from "../../src/application/start.ts";
 import { deepFreeze } from "../../src/application/start.ts";
+import type {
+  Journal,
+  JournalEvent,
+  RunState,
+  TransitionReceipt,
+} from "../../src/application/ports/journal.ts";
 
 type State = {
   version: number;
@@ -51,5 +57,65 @@ export function runStore() {
     transact,
     state: () => state,
     failNextCommit: (value: boolean) => void (failCommit = value),
+  };
+}
+
+type JournalState = {
+  runs: Map<string, RunState>;
+  events: JournalEvent[];
+  receipts: TransitionReceipt[];
+};
+export type FailurePoint = "state" | "events" | "receipt";
+
+export function journalStore() {
+  let state: JournalState = { runs: new Map(), events: [], receipts: [] };
+  let failAt: FailurePoint | undefined;
+  let gate: Promise<void> | undefined;
+  const key = (projectId: string, runId: string) => projectId + "/" + runId;
+  const journal: Journal = {
+    read: async (p, id) => state.runs.get(key(p, id)),
+    events: async (p, id) =>
+      state.events.filter((e) => e.runId === id && state.runs.get(key(p, id))),
+    receipt: async (p, a, k) =>
+      state.receipts.find((r) => r.projectId === p && r.actorId === a && r.requestKey === k),
+    commit: async (expected, next, events, receipt) => {
+      const draft: JournalState = {
+        runs: new Map(state.runs),
+        events: [...state.events],
+        receipts: [...state.receipts],
+      };
+      const step = async (point: FailurePoint, write: () => void) => {
+        await (gate ?? Promise.resolve());
+        if (failAt === point) {
+          failAt = undefined;
+          throw new Error("write failed at " + point);
+        }
+        write();
+      };
+      await step("state", () => draft.runs.set(key(next.projectId, next.runId), next));
+      await step("events", () => draft.events.push(...events));
+      await step("receipt", () => draft.receipts.push(receipt));
+      if (state.runs.get(key(next.projectId, next.runId))?.version !== expected)
+        return "version-conflict";
+      state = draft;
+      return "committed";
+    },
+  };
+  return {
+    journal,
+    seed: (run: RunState, events: JournalEvent[]) => {
+      state.runs.set(key(run.projectId, run.runId), run);
+      state.events.push(...events);
+    },
+    failAt: (point: FailurePoint) => void (failAt = point),
+    hold: () => {
+      let release = () => {};
+      gate = new Promise<void>((resolve) => (release = resolve));
+      return () => {
+        gate = undefined;
+        release();
+      };
+    },
+    snapshot: () => structuredClone({ ...state, runs: [...state.runs.values()] }),
   };
 }

@@ -11,3 +11,15 @@
 **Second pass · 2026-12-13** — Clarified commit ordering in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 012-start-run. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks | Evidence |
+| --- | --- |
+| T001–T002 | Built on 012-start-run, its predecessor. Rebase onto main after PR 12 merges. Fixtures seed a run at version 4 whose ninth event asks for scope approval. |
+| T003–T005 | `src/application/ports/journal.ts` declares the plain records (state, ordered events, request receipt) and one compare-and-commit operation. Effects stay outside, as intents in the state. `src/application/run.ts` folds events deterministically. `applyTransition` checks the receipt first, then the expected version. It numbers events contiguously from the current sequence, records each event's prior cursor, adds one to the version per commit, and commits state, events and receipt together. |
+| T006–T008 | `tests/support/run-store.ts` adds a journal fake that writes to a draft, can fail before each of the three writes, and swaps only after a final version check. Two workers on version 4 commit once, and the loser gets version-conflict with no event, counter or receipt. A failure at each write point leaves the store identical, and the retry commits once, on two runs. Replaying all events from sequence zero reproduces cursor, counters, question, pending intents and sequence. Receipts are scoped to project and actor and hold no event content. |
+| T009–T010 | A reader during an open commit sees sequence 9. After a failure it still sees 9, and after success 11. Sequences stay contiguous with no gap, on a fresh fixture and a repeat. |
+| T011–T012 | Spec Kit prerequisites, 113 tests including 7 journal tests, build and both demos passed. |
+
+**Evidence type** — Offline tests with an in-memory journal fake. A07 is covered by request-key replay and conflict. A08 and A14 are covered only for commit atomicity and stale versions, and dispatch and cancellation follow in 014 and 016. Next after merge is 014-claim-assignments.
