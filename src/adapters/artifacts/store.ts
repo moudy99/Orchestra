@@ -8,6 +8,10 @@ const id = /^[A-Za-z0-9_-]{1,128}$/;
 const filename = /^[a-z]{1,32}\.md$/;
 export const reportFile = "report.json";
 
+function blocked(error: unknown): boolean {
+  return ["EEXIST", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+}
+
 export function sha256(text: string): string {
   return "sha256:" + createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -59,7 +63,12 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
       ] as const;
       if (entries.some(([, text, digest]) => sha256(text) !== digest)) return "integrity";
       const staging = dir + ".staging-" + randomUUID();
-      await mkdir(staging, { recursive: true });
+      try {
+        await mkdir(staging, { recursive: true });
+      } catch (error) {
+        if (blocked(error)) return "conflict";
+        throw error;
+      }
       try {
         for (const [name, text] of entries) {
           const handle = await open(join(staging, name), "wx");
@@ -75,8 +84,7 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
         try {
           await mkdir(dir, { recursive: true });
         } catch (error) {
-          if (["EEXIST", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? ""))
-            return "conflict";
+          if (blocked(error)) return "conflict";
           throw error;
         }
         for (const [name, , digest] of entries) {

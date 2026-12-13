@@ -462,3 +462,34 @@ test("REV-001 re-saving a linked artifact repairs removed bytes and refuses corr
     f.cleanup();
   }
 });
+
+test("concurrent saves of one draft link it exactly once", async () => {
+  const f = fixture();
+  try {
+    const draft = renderArtifact(plan("V1"));
+    const results = await Promise.all([
+      saveArtifact(f.deps, "P1", draft),
+      saveArtifact(f.deps, "P1", draft),
+    ]);
+    assert.ok(results.every((r) => r.ok));
+    assert.deepEqual(results.map((r) => r.ok && r.status).sort(), ["existing", "linked"]);
+    assert.equal(f.count(), 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a file blocking an ancestor folder is a conflict and nothing is created", async () => {
+  const f = fixture();
+  try {
+    const draft = renderArtifact(plan("V1"));
+    const artifact = { ...draft, projectId: "P1", artifactId: "art1" };
+    mkdirSync(join(f.root, "P1"), { recursive: true });
+    writeFileSync(join(f.root, "P1", "run"), "blocking file");
+    assert.equal(await f.store.save(artifact, draft), "conflict");
+    assert.equal(readFileSync(join(f.root, "P1", "run"), "utf8"), "blocking file");
+    assert.deepEqual(readdirSync(join(f.root, "P1")), ["run"]);
+  } finally {
+    f.cleanup();
+  }
+});
