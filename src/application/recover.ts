@@ -16,14 +16,12 @@ export async function recover(
   if (!operation) return { outcome: "not-found" };
   const active = ["claimed", "sending", "uncertain"].includes(operation.status);
   if (!active) return { outcome: "nothing-to-recover" };
-  if ((operation.claimExpiresAt ?? Infinity) > now) return { outcome: "held" };
+  if ((operation.claimExpiresAt ?? 0) > now) return { outcome: "held" };
   if (operation.status === "claimed") return release(store, operation);
   const found = await dispatcher.lookup(operationKey);
   if (found.kind === "not-found") {
     if (operation.status === "uncertain") return { outcome: "paused", operation };
-    const uncertain: Operation = { ...operation, status: "uncertain" };
-    if (!(await move(store, operation, uncertain))) return { outcome: "lost" };
-    return release(store, uncertain);
+    return release(store, operation);
   }
   const next = settle(operation, found);
   if (next.status === "uncertain") {
