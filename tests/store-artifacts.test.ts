@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -197,7 +205,7 @@ test("a disk failure at each step is an exception and a retry links exactly once
   }
 });
 
-test("US3 interrupted staging is discarded and the reserved artifact is restaged", async () => {
+test("US3 an interrupted staging folder never counts and a retry publishes the reserved artifact", async () => {
   for (let run = 0; run < 2; run++) {
     let interrupted = false;
     const f = fixture((b) => ({
@@ -218,7 +226,7 @@ test("US3 interrupted staging is discarded and the reserved artifact is restaged
       const saved = await saveArtifact(f.deps, "P1", draft);
       assert.ok(saved.ok);
       const dir = f.store.directory(saved.artifact);
-      assert.ok(!existsSync(dir + ".staging"));
+      assert.equal(readFileSync(join(dir + ".staging", reportFile), "utf8").length, 10);
       assert.equal(sha256(readFileSync(join(dir, reportFile), "utf8")), draft.structuredDigest);
       assert.equal(sha256(readFileSync(join(dir, "plan.md"), "utf8")), draft.digest);
     } finally {
@@ -358,5 +366,58 @@ test("REV-003 bytes that fail verification right after writing are an integrity 
     assert.equal(f.count(), 0);
   } finally {
     f.cleanup();
+  }
+});
+
+test("REV-001 parallel saves of one artifact publish once without overwriting", async () => {
+  const f = fixture();
+  try {
+    const draft = renderArtifact(plan("V1"));
+    const artifact = { ...draft, projectId: "P1", artifactId: "art1" };
+    const results = await Promise.all([
+      f.store.save(artifact, draft),
+      f.store.save(artifact, draft),
+    ]);
+    assert.deepEqual(results, [true, true]);
+    assert.equal((await f.store.open(artifact)).status, "match");
+    const parent = join(f.store.directory(artifact), "..");
+    assert.deepEqual(readdirSync(parent), ["art1"]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("REV-002 a draft whose digests disagree with its bytes publishes nothing", async () => {
+  const f = fixture();
+  try {
+    const draft = { ...renderArtifact(plan("V1")), digest: "sha256:" + "0".repeat(64) };
+    assert.deepEqual(await saveArtifact(f.deps, "P1", draft), { ok: false, reason: "integrity" });
+    const reserved = f.ledger.intent("P1", "run", "V1", "plan");
+    assert.ok(reserved);
+    assert.ok(!existsSync(f.store.directory(reserved)));
+    assert.equal(f.count(), 0);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("REV-003 a partial publish of the artifact's own bytes resumes on retry", async () => {
+  for (let run = 0; run < 2; run++) {
+    const f = fixture((b) => failOnce(b, "save"));
+    try {
+      const draft = renderArtifact(plan("V1"));
+      await assert.rejects(saveArtifact(f.deps, "P1", draft));
+      const reserved = f.ledger.intent("P1", "run", "V1", "plan");
+      assert.ok(reserved);
+      const dir = f.store.directory(reserved);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, reportFile), draft.structured);
+      assert.equal((await f.store.open(reserved)).status, "missing");
+      const saved = await saveArtifact(f.deps, "P1", draft);
+      assert.ok(saved.ok);
+      assert.equal(f.count(), 1);
+    } finally {
+      f.cleanup();
+    }
   }
 });
