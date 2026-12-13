@@ -37,4 +37,4 @@
 
 **013-journal-transitions** · [Contract](../specs/013-journal-transitions/contracts/behavior.md) and [offline evidence](../specs/013-journal-transitions/progress.md). A transition checks its request receipt and expected version, numbers events contiguously and commits state, events and receipt together. Version counts commits and sequence counts events. Replay from sequence zero reproduces stored state. After merge, use `014-claim-assignments`.
 
-**017-score-reviews** · [Scope](../specs/017-score-reviews/spec.md) · [Start at T001](../specs/017-score-reviews/tasks.md) · [Prerequisites](../specs/017-score-reviews/progress.md). Rebase on current main before implementation.
+**017-score-reviews** · [Contract](../specs/017-score-reviews/contracts/behavior.md) and [offline evidence](../specs/017-score-reviews/progress.md). Staff scores must cover every review finding exactly once on the review's head. Scores strictly above 5 form one correction batch in review order, and every decision is recorded with the review digest. Gaps pause with the missing, repeated or unexpected IDs named. After merge, use `018-join-testers`.

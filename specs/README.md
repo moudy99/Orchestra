@@ -28,4 +28,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [013-journal-transitions](013-journal-transitions/spec.md) · Commit ordered state transitions · W04a · [Offline journal](013-journal-transitions/progress.md)
 
-- [017-score-reviews](017-score-reviews/spec.md) · Route reviewed findings · W05a · implementation pending
+- [017-score-reviews](017-score-reviews/spec.md) · Route reviewed findings · W05a · [Offline scoring](017-score-reviews/progress.md)
