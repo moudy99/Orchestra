@@ -198,7 +198,7 @@ test("repeated controls replay, and a reused request id for another action confl
   assert.equal(f.barrier().version, 1);
   assert.deepEqual(await f.control("cancel", "r1"), { ok: false, reason: "key-conflict" });
   assert.deepEqual(await f.control("cancel", "r9", 0), { ok: false, reason: "version-conflict" });
-  assert.deepEqual(f.stops, ["W"]);
+  assert.deepEqual(f.stops, ["W", "W"], "a replay requests the unsettled stops again");
 });
 
 test("only the owner controls a run and the reopened barrier holds identifiers only", async () => {
@@ -276,4 +276,44 @@ test("REV-004 two different stops at one version commit exactly one barrier", as
     [{ ok: false, reason: "version-conflict" }],
   );
   assert.equal(f.barrier().version, 1);
+});
+
+test("REV-001 a barrier changed by recovery during settling is returned as stored", async () => {
+  const f = fixture([operation("W", "sending"), operation("N", "pending")]);
+  f.onSnapshot(() => f.set("N", "sending"));
+  let calls = 0;
+  const deps: ControlDeps = {
+    ...f.deps,
+    barriers: {
+      get: f.deps.barriers.get,
+      compareAndSet: async (p, expected, next) => {
+        calls += 1;
+        if (calls === 2) {
+          f.set("W", "settled");
+          f.set("N", "settled");
+          assert.ok((await reconcileBarrier(f.deps, "P1", "run")).ok);
+        }
+        return f.deps.barriers.compareAndSet(p, expected, next);
+      },
+    },
+  };
+  const paused = await controlRun(deps, "P1", "run", {
+    actorId: "owner",
+    requestId: "p1",
+    expectedVersion: 0,
+    action: "pause",
+  });
+  assert.ok(paused.ok);
+  assert.deepEqual(paused.barrier, f.barrier());
+  assert.equal(paused.barrier.mode, "paused");
+  assert.deepEqual(paused.stopFailed, []);
+});
+
+test("REV-002 a replayed cancel reports stops that fail again", async () => {
+  const f = fixture([operation("W", "sending")]);
+  assert.ok((await f.control("cancel", "c1")).ok);
+  f.failing.add("W");
+  const replay = await f.control("cancel", "c1", 0);
+  assert.ok(replay.ok && replay.replayed);
+  assert.deepEqual(replay.stopFailed, ["W"]);
 });

@@ -51,20 +51,33 @@ export async function controlRun(
   const decision = decideControl(barrier, deps.owner(projectId, runId), control, keys);
   if (!decision.ok) return decision;
   if (decision.replayed) {
+    const settled = await settleBarrier(deps, projectId, runId);
     const resumed = control.requestId === barrier.requestId ? barrier.resumed : [];
-    return { ...decision, resumed, stopFailed: [] };
+    return { ok: true, replayed: true, resumed, ...(settled ?? { barrier, stopFailed: [] }) };
   }
   if (control.action === "resume")
     return resume(deps, projectId, runId, barrier.version, decision.barrier);
   if (!(await deps.barriers.compareAndSet(projectId, barrier.version, decision.barrier)))
     return { ok: false, reason: "version-conflict" };
-  const fresh = reconcile(decision.barrier, unsettled(await deps.operations(projectId, runId)));
-  const committed =
-    fresh === decision.barrier ||
-    (await deps.barriers.compareAndSet(projectId, decision.barrier.version, fresh));
-  const stopFailed = await requestStops(deps, fresh.unsettledKeys);
-  const next = committed ? fresh : decision.barrier;
-  return { ok: true, barrier: next, replayed: false, resumed: [], stopFailed };
+  const settled = await settleBarrier(deps, projectId, runId);
+  if (!settled) return { ok: false, reason: "not-found" };
+  return { ok: true, replayed: false, resumed: [], ...settled };
+}
+
+export type SettledBarrier = Readonly<{ barrier: Barrier; stopFailed: readonly string[] }>;
+
+export async function settleBarrier(
+  deps: Pick<ControlDeps, "barriers" | "operations" | "stop">,
+  projectId: string,
+  runId: string,
+): Promise<SettledBarrier | undefined> {
+  for (;;) {
+    const stored = await deps.barriers.get(projectId, runId);
+    if (!stored) return undefined;
+    const next = reconcile(stored, unsettled(await deps.operations(projectId, runId)));
+    if (next === stored || (await deps.barriers.compareAndSet(projectId, stored.version, next)))
+      return { barrier: next, stopFailed: await requestStops(deps, next.unsettledKeys) };
+  }
 }
 
 export async function requestStops(
