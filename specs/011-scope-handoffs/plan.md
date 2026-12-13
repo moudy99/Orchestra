@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/adapters/artifacts/read.ts` — Resolve IDs under the owned root, reject redirected components and verify final bytes against the manifest before returning content. Exercise directory junctions, missing files and substitution.
 3. `src/application/read-handoff.ts` — Recheck grants at read time. Return all verified inputs together or a typed denial. Treat report instructions as quoted evidence. Record only IDs and safe refusal reasons.
 
+## Integration checkpoint
+
+Prepare a valid manifest, revoke its destination before opening it and count zero returned bytes. Test a directory junction as a separate denial.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/scope-handoffs.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Handoff.artifactIds](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that zero external bytes are returned and the run identifies the broken reference. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
