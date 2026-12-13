@@ -4,7 +4,12 @@ import type {
   JournalEvent,
   RunState,
   TransitionReceipt,
+  Intent,
 } from "./ports/journal.ts";
+import { classifyResult, type ClassifyTransaction } from "./classify-result.ts";
+import type { Operation } from "./ports/dispatch.ts";
+import type { Delivery, Verdict as Verdict9 } from "../domain/correlation.ts";
+import { evaluateSettlement, type Staged, type Verdict } from "../domain/settlement.ts";
 
 export type Transition = Readonly<{
   runId: string;
@@ -51,6 +56,19 @@ export function fold(state: RunState, events: readonly JournalEvent[]): RunState
   return next;
 }
 
+export function prepare(
+  state: RunState,
+  changes: readonly Change[],
+): Readonly<{ next: RunState; events: readonly JournalEvent[] }> {
+  const events: JournalEvent[] = [];
+  let cursor = state.cursor;
+  for (const [index, change] of changes.entries()) {
+    events.push({ runId: state.runId, sequence: state.sequence + index + 1, from: cursor, change });
+    cursor = fold({ ...state, cursor }, [events[index]]).cursor;
+  }
+  return { next: { ...fold(state, events), version: state.version + 1 }, events };
+}
+
 export async function applyTransition(
   journal: Journal,
   ctx: Readonly<{ projectId: string; actorId: string }>,
@@ -79,13 +97,7 @@ export async function applyTransition(
   const state = await journal.read(ctx.projectId, runId);
   if (!state) return { ok: false, reason: "not-found" };
   if (state.version !== expectedVersion) return conflict();
-  const events: JournalEvent[] = [];
-  let cursor = state.cursor;
-  for (const [index, change] of changes.entries()) {
-    events.push({ runId, sequence: state.sequence + index + 1, from: cursor, change });
-    cursor = fold({ ...state, cursor }, [events[index]]).cursor;
-  }
-  const next = { ...fold(state, events), version: state.version + 1 };
+  const { next, events } = prepare(state, changes);
   const receipt: TransitionReceipt = {
     ...ctx,
     requestKey,
@@ -124,4 +136,111 @@ function validChange(change: Change): boolean {
     default:
       return false;
   }
+}
+
+export type Settlement = Readonly<{
+  projectId: string;
+  runId: string;
+  operationKey: string;
+  attemptId: string;
+  sourceId: string;
+  sourceEventId: string;
+  eventDigest: string;
+  expectedVersion: number;
+  artifactIds: readonly string[];
+  outcome: "settled" | "quarantined";
+  reason?: Exclude<Verdict, { ok: true }>["reason"];
+}>;
+export type SettleTransaction = ClassifyTransaction & {
+  settlement(projectId: string, sourceId: string, eventId: string): Settlement | undefined;
+  state(projectId: string, runId: string): RunState | undefined;
+  operation(projectId: string, runId: string, attemptId: string): Operation | undefined;
+  barrierOpen(projectId: string, runId: string): boolean;
+  head(projectId: string, runId: string): string | undefined;
+  quarantine(settlement: Settlement): void;
+  commit(
+    change: Readonly<{
+      settlement: Settlement;
+      state: RunState;
+      events: readonly JournalEvent[];
+      operation: Operation;
+      artifactId: string;
+    }>,
+  ): void;
+};
+export type SettleDeps = Readonly<{
+  transact: <T>(work: (tx: SettleTransaction) => Promise<T>) => Promise<T>;
+  route: (
+    cursor: string,
+    kind: string,
+  ) => Readonly<{ to: string; intents: readonly Intent[] }> | undefined;
+}>;
+export type Settled =
+  | Readonly<{ kind: "settled" | "quarantined"; settlement: Settlement; replayed: boolean }>
+  | Readonly<{ kind: "refused"; status: Verdict9["status"]; disposition: Verdict9["disposition"] }>
+  | Readonly<{ kind: "conflict" }>;
+
+export function replaySettlement(prior: Settlement, digest: string): Settled {
+  if (prior.eventDigest !== digest) return { kind: "conflict" };
+  return { kind: prior.outcome, settlement: prior, replayed: true };
+}
+
+export function settleResult(
+  deps: SettleDeps,
+  projectId: string,
+  delivery: Delivery,
+  staged: Staged | undefined,
+): Promise<Settled> {
+  return deps.transact(async (tx): Promise<Settled> => {
+    const prior = tx.settlement(projectId, delivery.sourceId, delivery.eventId);
+    if (prior) return replaySettlement(prior, delivery.digest);
+    const classified = classifyResult(tx, projectId, delivery);
+    if (!classified.proposal)
+      return { kind: "refused", status: classified.status, disposition: classified.disposition };
+    const { subject, report } = classified.proposal;
+    const state = tx.state(projectId, subject.runId);
+    const operation = tx.operation(projectId, subject.runId, subject.attemptId);
+    const verdict = evaluateSettlement({
+      barrierOpen: tx.barrierOpen(projectId, subject.runId),
+      state,
+      operation,
+      head: tx.head(projectId, subject.runId),
+      subject,
+      staged,
+      route: state && deps.route(state.cursor, report.kind),
+    });
+    const base = {
+      projectId,
+      runId: subject.runId,
+      operationKey: operation?.operationKey ?? "",
+      attemptId: subject.attemptId,
+      sourceId: delivery.sourceId,
+      sourceEventId: delivery.eventId,
+      eventDigest: delivery.digest,
+      expectedVersion: state?.version ?? -1,
+    };
+    if (!verdict.ok || !state || !operation || !staged?.ok) {
+      const reason = verdict.ok ? "not-found" : verdict.reason;
+      const settlement: Settlement = { ...base, artifactIds: [], outcome: "quarantined", reason };
+      tx.quarantine(settlement);
+      return { kind: "quarantined", settlement, replayed: false };
+    }
+    const { next, events } = prepare(state, [
+      { type: "settled", intentId: operation.operationKey },
+      { type: "advanced", to: verdict.to, intents: verdict.intents },
+    ]);
+    const settlement: Settlement = {
+      ...base,
+      artifactIds: [staged.artifactId],
+      outcome: "settled",
+    };
+    tx.commit({
+      settlement,
+      state: next,
+      events,
+      operation: { ...operation, status: "settled" },
+      artifactId: staged.artifactId,
+    });
+    return { kind: "settled", settlement, replayed: false };
+  });
 }

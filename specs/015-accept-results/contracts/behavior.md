@@ -4,10 +4,10 @@
 
 This is the proposed boundary for W04b. It does not assert a public T3 API. The authoritative rule for `Settlement.sourceEventId` is in the data model.
 
-| Case | Precondition | Action | Expected observation |
-| --- | --- | --- | --- |
-| US1 | an acknowledged attempt returns complete verified evidence | the result is delivered twice | one settlement and one legal next intent exist |
-| US2 | a file is missing or cancellation wins while evidence is staged | the result reaches the commit boundary | no next work opens and staged evidence is recoverable |
+| Case | Precondition                                                    | Action                                 | Expected observation                                  |
+| ---- | --------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| US1  | an acknowledged attempt returns complete verified evidence      | the result is delivered twice          | one settlement and one legal next intent exist        |
+| US2  | a file is missing or cancellation wins while evidence is staged | the result reaches the commit boundary | no next work opens and staged evidence is recoverable |
 
 **US3 · Receipt after interruption** — After acceptance but before notification, a repeated delivery must return its recorded outcome without scheduling more work. Interrupt immediately after the transition commits. Replay with the same evidence and count one receipt, one artifact link and one next intent.
 
