@@ -96,6 +96,7 @@ export function planHandoff(input: HandoffPlan): Readonly<{ ok: true; handoff: H
 export function checkHandoff(
   handoff: Handoff,
   grant: Grant | undefined,
+  needs: readonly Need[],
   linked: (artifactId: string) => Linked | undefined,
 ): Denial | undefined {
   const denied = authorize(grant, handoff.projectId, handoff.destination);
@@ -120,6 +121,11 @@ export function checkHandoff(
       expected.digest !== artifact.digest
     )
       return { ok: false, reason: "parent-changed", brokenId: id };
+    if (!needs.some((need) => need.kind === artifact.kind))
+      return { ok: false, reason: "not-granted", brokenId: id };
   }
+  const kinds = handoff.artifactIds.map((id) => linked(id)?.kind);
+  const missing = needs.find((need) => need.required && !kinds.includes(need.kind));
+  if (missing) return { ok: false, reason: "missing-parent", brokenId: missing.kind };
   return undefined;
 }

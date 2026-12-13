@@ -30,3 +30,5 @@
 - REV-002 fixed. Unexpected read errors become a recorded `read-failed` denial naming the artifact, without the error text.
 - REV-003 fixed. The store throws a typed `UnsafeLocation`, and only that maps to `outside`. Other errors propagate to `read-failed`.
 - REV-004 fixed. A manifest listing one artifact twice is refused as not-granted.
+
+**Second review** — REV-001 fixed. Reads load the role's needed kinds from trusted state and recheck them. A manifest that adds an artifact outside those kinds is not-granted, and one that drops a required kind is missing-parent, so neither returns any bytes (test added).

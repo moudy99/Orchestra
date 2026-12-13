@@ -1,4 +1,10 @@
-import { checkHandoff, type Denial, type Grant, type Handoff } from "../domain/handoff.ts";
+import {
+  checkHandoff,
+  type Denial,
+  type Grant,
+  type Handoff,
+  type Need,
+} from "../domain/handoff.ts";
 import type { Artifact } from "./save-artifact.ts";
 
 export type ReadResult =
@@ -19,6 +25,7 @@ export type HandoffEntry = Readonly<{
 }>;
 export type HandoffDeps = Readonly<{
   grant: (projectId: string, grantId: string) => Grant | undefined;
+  needs: (projectId: string, assignmentId: string) => readonly Need[];
   artifact: (projectId: string, artifactId: string) => Artifact | undefined;
   read: (artifact: Artifact) => Promise<ReadResult>;
   record: (entry: HandoffEntry) => void;
@@ -47,7 +54,8 @@ export async function readHandoff(
   if (handoff.projectId !== projectId) return deny("no-grant");
   if (destination !== handoff.destination) return deny("destination-changed");
   const lookup = (id: string) => deps.artifact(projectId, id);
-  const denied = checkHandoff(handoff, deps.grant(projectId, grantId), lookup);
+  const grant = deps.grant(projectId, grantId);
+  const denied = checkHandoff(handoff, grant, deps.needs(projectId, assignmentId), lookup);
   if (denied) return deny(denied.reason, denied.brokenId);
   const inputs: Evidence[] = [];
   for (const id of artifactIds) {
