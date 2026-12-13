@@ -2,6 +2,35 @@
 
 Orchestra is a Windows-first product for coordinating agents inside T3 Code. Read [the handoff](docs/HANDOFF.md) first, then [the product plan](docs/FULL_PLAN.md), the active feature's spec, plan and open tasks. Confirm the current worktree with `git status --short --branch`. Preserve unrelated changes.
 
+## What Orchestra is
+
+Orchestra coordinates a Full Team of agents for one change. An analyst interviews and writes requirements, a human approves the scope, then a planner, coder, reviewers and testers work in a fixed route with bounded corrections. It runs inside T3 Code. Today it is an offline reference: the domain and application rules run against fixtures, and live T3 integration is still unverified (spec 001).
+
+## Where things live
+
+| Path | Contents |
+| --- | --- |
+| `src/domain/` | Pure rules such as scope approval, report evidence, result correlation, handoffs and correction decisions |
+| `src/application/` | Use cases and their ports in `ports/`. Depends only on the domain |
+| `src/adapters/` | Zod contracts, artifact storage and template loading |
+| `src/*.ts` | Composition roots that wire adapters to use cases |
+| `tests/` | One `node --test` file per spec, fakes in `tests/support/`, and `architecture.test.ts` enforcing the boundaries |
+| `templates/` | The runtime Full Team template and role library |
+| `specs/NNN-name/` | One feature: spec, plan, tasks, contract, data model and `progress.md` evidence |
+| `docs/` | Plan, architecture, handoff and operator guides. Start at [the index](docs/README.md) |
+| `.agents/skills`, `.claude/skills` | Contributor skills. Edit the first and run `npm run skills:sync` |
+
+## Why specs first
+
+Each behavior is agreed before it is built, so a reviewer can check the code against written acceptance scenarios instead of intent. Every spec states user stories, functional requirements and success criteria. Its tasks map each requirement to a test, and `progress.md` records what was verified and how. One spec per branch and PR keeps each review small and reversible. The numbered register shows the order and the dependencies between specs.
+
+## Find your way
+
+1. [Handoff](docs/HANDOFF.md): what is merged, what is open and the exact next action.
+2. [Spec register](specs/README.md): every spec with its status and evidence link.
+3. The active spec's `tasks.md` and `progress.md`, then its `contracts/behavior.md` and `data-model.md`.
+4. [Documentation index](docs/README.md) for the plan, architecture, review pipeline and conventions.
+
 ## Clean Architecture
 
 Read [the boundary guide](docs/ARCHITECTURE.md). Domain code has no framework, file or provider dependencies. Application use cases depend on the domain. Adapters translate external data. Wire them in the outer entrypoint. Keep rules in one place. Prefer short named functions, explicit types and early returns. Avoid speculative abstractions. Use the architecture, TypeScript, React, Effect and Playwright skills for the relevant change.
