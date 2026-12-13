@@ -47,3 +47,12 @@
 | Finding | Resolution |
 | --- | --- |
 | REV-001 | Staging takes a key built from the source and event ids, and the stage port must be idempotent by that key. The 010 store already returns the existing artifact for identical bytes. Concurrent duplicates write staged evidence once, and the concurrent test asserts it. |
+
+## PR 16 review 4
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | `receiveResult` classifies the delivery against the trusted dispatch before staging. An unattributed, stale or invalid delivery stages nothing. Tested. |
+| REV-002 | The settlement records its outcome, and a replay returns it. |
+| REV-003 | A reopened settlement is compared with the original on subject and outcome, and the stored record holds no report content. Tested. |
+| REV-004 | The stage key is the JSON encoding of the source and event ids, so distinct pairs cannot collide. |

@@ -8,7 +8,8 @@ import type {
 } from "./ports/journal.ts";
 import { classifyResult, type ClassifyTransaction } from "./classify-result.ts";
 import type { Operation } from "./ports/dispatch.ts";
-import type { Delivery, Verdict as Verdict9 } from "../domain/correlation.ts";
+import type { Delivery, Subject, Verdict as Verdict9 } from "../domain/correlation.ts";
+import type { Report } from "../domain/evidence.ts";
 import { evaluateSettlement, type Staged, type Verdict } from "../domain/settlement.ts";
 
 export type Transition = Readonly<{
@@ -148,6 +149,7 @@ export type Settlement = Readonly<{
   eventDigest: string;
   expectedVersion: number;
   artifactIds: readonly string[];
+  outcome: "settled";
 }>;
 export type QuarantineReason = Exclude<Verdict, { ok: true }>["reason"];
 export type SettleTransaction = ClassifyTransaction & {
@@ -179,6 +181,23 @@ export type Settled =
   | Readonly<{ kind: "refused"; status: Verdict9["status"]; disposition: Verdict9["disposition"] }>
   | Readonly<{ kind: "conflict" }>;
 
+export type Attributed = Readonly<{ subject: Subject; report: Report }>;
+
+export function attribute(
+  tx: ClassifyTransaction,
+  projectId: string,
+  delivery: Delivery,
+): Attributed | Settled {
+  const classified = classifyResult(tx, projectId, delivery);
+  const usable =
+    (classified.status === "new" || classified.status === "duplicate") &&
+    classified.disposition.kind === "current" &&
+    delivery.report.ok;
+  if (!usable || classified.disposition.kind !== "current" || !delivery.report.ok)
+    return { kind: "refused", status: classified.status, disposition: classified.disposition };
+  return { subject: classified.disposition.subject, report: delivery.report.report };
+}
+
 export function replaySettlement(prior: Settlement, delivery: Delivery): Settled {
   return prior.eventDigest === delivery.digest
     ? { kind: "settled", settlement: prior, replayed: true }
@@ -194,17 +213,9 @@ export function settleResult(
   return deps.transact(async (tx): Promise<Settled> => {
     const prior = tx.settlement(projectId, delivery.sourceId, delivery.eventId);
     if (prior) return replaySettlement(prior, delivery);
-    const classified = classifyResult(tx, projectId, delivery);
-    const retry =
-      classified.status === "duplicate" &&
-      classified.disposition.kind === "current" &&
-      delivery.report.ok;
-    if (!classified.proposal && !retry)
-      return { kind: "refused", status: classified.status, disposition: classified.disposition };
-    if (classified.disposition.kind !== "current" || !delivery.report.ok)
-      return { kind: "refused", status: classified.status, disposition: classified.disposition };
-    const subject = classified.disposition.subject;
-    const report = delivery.report.report;
+    const attributed = attribute(tx, projectId, delivery);
+    if ("kind" in attributed) return attributed;
+    const { subject, report } = attributed;
     const state = tx.state(projectId, subject.runId);
     const operation = tx.operation(projectId, subject.runId, subject.attemptId);
     const verdict = evaluateSettlement({
@@ -233,6 +244,7 @@ export function settleResult(
       eventDigest: delivery.digest,
       expectedVersion: state.version,
       artifactIds: [staged.artifactId],
+      outcome: "settled",
     };
     tx.commit({
       settlement,

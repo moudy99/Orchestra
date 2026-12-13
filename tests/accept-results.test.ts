@@ -330,6 +330,20 @@ test("an unattributed delivery is refused without a settlement", async () => {
   const result = await receiveResult(deps, "P1", delivery({ attemptId: "A9" }));
   assert.equal(result.kind, "refused");
   assert.equal(world().settlements.size, 0);
+  assert.deepEqual(world().staged, [], "unverified deliveries are never staged");
+});
+
+test("SC-003 a reopened settlement matches the original subject and outcome without report content", async () => {
+  const { deps, world } = fixture();
+  const original = await receiveResult(deps, "P1", delivery());
+  const reopened = await receiveResult(deps, "P1", delivery());
+  assert.ok(original.kind === "settled" && reopened.kind === "settled");
+  const subject = (s: Settlement) => [s.runId, s.attemptId, s.sourceEventId, s.outcome];
+  assert.deepEqual(subject(reopened.settlement), subject(original.settlement));
+  assert.deepEqual(subject(original.settlement), ["run", "A2", "E7", "settled"]);
+  const stored = JSON.stringify([...world().settlements.values()]);
+  assert.ok(!stored.includes("goal") && !stored.includes("works"), "no report content is stored");
+  assert.equal(world().settlements.size, 1);
 });
 
 test("A10 a replay after an interruption right after commit yields one receipt, link and intent", async () => {
