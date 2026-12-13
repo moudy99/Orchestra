@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { canonical } from "../src/adapters/contracts/canonical.ts";
 import { decodeDelivery } from "../src/adapters/contracts/delivery.ts";
 import type { Operation } from "../src/application/ports/dispatch.ts";
 import type { JournalEvent, RunState } from "../src/application/ports/journal.ts";
@@ -109,8 +110,13 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
       cursor === "requirements" && kind === "requirements"
         ? { to: "design", intents: [{ id: "i-design", kind: "dispatch" }] }
         : undefined,
-    stage: async () => {
-      const result = options.stage ?? { ok: true, artifactId: "art-1", digest: D };
+    stage: async (_p, report) => {
+      const result = options.stage ?? {
+        ok: true,
+        artifactId: "art-1",
+        digest: D,
+        reportDigest: sha256(canonical(report)),
+      };
       if (result instanceof Error) throw result;
       if (result.ok) world.staged.push(result.artifactId);
       return result;
@@ -174,6 +180,7 @@ test("A05 a verified result delivered twice settles once with one legal next int
   const { deps, world } = fixture();
   const first = await receiveResult(deps, "P1", delivery());
   const second = await receiveResult(deps, "P1", delivery());
+  assert.deepEqual(world().staged, ["art-1"], "a replay stages nothing");
   assert.ok(first.kind === "settled" && !first.replayed);
   assert.ok(second.kind === "settled" && second.replayed);
   const w = world();
@@ -287,6 +294,30 @@ test("eligibility is re-evaluated from trusted state, never the report", async (
   assert.ok(unrouted.kind === "quarantined");
   assert.equal(unrouted.reason, "no-route");
   assert.equal(elsewhere.world().events.length, 0);
+});
+
+test("REV-002 staged evidence that differs from the verified delivery is quarantined", async () => {
+  const { deps, world } = fixture({
+    stage: { ok: true, artifactId: "art-x", digest: D, reportDigest: "sha256:" + "e".repeat(64) },
+  });
+  assert.deepEqual(await receiveResult(deps, "P1", delivery()), {
+    kind: "quarantined",
+    reason: "evidence-mismatch",
+  });
+  assert.deepEqual(world().links, []);
+  assert.equal(world().settlements.size, 0);
+});
+
+test("REV-004 a changed body before any settlement is a conflict with no settlement", async () => {
+  const { deps, world, set } = fixture();
+  set({ barrierOpen: false });
+  assert.equal((await receiveResult(deps, "P1", delivery())).kind, "quarantined");
+  set({ barrierOpen: true });
+  const changed = await receiveResult(deps, "P1", delivery({ finishedAt: "2026-01-01T00:05:00Z" }));
+  assert.equal(changed.kind, "refused");
+  assert.ok(changed.kind === "refused" && changed.status === "conflict");
+  assert.equal(world().settlements.size, 0);
+  assert.equal(world().events.length, 0);
 });
 
 test("an unattributed delivery is refused without a settlement", async () => {

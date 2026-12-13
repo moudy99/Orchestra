@@ -1,7 +1,7 @@
 type Intent = Readonly<{ id: string; kind: string }>;
 
 export type Staged =
-  | Readonly<{ ok: true; artifactId: string; digest: string }>
+  | Readonly<{ ok: true; artifactId: string; digest: string; reportDigest: string }>
   | Readonly<{ ok: false; reason: string }>;
 export type Eligibility = Readonly<{
   barrierOpen: boolean;
@@ -10,6 +10,7 @@ export type Eligibility = Readonly<{
   head: string | undefined;
   subject: Readonly<{ attemptId: string; head: string }>;
   staged: Staged | undefined;
+  deliveryDigest: string;
   route: Readonly<{ to: string; intents: readonly Intent[] }> | undefined;
 }>;
 export type Verdict =
@@ -23,6 +24,7 @@ export type Verdict =
         | "stale-head"
         | "missing-evidence"
         | "stage-failed"
+        | "evidence-mismatch"
         | "no-route";
     }>;
 
@@ -40,6 +42,8 @@ export function evaluateSettlement(input: Eligibility): Verdict {
       ok: false,
       reason: input.staged?.reason === "stage-failed" ? "stage-failed" : "missing-evidence",
     };
+  if (input.staged.reportDigest !== input.deliveryDigest)
+    return { ok: false, reason: "evidence-mismatch" };
   if (!input.route) return { ok: false, reason: "no-route" };
   return { ok: true, to: input.route.to, intents: input.route.intents };
 }
