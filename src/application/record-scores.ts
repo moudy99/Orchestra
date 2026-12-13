@@ -45,12 +45,12 @@ export function recordScores(
   if (deps.recorded(projectId, runId, evaluation.reviewId))
     return { kind: "pause", reason: "already-scored" };
   const review = deps.review(projectId, runId, evaluation.reviewId);
+  if (!review) return { kind: "pause", reason: "absent-review" };
   const routed = routeScores(review, evaluation, deps.fixAbove);
   if (!routed.ok) {
     const { ok, ...pause } = routed;
     return { kind: "pause", ...pause };
   }
-  if (!review) return { kind: "pause", reason: "absent-review" };
   const byId = new Map(evaluation.scores.map((s) => [s.id, s]));
   const dispositions = review.findingIds.map((id) => {
     const score = byId.get(id) as Score;
