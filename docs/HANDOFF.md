@@ -24,3 +24,5 @@
 **006-review-gate** · [PR 6](https://github.com/moudy99/Orchestra/pull/6) merged after the published review passed. The bootstrap pin was removed. Keep Neon disabled pending an authorized trial. See the [operator guide](PR_REVIEW.md).
 
 **007-approve-scope** · [Why 007 can proceed before 001](SCOPE_APPROVAL.md) · [Offline evidence](../specs/007-approve-scope/progress.md). After merge, select the existing `008-decode-reports` branch. Continue [001 T003](../specs/001-t3-integration/tasks.md) independently. Live integration remains unverified.
+
+**008-decode-reports** · [Scope](../specs/008-decode-reports/spec.md) · [Start at T001](../specs/008-decode-reports/tasks.md) · [Prerequisites](../specs/008-decode-reports/progress.md). Rebase on current main before implementation.
