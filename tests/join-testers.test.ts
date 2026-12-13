@@ -141,6 +141,16 @@ test("US2 a UI reply for H1 or a cancelled UI leaves UI outstanding without disc
     assert.deepEqual(outstanding(held), ["ui"]);
     assert.equal(held.acceptedReports.length, 2);
     assert.deepEqual(cancelled.store.intents("P1"), []);
+    assert.deepEqual(await retryTester(cancelled.store.deps, "P1", "G1", "ui", "A-ui-2"), {
+      ok: false,
+      reason: "cancelled",
+    });
+    assert.equal(cancelled.store.group("P1", "G1")?.slots.ui.cancelled, true);
+    assert.deepEqual(await cancelled.deliver(arrival("ui", { attemptId: "A-ui-2" })), {
+      kind: "refused",
+      reason: "cancelled",
+    });
+    assert.deepEqual(cancelled.store.intents("P1"), []);
   }
 });
 

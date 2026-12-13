@@ -12,6 +12,8 @@ export function groupStore() {
   const deps: GroupDeps = {
     transact: (work) => {
       const run = lock.then(async () => {
+        const crash = crashAfterCommit;
+        crashAfterCommit = false;
         const draft: Rows = { groups: new Map(rows.groups), intents: [...rows.intents] };
         const tx: GroupTransaction = {
           group: (p, id) => draft.groups.get(key(p, id)),
@@ -21,8 +23,7 @@ export function groupStore() {
         await Promise.resolve();
         const result = await work(tx);
         rows = draft;
-        if (crashAfterCommit) {
-          crashAfterCommit = false;
+        if (crash) {
           throw new Error("restart before notification");
         }
         return result;
