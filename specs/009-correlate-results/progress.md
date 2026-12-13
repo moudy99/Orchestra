@@ -31,4 +31,6 @@
 - REV-003 disputed. `src/classify.ts` follows the documented composition-root pattern of `src/answer.ts` and `src/simulate.ts` in docs/ARCHITECTURE.md. tests/architecture.test.ts forbids `node:` imports in adapters, so the hash stays injected from the root.
 - REV-004 deferred (LOW). The invalid marker stays on Delivery until a second consumer needs a different shape.
 
+**Third review** — Invalid reports are recorded only when a trusted dispatch matches the source and external reference, so untrusted input cannot create records.
+
 **Second review** — REV-001 fixed: unattributed deliveries are never recorded, so a later or corrected dispatch can attribute them. REV-002 fixed: data-model.md and the contract inputs now match the implemented Delivery, Dispatch and disposition record. REV-003 (LOW) does not apply to JSON wire input, which cannot contain undefined or NaN. REV-004 (LOW): that test registers a dispatch on purpose, so the immutability snapshot does not apply.
