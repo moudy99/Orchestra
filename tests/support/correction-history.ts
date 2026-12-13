@@ -16,6 +16,7 @@ export function correctionHistory(
   let rows: Rows = { rounds: [...seed], intents: [], pauses: [] };
   let lock: Promise<unknown> = Promise.resolve();
   let crash = false;
+  const unverified = new Set<string>();
   const deps: CorrectionDeps = {
     limits,
     transact: (work) => {
@@ -33,6 +34,8 @@ export function correctionHistory(
                 ? aliases[id]
                 : undefined
               : undefined,
+          verified: (p, r, gate, head) =>
+            p === "P1" && r === "run" && !unverified.has(gate + ":" + head),
           record: (_p, _r, round) => void draft.rounds.push(round),
           enqueue: (_p, intent) => void draft.intents.push(intent),
           pause: (_p, _r, pause) => void draft.pauses.push(pause),
@@ -54,5 +57,6 @@ export function correctionHistory(
     deps,
     rows: () => structuredClone(rows),
     restartAfterNextCommit: () => void (crash = true),
+    unverify: (gate: string, head: string) => void unverified.add(gate + ":" + head),
   };
 }
