@@ -2,13 +2,13 @@
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Behavior](contracts/behavior.md)
 
-| Record | Definition |
-| --- | --- |
-| Barrier | `runId`, `version`, `actorId`, `requestId`, `mode`, `unsettledKeys` |
-| Barrier.mode | pausing, paused, resuming, cancelling or cancelled with cancelled terminal |
-| Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
-| Accepted evidence | Completed evidence is retained and only missing eligible work resumes. |
-| Refused or interrupted evidence | No new work is scheduled and cancellation completes only after effects are reconciled. |
+| Record                          | Definition                                                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Barrier                         | `runId`, `version`, `actorId`, `requestId`, `mode`, `unsettledKeys`                                                             |
+| Barrier.mode                    | pausing, paused, resuming, cancelling or cancelled with cancelled terminal                                                      |
+| Provenance                      | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
+| Accepted evidence               | Completed evidence is retained and only missing eligible work resumes.                                                          |
+| Refused or interrupted evidence | No new work is scheduled and cancellation completes only after effects are reconciled.                                          |
 
 Keep identifiers opaque and stable across display changes. Record the schema version at the serialization boundary. Validate required fields before use, preserve ordering where meaningful and reject unsupported variants. Store only the minimum safe evidence for FR-004. A missing value and an intentionally empty collection are distinct.
 
