@@ -32,3 +32,5 @@
 - REV-004 fixed. A manifest listing one artifact twice is refused as not-granted.
 
 **Second review** — REV-001 fixed. Reads load the role's needed kinds from trusted state and recheck them. A manifest that adds an artifact outside those kinds is not-granted, and one that drops a required kind is missing-parent, so neither returns any bytes (test added).
+
+**Third review** — REV-001 fixed. Reads load the approved scope digest, scored issues and team threshold from trusted state, recompute the required and advisory split, and refuse a forged manifest as scope-changed (test added). REV-002 fixed. A handoff from another project is recorded with no grant, assignment or artifact identifiers (test added).

@@ -113,6 +113,14 @@ async function fixture() {
   };
   const grants = new Map([["G1", grant]]);
   const entries: HandoffEntry[] = [];
+  const scope = {
+    scopeDigest: D,
+    issues: [
+      { id: "R1", score: 8 },
+      { id: "R2", score: 5 },
+    ],
+    fixAbove: fullTeam.reviewFixAbove,
+  };
   const needs = [
     { kind: "requirements", required: true },
     { kind: "review", required: false },
@@ -120,6 +128,7 @@ async function fixture() {
   const deps: HandoffDeps = {
     grant: (p, id) => (grants.get(id)?.projectId === p ? grants.get(id) : undefined),
     needs: (p, assignment) => (p === "P1" && assignment === "planner" ? needs : []),
+    scope: (p, run) => (p === "P1" && run === "run" ? scope : undefined),
     artifact: (p, id) => saveDeps.ledger.linked(p, id),
     read: handoffReader(root),
     record: (entry) => void entries.push(entry),
@@ -387,6 +396,39 @@ test("a crafted manifest outside the role's needs or missing a required kind is 
       brokenId: "requirements",
     });
     assert.ok(!JSON.stringify(f.entries).includes("unrelated private environment"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a forged scope digest or issue split is refused at read time", async () => {
+  const f = await fixture();
+  try {
+    const handoff = f.handoff();
+    for (const forged of [
+      { ...handoff, scopeDigest: "sha256:" + "0".repeat(64) },
+      { ...handoff, requiredIssueIds: ["R1", "R2"], advisoryIssueIds: [] },
+    ])
+      assert.deepEqual(await readHandoff(f.deps, "P1", forged, "primary"), {
+        ok: false,
+        outcome: "scope-changed",
+      });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a handoff from another project records none of its identifiers", async () => {
+  const f = await fixture();
+  try {
+    await readHandoff(f.deps, "P2", f.handoff(), "primary");
+    assert.deepEqual(f.entries.at(-1), {
+      projectId: "P2",
+      grantId: "",
+      assignmentId: "",
+      artifactIds: [],
+      outcome: "no-grant",
+    });
   } finally {
     f.cleanup();
   }
