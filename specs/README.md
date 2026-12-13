@@ -13,3 +13,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 | [003](003-pr-review/spec.md) | Build validation and advisory OpenCode review | Implemented |
 | [004](004-workflow-guide/spec.md) | Full Team diagram and interactive walkthrough | Browser tested |
 | [005](005-review-skills/spec.md) | Diagnose missing reviews and triage findings | Contributor skills |
+
+- [007-approve-scope](007-approve-scope/spec.md) · Approve one requirements draft · W02a · implementation pending
