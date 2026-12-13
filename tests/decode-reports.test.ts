@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { reportError } from "../src/adapters/contracts/report-errors.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeReport } from "../src/adapters/contracts/reports.ts";
@@ -165,4 +167,46 @@ test("nested identifiers and dispositions remain strict", () => {
     { ...common, kind: "test", payload: { ...samples.test, coverage: [] } },
     "payload.coverage",
   );
+});
+
+test("unknown fields stop at their enclosing object even when named like other report fields", () => {
+  const input = { ...common, kind: "review" };
+  for (const key of ["PRIVATE", "goal", "constructor", "__proto__"]) {
+    const findings = [{ ...finding, [key]: "PRIVATE" }];
+    reject({ ...input, payload: { ...samples.review, findings } }, "payload.findings[0]");
+  }
+});
+
+test("digests require the exact algorithm and 64 lowercase hexadecimal digits", () => {
+  const report = { ...common, kind: "plan", payload: samples.plan };
+  for (const snapshotDigest of [
+    digest.slice(1),
+    digest.slice(0, -1),
+    digest + "a",
+    "sha256:" + "A".repeat(64),
+    "sha256:" + "g".repeat(64),
+  ]) {
+    reject({ ...report, snapshotDigest }, "snapshotDigest");
+  }
+});
+
+test("requirements enforce text and collection limits and require at least one criterion", () => {
+  const goal = "x".repeat(8192);
+  const assumptions = Array.from({ length: 512 }, () => "assumption");
+  const payload = { ...samples.requirements, goal, assumptions };
+  const report = { ...common, kind: "requirements", payload };
+  assert.equal(decodeReport(report).ok, true);
+  reject({ ...report, payload: { ...payload, goal: goal + "x" } }, "payload.goal");
+  reject(
+    { ...report, payload: { ...payload, assumptions: [...assumptions, "extra"] } },
+    "payload.assumptions",
+  );
+  reject({ ...report, payload: { ...payload, criteria: [] } }, "payload.criteria");
+});
+
+test("diagnostics discard undeclared path segments even if the validator supplies them", () => {
+  const schema = z.strictObject({ payload: z.array(z.strictObject({ id: z.string() })) });
+  assert.equal(reportError(schema, ["payload", 0, "PRIVATE", "id"]).path, "payload[0]");
+  assert.equal(reportError(schema, ["constructor"]).path, "$");
+  assert.equal(reportError(schema, ["payload", -1]).path, "payload");
 });

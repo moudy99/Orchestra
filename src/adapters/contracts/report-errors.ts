@@ -1,9 +1,20 @@
-// Only schema-owned path segments are safe to show. Never echo an unknown key or input value.
-export function reportError(path: readonly PropertyKey[]) {
+import { z } from "zod";
+
+// Follow only fields declared by the schema. Never format an input key or value.
+export function reportError(schema: z.core.$ZodType, path: readonly PropertyKey[]) {
   let field = "";
   for (const segment of path) {
-    if (typeof segment === "number") field += "[" + segment + "]";
-    if (typeof segment === "string") field += (field ? "." : "") + segment;
+    if (schema instanceof z.ZodNullable) schema = schema.unwrap();
+    if (schema instanceof z.ZodArray && typeof segment === "number") {
+      if (!Number.isSafeInteger(segment) || segment < 0) break;
+      field += "[" + segment + "]";
+      schema = schema.element;
+      continue;
+    }
+    if (typeof segment !== "string" || !(schema instanceof z.ZodObject)) break;
+    if (!Object.hasOwn(schema.shape, segment)) break;
+    field += (field ? "." : "") + segment;
+    schema = schema.shape[segment];
   }
   return { ok: false, code: "invalid-report", path: field || "$" } as const;
 }
