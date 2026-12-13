@@ -113,8 +113,13 @@ async function fixture() {
   };
   const grants = new Map([["G1", grant]]);
   const entries: HandoffEntry[] = [];
+  const needs = [
+    { kind: "requirements", required: true },
+    { kind: "review", required: false },
+  ];
   const deps: HandoffDeps = {
     grant: (p, id) => (grants.get(id)?.projectId === p ? grants.get(id) : undefined),
+    needs: (p, assignment) => (p === "P1" && assignment === "planner" ? needs : []),
     artifact: (p, id) => saveDeps.ledger.linked(p, id),
     read: handoffReader(root),
     record: (entry) => void entries.push(entry),
@@ -124,10 +129,7 @@ async function fixture() {
       projectId: "P1",
       destination,
       grant: g,
-      needs: [
-        { kind: "requirements", required: true },
-        { kind: "review", required: false },
-      ],
+      needs,
       linked: (id) => links.get(id),
       issues: [
         { id: "R1", score: 8 },
@@ -353,6 +355,38 @@ test("REV-004 a manifest listing one artifact twice is refused", async () => {
       ok: false,
       outcome: "not-granted",
     });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a crafted manifest outside the role's needs or missing a required kind is refused", async () => {
+  const f = await fixture();
+  try {
+    const handoff = f.handoff();
+    const tst = f.links.get("tst");
+    assert.ok(tst);
+    const widened = {
+      ...handoff,
+      artifactIds: [...handoff.artifactIds, "tst"],
+      parentDigests: [...handoff.parentDigests, { id: "tst", digest: tst.digest }],
+    };
+    assert.deepEqual(await readHandoff(f.deps, "P1", widened, "primary"), {
+      ok: false,
+      outcome: "not-granted",
+      brokenId: "tst",
+    });
+    const stripped = {
+      ...handoff,
+      artifactIds: ["rev"],
+      parentDigests: [handoff.parentDigests[1]],
+    };
+    assert.deepEqual(await readHandoff(f.deps, "P1", stripped, "primary"), {
+      ok: false,
+      outcome: "missing-parent",
+      brokenId: "requirements",
+    });
+    assert.ok(!JSON.stringify(f.entries).includes("unrelated private environment"));
   } finally {
     f.cleanup();
   }
