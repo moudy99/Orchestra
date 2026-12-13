@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/request-correction.ts` — Atomically record the batch, charge one total and one source round, increment each affected issue once and queue one Planner intent. Hold on unresolved or unverified progress.
 3. `tests/support/correction-history.ts` — Replay review 3/4, QA 3/4, total 5/6 and per-issue 2/3. Vary aliases, mixed batches, repeated callbacks and restart. Confirm no partial charges on refusal.
 
+## Integration checkpoint
+
+Use three prior review rounds and two QA rounds. Reject another QA round even when its category has room. Compare every counter before and after.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/bound-corrections.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Correction.canonicalIds](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that the run pauses with its history and no new round or planning action is written. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
