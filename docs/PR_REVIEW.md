@@ -17,40 +17,28 @@ Choose a valid model from the [OpenCode provider catalog](https://opencode.ai/do
 ## What actually runs
 
 1. Validation runs on opened, updated, reopened and ready-for-review PRs, and pushes to main. Both Ubuntu and Windows run `npm ci --ignore-scripts`, `npm run check`, `npm run build` and `node dist/scripts/demo.js`. This builds the TypeScript application that exists today. There is no desktop installer build yet.
-2. Validation includes the separate required `scope` job on PRs. One [listener](../.github/workflows/review-agent.yml) runs after the entire workflow succeeds. Its concurrency group covers publication and downstream writes for the head.
+2. PRs also require `scope`. One [listener](../.github/workflows/review-agent.yml) serializes review and writes per head after Validation passes.
 3. The reviewer checks the repository, branch, exact head and open state. It reads changed files through the GitHub API without running PR content or accepting artifacts. Only text patches from the first 100 files within a combined 60,000-character budget are sent. It flags omitted files. A diff without usable text requires manual review.
 4. The trusted job checks the pinned OpenCode binary digest. The model runs in a temporary workspace with tool permissions denied and no GitHub token. It receives the trusted prompt and untrusted patch data. Review content goes to the provider you choose, including contributions from forks. Apply Actions approval and provider spending policies accordingly.
-5. The publisher rechecks the PR and posts up to eight numbered findings as a comment-only review. The gate checks the bot identity, published state, exact head and versioned decision for this base. Review reruns can reuse the same report. A new head, changed base or old report format needs a fresh review.
+5. The publisher rechecks the head and posts up to eight findings. Only a complete verified bot review for this base and head can pass.
 
-The reviewer uses GitHub runner limits. For `zai-coding-plan/glm-5.3` it requests low effort and JSON. If stalled, cancel the run in Actions. Verify there is no active reviewer or write before rerunning Validation on the current revision. Missing evidence still blocks merging.
+Leave `REVIEW_TIMEOUT_MINUTES` unset for GitHub runner limits. An optional positive duration stops OpenCode and fails the gate. Cancel stalled runs before rerunning Validation.
 
 ## Merge requirements
 
-Require a PR and four GitHub Actions checks on main. The checks are `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review`. Windows and Ubuntu are separate jobs. The last check appears on the PR commit, links to the reviewer run and stays in progress until the bot report is verified. The listener runs on main. Its own success cannot clear a blocking finding.
+Require a PR and Actions checks `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review` on main. MEDIUM or higher blocks. LOW, SUGGESTION or no findings permit **WE CAN MERGE NOW**.
 
-| Review | Status | Action |
-| --- | --- | --- |
-| Empty, LOW or SUGGESTION only | Success | **WE CAN MERGE NOW** |
-| Any MEDIUM, HIGH or CRITICAL | Failure | Push a fix and repeat the checks |
-| Missing, partial, stale or invalid | Blocked | Resolve the cause before retrying |
-
-Only non-draft PRs by the repository owner from the same repository into main qualify for automatic writes. Add `agent:paused` before review to keep a PR open. Removing the label alone does not resume automation. Rerun Validation. The label stops automatic writes, while branch rules govern manual merges.
-
-Set the Actions variable `AUTO_MERGE_ENABLED=true` to let the [merge workflow](../.github/workflows/merge.yml) recheck the published review ID, checks, PR state and label, then rebase the exact head with normal GitHub permissions. A comment containing the verdict cannot trigger a merge. Reviewers can miss defects. Pause sensitive changes for manual inspection.
+`AUTO_MERGE_ENABLED=true` enables [rebase](../.github/workflows/merge.yml) for non-draft owner PRs within this repository targeting main. Apply `agent:paused` before review. GitHub pins the head. Label and review changes after the final check cannot recall a merge. To resume, remove the label and rerun Validation.
 
 ## Optional implementer
 
-Keep `IMPLEMENTER_ENABLED=false` for the initial rollout. A contributor must push corrections. No implementation secrets are needed in this mode.
-
-An authorized trial requires [Antigravity](https://antigravity.google/docs/install/?tab=cli), `IMPLEMENTER_MODEL=gemini-4-neon`, `GEMINI_API_KEY` and `REPAIR_PUSH_TOKEN`. Scope the token to this repository with Contents read/write and no workflow edits so pushes [trigger fresh checks](https://docs.github.com/en/actions/concepts/security/github_token).
-
-The [repair workflow](../.github/workflows/implement.yml) accepts exact replacements in eligible changed files for every blocking ID. It stops after three consecutive repair commits. DONE means a non-force update succeeded. Fresh validation and review are still required.
+Keep `IMPLEMENTER_ENABLED=false`. For an authorized [trial](../.github/workflows/implement.yml), set `IMPLEMENTER_MODEL=gemini-4-neon`, `GEMINI_API_KEY` and `REPAIR_PUSH_TOKEN` (this repo, Contents read/write, no workflow edits). Require exact edits for all blocking IDs. Stop after three repair commits. DONE still needs fresh validation and review.
 
 ## Verify or recover
 
-For the first rollout only, pin the inspected owner revision in `REVIEW_BOOTSTRAP_SHA`. Validation runs the publisher after both builds and scope. Remove the pin after rebase.
+Pin the inspected owner SHA in `REVIEW_BOOTSTRAP_SHA` only until the first rebase.
 
 - Missing configuration produces a visible notice without a provider call. After configuring, rerun a successful PR validation on a current head or update the PR. Pushes to main do not trigger model reviews.
 - A failed or cancelled validation skips review. A stale or ambiguous PR skips publication. A provider error or malformed output fails the reviewer without a false all-clear. Check model spelling, provider compatibility and account limits before retrying.
 - Review logs should never contain the key or unfiltered model responses. When changing the CLI pin, verify the archive checksum and repeat a no-tools test against a local mock endpoint.
-- Set both automation variables to false and cancel in-flight write jobs to halt automatic updates. Disabling the reviewer stops new reviews and leaves new heads blocked. Restore the reviewer and rerun Validation to recover. Before reverting the status publisher, remove only its required status from the ruleset so the rollback PR can pass the remaining checks.
+- To halt writes, disable both variables and cancel active jobs. For a failed reviewer, restore the publisher and rerun Validation.

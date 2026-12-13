@@ -39,18 +39,18 @@ export async function api(
 export async function checksPassed(requireReview = false) {
   const required = ["verify (ubuntu-latest)", "verify (windows-latest)", "scope"];
   if (requireReview) required.push(gateName);
-  const checks = [];
+  const latest = new Map();
   for (let page = 1; ; page++) {
     const { check_runs } = await api(
-      "commits/" + run.head_sha + "/check-runs?per_page=100&page=" + page,
+      "commits/" + run.head_sha + "/check-runs?filter=latest&per_page=100&page=" + page,
     );
-    checks.push(...check_runs.filter((job) => job.app?.id === 15368));
+    for (const job of check_runs) {
+      if (job.app?.id !== 15368 || !required.includes(job.name)) continue;
+      if (job.id > (latest.get(job.name)?.id ?? 0)) latest.set(job.name, job);
+    }
     if (check_runs.length < 100) break;
   }
-  return required.every((name) => {
-    const jobs = checks.filter((job) => job.name === name);
-    return jobs.length === 1 && jobs[0].conclusion === "success";
-  });
+  return required.every((name) => latest.get(name)?.conclusion === "success");
 }
 
 export async function getReview(pr) {
@@ -63,14 +63,12 @@ export async function getReview(pr) {
 
 export async function authorizedAction(decision) {
   const env = process.env;
-  const pr = await api("pulls/" + env.PR_NUMBER);
-  if (
-    !eligible(pr, run, env.GITHUB_REPOSITORY) ||
-    !canAutomate(pr) ||
-    !(await checksPassed(decision === "clear"))
-  )
+  if (!(await checksPassed(decision === "clear"))) throw Error("Missing successful checks.");
+  const path = "pulls/" + env.PR_NUMBER;
+  const [pr, review] = await Promise.all([api(path), api(path + "/reviews/" + env.REVIEW_ID)]);
+  if (!eligible(pr, run, env.GITHUB_REPOSITORY) || !canAutomate(pr))
     throw Error("PR changed, paused or ineligible for automatic writes.");
-  const report = await getReview(pr);
+  const report = publishedReview([review], run.head_sha, pr.base.sha);
   if (report?.decision !== decision || String(report.review.id) !== env.REVIEW_ID)
     throw Error("Expected current verified review.");
   return { pr, review: report.review };

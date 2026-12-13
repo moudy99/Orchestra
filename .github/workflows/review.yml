@@ -67,6 +67,7 @@ jobs:
         env:
           PROVIDER_KEY: ${{ secrets.PROVIDER_KEY }}
           MODEL: ${{ vars.MODEL }}
+          REVIEW_TIMEOUT_MINUTES: ${{ vars.REVIEW_TIMEOUT_MINUTES }}
           BASE_URL: ${{ vars.BASE_URL }}
         run: node .github/review/run.mjs
       - name: Recheck head and publish a comment-only review

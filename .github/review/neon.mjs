@@ -38,6 +38,7 @@ if (result.status !== 0 || result.stdout.includes(GEMINI_API_KEY))
   throw Error("Antigravity failed or returned unsafe output.");
 try {
   const { edits } = JSON.parse(result.stdout);
+  if (!Array.isArray(edits)) throw Error("Missing edits");
   writeFileSync(join(RUNNER_TEMP, "edits.json"), JSON.stringify(edits));
 } catch {
   throw Error("Invalid edit response. No changes published.");
