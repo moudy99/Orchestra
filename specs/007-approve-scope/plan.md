@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/domain/approval.ts` — Compare actor, project, run, open question, version and digest. Return denied, stale, incomplete or the next interview or plan intent keyed by run and question.
 3. `src/application/answer.ts` — Look up the actor-scoped receipt before checking version. Compare request digest, then atomically close Q2, save the answer and reserve one intent. Inject a rollback in a copy-on-write fake.
 
+## Integration checkpoint
+
+Race different request keys at version 8. Commit one answer and reject the stale loser. Inject failure after reserving the action and require a complete rollback.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/approve-scope.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Answer.choice](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that Q2 stays open, no action is reserved and the owner can still revise D2. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
