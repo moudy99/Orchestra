@@ -18,6 +18,7 @@ export type CorrectionTransaction = {
   record(projectId: string, runId: string, round: Round): void;
   enqueue(projectId: string, intent: Intent): void;
   pause(projectId: string, runId: string, pause: Pause): void;
+  paused(projectId: string, runId: string, roundId: string): Pause | undefined;
 };
 export type CorrectionDeps = Readonly<{
   limits: Limits;
@@ -59,6 +60,8 @@ export function requestCorrection(
     const { runId, ids, ...rest } = request;
     const charge = chargeRound(history, { ...rest, canonicalIds: known }, deps.limits);
     if (charge.kind === "exhausted") {
+      const recorded = tx.paused(projectId, runId, request.roundId);
+      if (recorded) return { kind: "paused", pause: recorded };
       const pause = { roundId: request.roundId, exhausted: charge.exhausted, history };
       tx.pause(projectId, runId, pause);
       return { kind: "paused", pause };

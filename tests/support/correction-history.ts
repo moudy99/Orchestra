@@ -39,6 +39,8 @@ export function correctionHistory(
           record: (_p, _r, round) => void draft.rounds.push(round),
           enqueue: (_p, intent) => void draft.intents.push(intent),
           pause: (_p, _r, pause) => void draft.pauses.push(pause),
+          paused: (p, r, roundId) =>
+            p === "P1" && r === "run" ? draft.pauses.find((x) => x.roundId === roundId) : undefined,
         };
         await Promise.resolve();
         const result = await work(tx);
