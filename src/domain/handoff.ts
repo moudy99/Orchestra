@@ -38,8 +38,14 @@ export type Denial = Readonly<{
     | "not-granted"
     | "unknown-parent"
     | "missing-parent"
-    | "parent-changed";
+    | "parent-changed"
+    | "scope-changed";
   brokenId?: string;
+}>;
+export type Scope = Readonly<{
+  scopeDigest: string;
+  issues: readonly Issue[];
+  fixAbove: number;
 }>;
 export type HandoffPlan = Readonly<{
   projectId: string;
@@ -86,17 +92,24 @@ export function planHandoff(input: HandoffPlan): Readonly<{ ok: true; handoff: H
     destination,
     artifactIds: selected.map((a) => a.artifactId),
     parentDigests: selected.map((a) => ({ id: a.artifactId, digest: a.digest })),
-    scopeDigest: input.scopeDigest,
-    requiredIssueIds: input.issues.filter((i) => i.score > input.fixAbove).map((i) => i.id),
-    advisoryIssueIds: input.issues.filter((i) => i.score <= input.fixAbove).map((i) => i.id),
+    ...split(input),
   };
   return { ok: true, handoff };
+}
+
+function split(scope: Scope) {
+  return {
+    scopeDigest: scope.scopeDigest,
+    requiredIssueIds: scope.issues.filter((i) => i.score > scope.fixAbove).map((i) => i.id),
+    advisoryIssueIds: scope.issues.filter((i) => i.score <= scope.fixAbove).map((i) => i.id),
+  };
 }
 
 export function checkHandoff(
   handoff: Handoff,
   grant: Grant | undefined,
   needs: readonly Need[],
+  scope: Scope | undefined,
   linked: (artifactId: string) => Linked | undefined,
 ): Denial | undefined {
   const denied = authorize(grant, handoff.projectId, handoff.destination);
@@ -124,6 +137,14 @@ export function checkHandoff(
     if (!needs.some((need) => need.kind === artifact.kind))
       return { ok: false, reason: "not-granted", brokenId: id };
   }
+  const expected = scope && split(scope);
+  if (
+    !expected ||
+    expected.scopeDigest !== handoff.scopeDigest ||
+    expected.requiredIssueIds.join("\n") !== handoff.requiredIssueIds.join("\n") ||
+    expected.advisoryIssueIds.join("\n") !== handoff.advisoryIssueIds.join("\n")
+  )
+    return { ok: false, reason: "scope-changed" };
   const kinds = handoff.artifactIds.map((id) => linked(id)?.kind);
   const missing = needs.find((need) => need.required && !kinds.includes(need.kind));
   if (missing) return { ok: false, reason: "missing-parent", brokenId: missing.kind };
