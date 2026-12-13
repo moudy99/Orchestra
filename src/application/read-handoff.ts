@@ -48,19 +48,25 @@ export async function readHandoff(
   destination: string,
 ): Promise<HandoffRead> {
   const { grantId, assignmentId, artifactIds } = handoff;
+  const grant = deps.grant(projectId, grantId);
+  const needs = grant ? deps.needs(projectId, grant.assignmentId) : [];
   const deny = (outcome: Exclude<HandoffEntry["outcome"], "granted">, brokenId?: string) => {
-    const refusal = brokenId === undefined ? { outcome } : { outcome, brokenId };
-    deps.record({ projectId, grantId, assignmentId, artifactIds, ...refusal });
+    const known =
+      brokenId !== undefined &&
+      (grant?.artifactIds.includes(brokenId) || needs.some((need) => need.kind === brokenId));
+    const refusal = known ? { outcome, brokenId } : { outcome };
+    deps.record({
+      projectId,
+      grantId: grant?.grantId ?? "",
+      assignmentId: grant?.assignmentId ?? "",
+      artifactIds: [],
+      ...refusal,
+    });
     return { ok: false, ...refusal } as const;
   };
-  if (handoff.projectId !== projectId) {
-    deps.record({ projectId, grantId: "", assignmentId: "", artifactIds: [], outcome: "no-grant" });
-    return { ok: false, outcome: "no-grant" };
-  }
+  if (handoff.projectId !== projectId) return deny("no-grant");
   if (destination !== handoff.destination) return deny("destination-changed");
   const lookup = (id: string) => deps.artifact(projectId, id);
-  const grant = deps.grant(projectId, grantId);
-  const needs = deps.needs(projectId, assignmentId);
   const denied = checkHandoff(handoff, grant, needs, deps.scope(projectId, handoff.runId), lookup);
   if (denied) return deny(denied.reason, denied.brokenId);
   const inputs: Evidence[] = [];
