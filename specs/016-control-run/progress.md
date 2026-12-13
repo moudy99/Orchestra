@@ -23,3 +23,14 @@
 | T011–T012 | Spec Kit prerequisites, 153 tests including 6 control tests, build and both demos passed. Allowing pause or resume after cancel fails two tests.                                                                                                                                                                                                                                                                                                |
 
 **Evidence type** — Offline tests with fakes. A08 covers stops before dispatch, late success and uncertain writers. A14 covers pause, resume and cancel ordering. No `resuming` mode is stored, because resume revalidates before committing. Next after merge is 018-join-testers.
+
+## Review · PR 18
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 HIGH | After the stop barrier commits, `controlRun` reads the operations again and `reconcile` adds any writer that started after the snapshot before stops are requested. A writer moving to sending afterwards meets the closed barrier in the 014 send check and is released. `reconcile` now rebuilds the exact unsettled set in every stop mode, so recovery does the same. |
+| REV-002 MEDIUM | Stop failures are returned as `stopFailed`. `reconcileBarrier` requests stops again for every unsettled key, so a failed stop is retried on recovery. |
+| REV-003 MEDIUM | The committing resume records its intents on the barrier as `resumed`. A replay with the same request id returns them. |
+| REV-004 LOW | A pause and a cancel at the same version commit exactly one barrier, and the other gets version-conflict. |
+
+Offline tests with fakes, 10 control tests.
