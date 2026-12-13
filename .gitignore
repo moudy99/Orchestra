@@ -17,6 +17,7 @@ coverage/
 .orchestra/
 runs/
 artifacts/
+!src/adapters/artifacts/
 test-results/
 playwright-report/
 .claude/settings.local.json

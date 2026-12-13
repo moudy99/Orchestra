@@ -11,3 +11,15 @@
 **Second pass · 2026-12-13** — Clarified orphan recovery in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 008-decode-reports. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks | Evidence |
+| --- | --- |
+| T001–T002 | Rebased onto main after PR 9 and kept the 007–009 register and handoff entries. Baseline demo completed both loops. Fixtures follow contracts/behavior.md and use a disposable temporary root. |
+| T003–T005 | `src/adapters/artifacts/markdown.ts` renders a decoded report as a fixed `<kind>.md` with identifiers in code spans and the payload in a fence longer than any backtick run. Structured JSON and Markdown are hashed separately with LF endings. `src/adapters/artifacts/store.ts` refuses a root inside Git and unsafe IDs. It writes each file exclusively into a staging folder, flushes and closes it, renames the folder into place only if the destination is absent, and verifies both digests when opening. |
+| T006–T008 | `src/application/save-artifact.ts` reserves an intent with a generated ID before staging, links only after verified bytes match, and resumes by intent identity. A stop after publishing leaves the artifact unopenable until `recoverArtifacts` links it once. A disk failure before opening, during saving or before verifying is raised as an exception, and a retry links exactly once. Reopened records keep the subject and digests without content and are project scoped. |
+| T009–T010 | A partial staging folder is discarded and restaged. Different bytes at the reserved location are reported as a conflict, kept byte-for-byte and never linked. A changed draft for the same visit is refused. A corrupted or removed file fails integrity. Each US3 case runs on a fresh fixture and a repeat. |
+| T011–T012 | `tests/architecture.test.ts` now allows only `node:crypto`, `node:fs`, `node:fs/promises` and `node:path` in adapters. `.gitignore` keeps ignoring runtime `artifacts/` folders but includes `src/adapters/artifacts/`. Spec Kit prerequisites, 87 tests including 10 artifact tests, build and both demos passed. A mutation that skipped digest verification failed two tests. |
+
+**Evidence type** — Offline tests on a temporary local folder. The ledger is an in-memory test double. Its durable owner is chosen by the execution-owner specs. A06 covers interrupted saving only, and A16 covers corruption, removal, conflicts and path escape. Full disk is exercised as an injected write failure. Next after merge is 011-scope-handoffs.

@@ -11,6 +11,8 @@ const allowed: Record<string, string[]> = {
   adapters: ["adapters", "application", "domain"],
 };
 
+const adapterBuiltins = ["node:crypto", "node:fs", "node:fs/promises", "node:path"];
+
 function dependencies(path: string) {
   const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
   const imports: string[] = [];
@@ -42,6 +44,7 @@ for (const [layer, permitted] of Object.entries(allowed)) {
       const path = join(folder, file);
       for (const dependency of dependencies(path)) {
         if (layer === "adapters" && dependency === "zod") continue;
+        if (layer === "adapters" && adapterBuiltins.includes(dependency)) continue;
         const target = resolve(dirname(path), dependency);
         const location = relative(root, target);
         if (
