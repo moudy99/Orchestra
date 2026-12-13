@@ -17,8 +17,14 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 ## Build order and boundary decisions
 
 1. `src/adapters/contracts/reports.ts` — Use strict discriminated schemas. Parse criteria and unresolved items, tasks and dependencies, commit evidence, findings and rechecks, scored reasons, tester coverage, defect decisions or criterion outcomes according to kind.
-2. `src/domain/evidence.ts` — Represent the eight variants as plain values. Reject duplicate business IDs, nonfinite scores outside or inside the range, missing required collections and invalid dispositions. Keep empty findings legal.
+2. `src/domain/evidence.ts` — Represent the eight variants as plain values. Reject duplicate business IDs, nonfinite scores and scores outside 0–10, missing required collections and invalid dispositions. Keep empty findings legal.
 3. `src/adapters/contracts/report-errors.ts` — Map rejected paths to stable safe diagnostics. Exercise one positive sample and malformed variant per kind, including an unknown version. Keep v1 replay events on their own decoder.
+
+## Integration checkpoint
+
+Exercise all eight kinds against a valid instance, an unknown property, a missing required field and a nonmatching version. Assert field paths and no partial acceptance.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/decode-reports.test.ts`.
 
 ## Failure and recovery
 
