@@ -9,6 +9,8 @@ This is the proposed boundary for W02b. It does not assert a public T3 API. The 
 | US1 | attempt A2 is bound to thread T2 and H2 with input digest D | its result event E7 arrives twice | one result is eligible for acceptance and the second delivery returns the existing disposition |
 | US2 | A1 was superseded or a parent digest differs | a valid-looking reply for H1 arrives | it is classified as stale with zero progress on H2 |
 
+**US3 · Conflicting redelivery** — Treat a changed reply under the same source event identity as a conflict. Never replace the original evidence. Replay E7 from a different trusted source, then reuse the original key with changed bytes. Verify source isolation and an immutable original digest.
+
 **Inputs** — runId, visitId, assignmentId, attemptId, sourceId, eventId, head, inputDigests, actualBinding. Resolve the actor and effective scope independently. Caller-controlled fields cannot widen access.
 
 **Owner** — `src/domain/correlation.ts` owns the central operation. `src/application/classify-result.ts` completes the boundary. Return a typed receipt proposal for current evidence, expose only safe metadata for rejected events and leave cursor mutation to the transaction owner. Test cross-project collisions.

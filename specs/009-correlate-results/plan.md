@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/domain/correlation.ts` — Compare the entire assignment tuple, active head where required and ordered parent digests. Distinguish current, duplicate, conflicting replay, stale and unattributed.
 3. `src/application/classify-result.ts` — Return a typed receipt proposal for current evidence, expose only safe metadata for rejected events and leave cursor mutation to the transaction owner. Test cross-project collisions.
 
+## Integration checkpoint
+
+Replay E7 from a different trusted source, then reuse the original key with changed bytes. Verify source isolation and an immutable original digest.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/correlate-results.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Delivery.eventId](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that it is classified as stale with zero progress on H2. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
