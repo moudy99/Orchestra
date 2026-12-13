@@ -1,0 +1,58 @@
+import { checkHandoff, type Denial, type Grant, type Handoff } from "../domain/handoff.ts";
+import type { Artifact } from "./save-artifact.ts";
+
+export type ReadResult =
+  | Readonly<{ status: "ok"; markdown: string }>
+  | Readonly<{ status: "outside" | "redirected" | "missing" | "integrity" }>;
+export type HandoffEntry = Readonly<{
+  projectId: string;
+  grantId: string;
+  assignmentId: string;
+  artifactIds: readonly string[];
+  outcome:
+    "granted" | Denial["reason"] | "destination-changed" | Exclude<ReadResult["status"], "ok">;
+  brokenId?: string;
+}>;
+export type HandoffDeps = Readonly<{
+  grant: (projectId: string, grantId: string) => Grant | undefined;
+  artifact: (projectId: string, artifactId: string) => Artifact | undefined;
+  read: (artifact: Artifact) => Promise<ReadResult>;
+  record: (entry: HandoffEntry) => void;
+}>;
+export type Evidence = Readonly<{ artifactId: string; kind: string; quoted: string }>;
+export type HandoffRead =
+  | Readonly<{ ok: true; handoff: Handoff; inputs: readonly Evidence[] }>
+  | Readonly<{
+      ok: false;
+      outcome: Exclude<HandoffEntry["outcome"], "granted">;
+      brokenId?: string;
+    }>;
+
+export async function readHandoff(
+  deps: HandoffDeps,
+  projectId: string,
+  handoff: Handoff,
+  destination: string,
+): Promise<HandoffRead> {
+  const { grantId, assignmentId, artifactIds } = handoff;
+  const deny = (outcome: Exclude<HandoffEntry["outcome"], "granted">, brokenId?: string) => {
+    const refusal = brokenId === undefined ? { outcome } : { outcome, brokenId };
+    deps.record({ projectId, grantId, assignmentId, artifactIds, ...refusal });
+    return { ok: false, ...refusal } as const;
+  };
+  if (handoff.projectId !== projectId) return deny("no-grant");
+  if (destination !== handoff.destination) return deny("destination-changed");
+  const lookup = (id: string) => deps.artifact(projectId, id);
+  const denied = checkHandoff(handoff, deps.grant(projectId, grantId), lookup);
+  if (denied) return deny(denied.reason, denied.brokenId);
+  const inputs: Evidence[] = [];
+  for (const id of artifactIds) {
+    const artifact = lookup(id);
+    if (!artifact) return deny("unknown-parent", id);
+    const result = await deps.read(artifact);
+    if (result.status !== "ok") return deny(result.status, id);
+    inputs.push({ artifactId: id, kind: artifact.kind, quoted: result.markdown });
+  }
+  deps.record({ projectId, grantId, assignmentId, artifactIds, outcome: "granted" });
+  return { ok: true, handoff, inputs };
+}

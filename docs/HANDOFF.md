@@ -31,7 +31,7 @@
 
 **010-store-artifacts** · [Contract](../specs/010-store-artifacts/contracts/behavior.md) and [offline evidence](../specs/010-store-artifacts/progress.md). Each visit saves `report.json` and an inert `<kind>.md` in its own folder under a root outside Git. An intent is reserved before staging, and the artifact is linked only after both digests verify. Unlinked bytes never open. Recovery links matching bytes once and preserves conflicting bytes. The ledger is still an in-memory double. After merge, use `011-scope-handoffs`.
 
-**011-scope-handoffs** · [Scope](../specs/011-scope-handoffs/spec.md) · [Start at T001](../specs/011-scope-handoffs/tasks.md) · [Prerequisites](../specs/011-scope-handoffs/progress.md). Rebase on current main before implementation.
+**011-scope-handoffs** · [Contract](../specs/011-scope-handoffs/contracts/behavior.md) and [offline evidence](../specs/011-scope-handoffs/progress.md). A handoff lists only granted artifacts for the role's needed kinds and splits issues into required and advisory with the team threshold. Reads recheck the grant and destination, refuse junctions, escapes and changed digests, and return every input or none. After merge, use `012-start-run`.
 
 **012-start-run** · [Contract](../specs/012-start-run/contracts/behavior.md) and [offline evidence](../specs/012-start-run/progress.md). A start command is canonically hashed and bound to its request key. One transaction commits the receipt, a frozen revision snapshot pinned to the head, the started event and one interview intent. A reused key with changed inputs is a conflict. The run store is still a transactional fake. After merge, use `013-journal-transitions`.
 
