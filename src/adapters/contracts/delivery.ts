@@ -19,8 +19,24 @@ export function decodeDelivery(
   const parsed = envelope.safeParse(input);
   if (!parsed.success) return undefined;
   const { sourceId, eventId, externalRef, payload } = parsed.data;
-  const digest = hash(JSON.stringify(payload) ?? "");
+  const digest = hash(canonical(payload));
   const result = decodeReport(payload);
   const report = result.ok ? result : ({ ok: false, path: result.path } as const);
   return { sourceId, eventId, externalRef, digest, report };
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (value && typeof value === "object")
+    return (
+      "{" +
+      Object.keys(value)
+        .sort()
+        .map(
+          (key) => JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key]),
+        )
+        .join(",") +
+      "}"
+    );
+  return JSON.stringify(value) ?? "null";
 }
