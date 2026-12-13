@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/join-tests.ts` — Accept only the active attempt per slot. Save one report and conditionally reserve a single join key when the remaining set becomes empty in the transaction.
 3. `tests/support/test-group.ts` — Drive one tester, three testers in every completion order and two last reports racing. Retry only a missing slot with a fresh attempt. Restart between acceptance and notification.
 
+## Integration checkpoint
+
+Finish two slots, replace the third attempt and deliver old then new completions. Compare preserved sibling hashes and exactly one validation intent.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/join-testers.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [TestGroup.requiredAssignments](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that the join names UI as outstanding and neither existing success is discarded. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.

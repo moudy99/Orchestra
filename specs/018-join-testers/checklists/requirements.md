@@ -9,4 +9,6 @@
 - [x] CHK005 Exclusions are explicit. Defect evaluation and live test environment setup are separate.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 
+- [x] CHK007 FR-005 has an explicit test for selective retry in US3 and SC-004.
+
 These checks cover the written specification only. Implementation tasks remain open.
