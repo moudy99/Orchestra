@@ -317,3 +317,15 @@ test("REV-002 a replayed cancel reports stops that fail again", async () => {
   assert.ok(replay.ok && replay.replayed);
   assert.deepEqual(replay.stopFailed, ["W"]);
 });
+
+test("REV-001 the owner resumes a pausing run once its writers settle without a separate recovery", async () => {
+  const f = fixture([operation("W", "sending")]);
+  assert.ok((await f.control("pause", "p1")).ok);
+  assert.equal(f.barrier().mode, "pausing");
+  assert.deepEqual(await f.control("resume", "r1"), { ok: false, reason: "unsettled" });
+  f.set("W", "settled");
+  const resumed = await f.control("resume", "r2");
+  assert.ok(resumed.ok && !resumed.replayed);
+  assert.equal(f.barrier().mode, "running");
+  assert.deepEqual(f.barrier().unsettledKeys, []);
+});
