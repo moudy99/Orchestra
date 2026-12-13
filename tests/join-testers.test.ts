@@ -141,10 +141,16 @@ test("US2 a UI reply for H1 or a cancelled UI leaves UI outstanding without disc
     assert.deepEqual(outstanding(held), ["ui"]);
     assert.equal(held.acceptedReports.length, 2);
     assert.deepEqual(cancelled.store.intents("P1"), []);
-    assert.deepEqual(await retryTester(cancelled.store.deps, "P1", "G1", "ui", "A-ui-2"), {
-      ok: false,
-      reason: "cancelled",
-    });
+    assert.deepEqual(
+      await retryTester(cancelled.store.deps, "P1", "G1", {
+        assignmentId: "ui",
+        attemptId: "A-ui-2",
+      }),
+      {
+        ok: false,
+        reason: "cancelled",
+      },
+    );
     assert.equal(cancelled.store.group("P1", "G1")?.slots.ui.cancelled, true);
     assert.deepEqual(await cancelled.deliver(arrival("ui", { attemptId: "A-ui-2" })), {
       kind: "refused",
@@ -152,7 +158,11 @@ test("US2 a UI reply for H1 or a cancelled UI leaves UI outstanding without disc
     });
     assert.deepEqual(cancelled.store.intents("P1"), []);
 
-    const reopened = await retryTester(cancelled.store.deps, "P1", "G1", "ui", "A-ui-3", true);
+    const reopened = await retryTester(cancelled.store.deps, "P1", "G1", {
+      assignmentId: "ui",
+      attemptId: "A-ui-3",
+      reopen: true,
+    });
     assert.ok(reopened.ok);
     assert.deepEqual(reopened.group.slots.ui, { attemptId: "A-ui-3", cancelled: false });
     assert.equal(reopened.group.acceptedReports.length, 2, "siblings are kept");
@@ -169,10 +179,16 @@ test("a completed sibling is never replaced by a different report", async () => 
     kind: "refused",
     reason: "conflict",
   });
-  assert.deepEqual(await retryTester(f.store.deps, "P1", "G1", "functional", "A-functional-2"), {
-    ok: false,
-    reason: "completed",
-  });
+  assert.deepEqual(
+    await retryTester(f.store.deps, "P1", "G1", {
+      assignmentId: "functional",
+      attemptId: "A-functional-2",
+    }),
+    {
+      ok: false,
+      reason: "completed",
+    },
+  );
   assert.equal(f.store.group("P1", "G1")?.acceptedReports[0].reportDigest, "sha256:functional");
 });
 
@@ -182,7 +198,10 @@ test("US3 a selective retry preserves siblings and refuses the late old reply", 
     await f.deliver(arrival("functional"));
     await f.deliver(arrival("regression"));
     const before = JSON.stringify(f.store.group("P1", "G1")?.acceptedReports);
-    const retried = await retryTester(f.store.deps, "P1", "G1", "ui", "A-ui-2");
+    const retried = await retryTester(f.store.deps, "P1", "G1", {
+      assignmentId: "ui",
+      attemptId: "A-ui-2",
+    });
     assert.ok(retried.ok, "round " + round);
     assert.deepEqual(await f.deliver(arrival("ui")), { kind: "refused", reason: "stale-attempt" });
     const fresh = await f.deliver(

@@ -14,6 +14,8 @@ npm run check
 npm run demo
 ```
 
+`npm run check` includes `npm run lint`, and Validation also runs lint as its own step. The rules in `eslint.config.mjs` keep code simple: no nested ternaries, early returns instead of `else` after `return`, nesting at most 3 blocks deep, at most 5 parameters (group related values into an object), functions up to 60 lines outside tests, cognitive complexity up to 15, no non-null assertions outside tests, strict equality and `type` aliases. Fix a violation by extracting a named function or returning early. Do not disable a rule in code.
+
 The demo uses fixture IDs a, b and c. It does not open T3, call a model, edit a repository or create commits. No API key, environment file or local service is required. Tests also run with `npm test`. The CI definition targets Windows and Linux. The desktop proof is Windows-specific.
 
 ## Select an existing spec

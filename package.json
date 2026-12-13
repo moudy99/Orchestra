@@ -8,7 +8,8 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "check": "prettier --check src tests scripts .github/review && tsc --noEmit && npm run team:check && node --test tests/*.test.ts .github/review/*.test.mjs && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
+    "check": "prettier --check src tests scripts .github/review && npm run lint && tsc --noEmit && npm run team:check && node --test tests/*.test.ts .github/review/*.test.mjs && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
+    "lint": "eslint src tests scripts .github/review eslint.config.mjs",
     "test": "node --test tests/*.test.ts",
     "demo": "node scripts/demo.ts",
     "skills:sync": "node scripts/check-skills.mjs --sync",

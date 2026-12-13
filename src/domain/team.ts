@@ -55,23 +55,28 @@ function checkRoles(team: TeamPolicy, step: Step, role: string | null) {
   if (team.agents[role]?.permissions !== expected) throw Error("Invalid permissions for " + role);
 }
 
-export function validateTeam(team: TeamPolicy) {
-  if (team.steps.length !== routes.length) throw Error("Unexpected step count");
-  for (const [id, kind, role, edges] of routes) {
-    const step = team.steps.find((s) => s.id === id);
-    if (!step || step.kind !== kind) throw Error("Missing step " + id);
-    if (Object.keys(step.next).length !== Object.keys(edges).length)
-      throw Error("Unexpected routes at " + id);
-    for (const [outcome, target] of Object.entries(edges)) {
-      if (step.next[outcome] !== target) throw Error("Unsafe route at " + id);
-    }
-    checkRoles(team, step, role);
-  }
+function checkRoute(team: TeamPolicy, [id, kind, role, edges]: (typeof routes)[number]) {
+  const step = team.steps.find((s) => s.id === id);
+  if (!step || step.kind !== kind) throw Error("Missing step " + id);
+  if (Object.keys(step.next).length !== Object.keys(edges).length)
+    throw Error("Unexpected routes at " + id);
+  for (const [outcome, target] of Object.entries(edges))
+    if (step.next[outcome] !== target) throw Error("Unsafe route at " + id);
+  checkRoles(team, step, role);
+}
+
+function checkModelSlots(team: TeamPolicy) {
   for (const { model } of Object.values(team.agents)) {
     const slots = [model.primary, ...model.fallbacks];
     if (new Set(slots).size !== slots.length) throw Error("Duplicate model slot");
     if (slots.some((id) => !Object.hasOwn(team.modelSlots, id))) throw Error("Unknown model slot");
   }
+}
+
+export function validateTeam(team: TeamPolicy) {
+  if (team.steps.length !== routes.length) throw Error("Unexpected step count");
+  for (const route of routes) checkRoute(team, route);
+  checkModelSlots(team);
 }
 
 export function nextModel(team: TeamPolicy, role: string, attempted: string[], error?: string) {
