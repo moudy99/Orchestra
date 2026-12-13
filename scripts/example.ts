@@ -6,8 +6,8 @@ export function revision(head: string, score?: number) {
   return [
     { step: "plan", ready: true },
     { step: "implement", head },
-    { step: "review", head, findings: score == null ? [] : ["R1"] },
-    { step: "score", head, decisions: score == null ? [] : [{ id: "R1", score }] },
+    { step: "review", head, findings: score === undefined ? [] : ["R1"] },
+    { step: "score", head, decisions: score === undefined ? [] : [{ id: "R1", score }] },
   ];
 }
 export function testing(head: string, valid?: boolean) {
@@ -18,10 +18,10 @@ export function testing(head: string, valid?: boolean) {
         agent,
         head,
         passedCoverage: true,
-        bugs: agent === "ux" && valid != null ? ["B1"] : [],
+        bugs: agent === "ux" && valid !== undefined ? ["B1"] : [],
       })),
     },
-    { step: "validate", head, decisions: valid == null ? [] : [{ id: "B1", valid }] },
+    { step: "validate", head, decisions: valid === undefined ? [] : [{ id: "B1", valid }] },
   ];
 }
 export const example = [

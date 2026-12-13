@@ -125,7 +125,7 @@ npm run demo
 npm run check
 ```
 
-The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover formatting, type safety, workflow behavior, dependency boundaries, documentation and skill consistency.
+The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover formatting, lint rules for readable code, type safety, workflow behavior, dependency boundaries, documentation and skill consistency.
 
 ## Explore
 

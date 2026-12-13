@@ -60,14 +60,24 @@ export async function claim(
   return (await move(store, operation, next)) ? { ok: true, operation: next } : lost();
 }
 
+export type SendDeps = Readonly<{
+  store: OperationStore;
+  dispatcher: Dispatcher;
+  guards: Guards;
+}>;
+export type Holder = Readonly<{ token: string; now: number }>;
+
+function blockedBy(guards: Guards, operation: Operation): "paused" | "denied" | undefined {
+  if (!guards.open(operation)) return "paused";
+  if (!guards.granted(operation)) return "denied";
+  return undefined;
+}
+
 export async function send(
-  store: OperationStore,
-  dispatcher: Dispatcher,
-  guards: Guards,
+  { store, dispatcher, guards }: SendDeps,
   projectId: string,
   operationKey: string,
-  token: string,
-  now: number,
+  { token, now }: Holder,
 ): Promise<Moved> {
   const operation = await store.get(projectId, operationKey);
   if (!operation) return { ok: false, reason: "not-found" };
@@ -78,11 +88,11 @@ export async function send(
     (operation.claimExpiresAt ?? 0) <= now
   )
     return { ok: false, reason: "superseded" };
-  if (!guards.open(operation)) return { ok: false, reason: "paused" };
-  if (!guards.granted(operation)) return { ok: false, reason: "denied" };
+  const refused = blockedBy(guards, operation);
+  if (refused) return { ok: false, reason: refused };
   const sending: Operation = { ...operation, status: "sending" };
   if (!(await move(store, operation, sending))) return { ok: false, reason: "superseded" };
-  const blocked = !guards.open(sending) ? "paused" : !guards.granted(sending) ? "denied" : null;
+  const blocked = blockedBy(guards, sending);
   if (blocked)
     return (await move(store, sending, released(sending)))
       ? { ok: false, reason: blocked }

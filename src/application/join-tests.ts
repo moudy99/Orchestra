@@ -36,13 +36,13 @@ export function joinTests(
   });
 }
 
+export type Retry = Readonly<{ assignmentId: string; attemptId: string; reopen?: boolean }>;
+
 export function retryTester(
   deps: GroupDeps,
   projectId: string,
   groupId: string,
-  assignmentId: string,
-  attemptId: string,
-  reopen = false,
+  { assignmentId, attemptId, reopen = false }: Retry,
 ): Promise<Retried | Readonly<{ ok: false; reason: "not-found" }>> {
   return deps.transact(async (tx) => {
     const group = tx.group(projectId, groupId);

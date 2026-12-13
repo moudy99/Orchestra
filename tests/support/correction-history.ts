@@ -29,11 +29,7 @@ export function correctionHistory(
         const tx: CorrectionTransaction = {
           history: (p, r) => (p === "P1" && r === "run" ? draft.rounds : undefined),
           canonical: (p, r, id) =>
-            p === "P1" && r === "run"
-              ? Object.hasOwn(aliases, id)
-                ? aliases[id]
-                : undefined
-              : undefined,
+            p === "P1" && r === "run" && Object.hasOwn(aliases, id) ? aliases[id] : undefined,
           verified: (p, r, gate, head) =>
             p === "P1" && r === "run" && !unverified.has(gate + ":" + head),
           record: (_p, _r, round) => void draft.rounds.push(round),

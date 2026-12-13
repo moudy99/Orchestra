@@ -114,7 +114,7 @@ export function journalStore() {
     },
     failAt: (point: FailurePoint) => void (failAt = point),
     hold: () => {
-      let release = () => {};
+      let release = (): void => undefined;
       gate = new Promise<void>((resolve) => (release = resolve));
       return () => {
         gate = undefined;

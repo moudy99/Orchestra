@@ -36,28 +36,29 @@ function dependencies(path: string) {
   return imports;
 }
 
+function adapterException(path: string, dependency: string): boolean {
+  if (dependency === "zod" || adapterBuiltins.includes(dependency)) return true;
+  const target = resolve(dirname(path), dependency);
+  return relative(resolve("templates"), target).split(sep)[0] !== ".." && target.endsWith(".json");
+}
+
+function approved(layer: string, path: string, dependency: string, permitted: readonly string[]) {
+  if (layer === "adapters" && adapterException(path, dependency)) return true;
+  const location = relative(root, resolve(dirname(path), dependency));
+  return dependency.startsWith(".") && permitted.includes(location.split(sep)[0]);
+}
+
 for (const [layer, permitted] of Object.entries(allowed)) {
   test(layer + " imports only approved dependencies", () => {
     const folder = join(root, layer);
     for (const file of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(file)) continue;
       const path = join(folder, file);
-      for (const dependency of dependencies(path)) {
-        if (layer === "adapters" && dependency === "zod") continue;
-        if (layer === "adapters" && adapterBuiltins.includes(dependency)) continue;
-        const target = resolve(dirname(path), dependency);
-        const location = relative(root, target);
-        if (
-          layer === "adapters" &&
-          relative(resolve("templates"), target).split(sep)[0] !== ".." &&
-          target.endsWith(".json")
-        )
-          continue;
+      for (const dependency of dependencies(path))
         assert.ok(
-          dependency.startsWith(".") && permitted.includes(location.split(sep)[0]),
+          approved(layer, path, dependency, permitted),
           path + " must not import " + dependency,
         );
-      }
     }
   });
 }

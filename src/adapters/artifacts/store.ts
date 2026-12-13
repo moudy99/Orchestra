@@ -22,6 +22,62 @@ export function sha256(text: string): string {
   return "sha256:" + createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+type Entry = readonly [name: string, text: string, digest: string];
+type Published = "saved" | "integrity" | "conflict";
+
+async function read(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function makeDirectory(dir: string): Promise<boolean> {
+  try {
+    await mkdir(dir, { recursive: true });
+    return true;
+  } catch (error) {
+    if (blocked(error)) return false;
+    throw error;
+  }
+}
+
+async function writeDurably(path: string, text: string): Promise<void> {
+  const handle = await open(path, "wx");
+  try {
+    await handle.writeFile(text, "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function linkOnce(source: string, target: string, digest: string): Promise<boolean> {
+  try {
+    await link(source, target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    return sha256((await read(target)) ?? "") === digest;
+  }
+}
+
+async function publish(
+  staging: string,
+  dir: string,
+  entries: readonly Entry[],
+): Promise<Published> {
+  for (const [name, text] of entries) await writeDurably(join(staging, name), text);
+  for (const [name, , digest] of entries)
+    if (sha256(await readFile(join(staging, name), "utf8")) !== digest) return "integrity";
+  if (!(await makeDirectory(dir))) return "conflict";
+  for (const [name, , digest] of entries)
+    if (!(await linkOnce(join(staging, name), join(dir, name), digest))) return "conflict";
+  return "saved";
+}
+
 export function artifactStore(root: string): Blobs & { directory(artifact: Artifact): string } {
   const base = resolve(root);
   for (let dir = base; ; dir = dirname(dir)) {
@@ -36,15 +92,6 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
     const dir = resolve(base, ...parts);
     if (!dir.startsWith(base + sep)) throw new UnsafeLocation();
     return dir;
-  }
-
-  async function read(path: string): Promise<string | undefined> {
-    try {
-      return await readFile(path, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw error;
-    }
   }
 
   return {
@@ -70,45 +117,15 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
     },
     async save(a, files) {
       const dir = directory(a);
-      const entries = [
+      const entries: readonly Entry[] = [
         [reportFile, files.structured, a.structuredDigest],
         [a.filename, files.markdown, a.digest],
-      ] as const;
+      ];
       if (entries.some(([, text, digest]) => sha256(text) !== digest)) return "integrity";
       const staging = dir + ".staging-" + randomUUID();
+      if (!(await makeDirectory(staging))) return "conflict";
       try {
-        await mkdir(staging, { recursive: true });
-      } catch (error) {
-        if (blocked(error)) return "conflict";
-        throw error;
-      }
-      try {
-        for (const [name, text] of entries) {
-          const handle = await open(join(staging, name), "wx");
-          try {
-            await handle.writeFile(text, "utf8");
-            await handle.sync();
-          } finally {
-            await handle.close();
-          }
-        }
-        for (const [name, , digest] of entries)
-          if (sha256(await readFile(join(staging, name), "utf8")) !== digest) return "integrity";
-        try {
-          await mkdir(dir, { recursive: true });
-        } catch (error) {
-          if (blocked(error)) return "conflict";
-          throw error;
-        }
-        for (const [name, , digest] of entries) {
-          try {
-            await link(join(staging, name), join(dir, name));
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-            if (sha256((await read(join(dir, name))) ?? "") !== digest) return "conflict";
-          }
-        }
-        return "saved";
+        return await publish(staging, dir, entries);
       } finally {
         await rm(staging, { recursive: true, force: true });
       }

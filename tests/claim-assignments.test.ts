@@ -79,7 +79,10 @@ function fixture(
 async function claimAndSend(f: ReturnType<typeof fixture>, token: string) {
   const claimed = await claim(f.store, f.guards, "P", "O1", f.lease(token));
   if (!claimed.ok) return claimed;
-  return send(f.store, f.dispatcher, f.guards, "P", "O1", token, 0);
+  return send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+    token,
+    now: 0,
+  });
 }
 
 test("US1 two workers race for O1 and exactly one claims and sends", async () => {
@@ -160,21 +163,38 @@ test("US3 a replaced claim cannot send and its replacement sends exactly once", 
     assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 500)).outcome, "held");
     assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 2000)).outcome, "released");
     assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2", 2000))).ok);
-    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 2000), {
-      ok: false,
-      reason: "superseded",
-    });
+    assert.deepEqual(
+      await send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+        token: "w1",
+        now: 2000,
+      }),
+      {
+        ok: false,
+        reason: "superseded",
+      },
+    );
     assert.equal(f.requests.length, 0);
-    const replacement = await send(f.store, f.dispatcher, f.guards, "P", "O1", "w2", 2000);
+    const replacement = await send(
+      { store: f.store, dispatcher: f.dispatcher, guards: f.guards },
+      "P",
+      "O1",
+      { token: "w2", now: 2000 },
+    );
     assert.ok(replacement.ok);
     assert.deepEqual(
       f.requests.map((r) => r.attemptId),
       ["att-w2"],
     );
-    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 2000), {
-      ok: false,
-      reason: "superseded",
-    });
+    assert.deepEqual(
+      await send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+        token: "w1",
+        now: 2000,
+      }),
+      {
+        ok: false,
+        reason: "superseded",
+      },
+    );
     assert.equal(f.requests.length, 1);
   }
 });
@@ -182,10 +202,16 @@ test("US3 a replaced claim cannot send and its replacement sends exactly once", 
 test("REV-001 a worker whose lease expired cannot send before recovery runs", async () => {
   const f = fixture();
   assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
-  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 1000), {
-    ok: false,
-    reason: "superseded",
-  });
+  assert.deepEqual(
+    await send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+      token: "w1",
+      now: 1000,
+    }),
+    {
+      ok: false,
+      reason: "superseded",
+    },
+  );
   assert.equal(f.requests.length, 0);
   assert.equal(f.rows.get("O1")?.status, "claimed");
 });
@@ -217,10 +243,16 @@ test("a closed barrier or missing grant stops claiming and sending", async () =>
   const f = fixture();
   assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1"))).ok);
   f.close();
-  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 0), {
-    ok: false,
-    reason: "paused",
-  });
+  assert.deepEqual(
+    await send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+      token: "w1",
+      now: 0,
+    }),
+    {
+      ok: false,
+      reason: "paused",
+    },
+  );
   assert.equal(f.requests.length, 0);
   const g = fixture();
   g.rows.set("O1", { ...g.rows.get("O1")!, assignmentId: "intruder" });
@@ -259,14 +291,20 @@ test("REV-002 a lease expiring mid-dispatch leads to a resend under the same eff
     while (pending.length < count) await new Promise((resolve) => setImmediate(resolve));
   };
   assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
-  const first = send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 0);
+  const first = send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+    token: "w1",
+    now: 0,
+  });
   await dispatched(1);
   f.setLookup({ kind: "not-found" });
   assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "released");
   assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2", 5000))).ok);
   pending[0]({ kind: "accepted", externalId: "ext-1" });
   assert.deepEqual(await first, { ok: false, reason: "lost" });
-  const second = send(f.store, f.dispatcher, f.guards, "P", "O1", "w2", 5000);
+  const second = send({ store: f.store, dispatcher: f.dispatcher, guards: f.guards }, "P", "O1", {
+    token: "w2",
+    now: 5000,
+  });
   await dispatched(2);
   pending[1]({ kind: "accepted", externalId: "ext-1" });
   assert.ok((await second).ok);
@@ -301,7 +339,12 @@ test("REV-001 a barrier closing between the guard check and the sending write st
     assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1"))).ok);
     let checks = 0;
     const flipping: Guards = { ...f.guards, [guard]: () => ++checks === 1 };
-    const result = await send(f.store, f.dispatcher, flipping, "P", "O1", "w1", 0);
+    const result = await send(
+      { store: f.store, dispatcher: f.dispatcher, guards: flipping },
+      "P",
+      "O1",
+      { token: "w1", now: 0 },
+    );
     assert.deepEqual(result, { ok: false, reason: guard === "open" ? "paused" : "denied" });
     assert.equal(f.requests.length, 0);
     assert.equal(f.rows.get("O1")?.status, "pending");
