@@ -27,7 +27,10 @@ export type Ledger = {
 };
 export type Blobs = {
   open(artifact: Artifact): Promise<Opened>;
-  save(artifact: Artifact, files: Pick<Draft, "structured" | "markdown">): Promise<boolean>;
+  save(
+    artifact: Artifact,
+    files: Pick<Draft, "structured" | "markdown">,
+  ): Promise<"saved" | "conflict" | "integrity">;
 };
 export type ArtifactDeps = Readonly<{ ledger: Ledger; blobs: Blobs; newId: () => string }>;
 
@@ -47,13 +50,12 @@ export async function saveArtifact(
   const artifact = prior ?? reserve(deps, projectId, draft);
   if (ledger.linked(projectId, artifact.artifactId))
     return { ok: true, artifact, status: "existing" };
-  let opened = await blobs.open(artifact);
-  const wrote = opened.status === "missing";
-  if (wrote) {
-    if (!(await blobs.save(artifact, draft))) return { ok: false, reason: "integrity" };
-    opened = await blobs.open(artifact);
+  const opened = await blobs.open(artifact);
+  if (opened.status === "conflict") return { ok: false, reason: "conflict" };
+  if (opened.status === "missing") {
+    const saved = await blobs.save(artifact, draft);
+    if (saved !== "saved") return { ok: false, reason: saved };
   }
-  if (opened.status !== "match") return { ok: false, reason: wrote ? "integrity" : "conflict" };
   ledger.link(artifact);
   return { ok: true, artifact, status: "linked" };
 }
