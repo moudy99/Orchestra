@@ -4,10 +4,10 @@
 
 This is the proposed boundary for W05c. It does not assert a public T3 API. The authoritative rule for `Correction.canonicalIds` is in the data model.
 
-| Case | Precondition | Action | Expected observation |
-| --- | --- | --- | --- |
-| US1 | one review batch contains two required IDs with remaining allowance | planning is requested and the same event is replayed | one round is charged once and both issues receive one attempt |
-| US2 | a previously charged defect returns under an alias after restart | a third attempt is requested for it | the run pauses with its history and no new round or planning action is written |
+| Case | Precondition                                                        | Action                                               | Expected observation                                                           |
+| ---- | ------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| US1  | one review batch contains two required IDs with remaining allowance | planning is requested and the same event is replayed | one round is charged once and both issues receive one attempt                  |
+| US2  | a previously charged defect returns under an alias after restart    | a third attempt is requested for it                  | the run pauses with its history and no new round or planning action is written |
 
 **US3 · Shared exhaustion** — Alternating review and tester fixes must not reset the shared limit. Refusing a round must consume none of the remaining allowances. Use three prior review rounds and two QA rounds. Reject another QA round even when its category has room. Compare every counter before and after.
 
