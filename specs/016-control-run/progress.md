@@ -34,3 +34,5 @@
 | REV-004 LOW | A pause and a cancel at the same version commit exactly one barrier, and the other gets version-conflict. |
 
 Offline tests with fakes, 10 control tests.
+
+**Review round 2** — REV-001 MEDIUM: `settleBarrier` in `src/application/control.ts` re-reads the stored barrier, reconciles it and retries when a concurrent commit wins. `controlRun` and `reconcileBarrier` return only the persisted barrier and request stops for its keys. REV-002 LOW: a replay settles the barrier too, so a replayed cancel requests stops again and reports any that fail. 12 control tests.

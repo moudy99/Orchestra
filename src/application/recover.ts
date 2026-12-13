@@ -1,5 +1,4 @@
-import { reconcile, type Barrier } from "../domain/control.ts";
-import { requestStops, unsettled, type ControlDeps } from "./control.ts";
+import { settleBarrier, type ControlDeps, type SettledBarrier } from "./control.ts";
 import { move, released, settle } from "./dispatch.ts";
 import type { Dispatcher, Lookup, Operation, OperationStore } from "./ports/dispatch.ts";
 
@@ -50,18 +49,13 @@ async function release(store: OperationStore, operation: Operation): Promise<Rec
 }
 
 export type BarrierRecovery =
-  | Readonly<{ ok: true; barrier: Barrier; stopFailed: readonly string[] }>
-  | Readonly<{ ok: false; reason: "not-found" | "lost" }>;
+  (SettledBarrier & Readonly<{ ok: true }>) | Readonly<{ ok: false; reason: "not-found" }>;
 
 export async function reconcileBarrier(
   deps: Pick<ControlDeps, "barriers" | "operations" | "stop">,
   projectId: string,
   runId: string,
 ): Promise<BarrierRecovery> {
-  const barrier = await deps.barriers.get(projectId, runId);
-  if (!barrier) return { ok: false, reason: "not-found" };
-  const next = reconcile(barrier, unsettled(await deps.operations(projectId, runId)));
-  if (next !== barrier && !(await deps.barriers.compareAndSet(projectId, barrier.version, next)))
-    return { ok: false, reason: "lost" };
-  return { ok: true, barrier: next, stopFailed: await requestStops(deps, next.unsettledKeys) };
+  const settled = await settleBarrier(deps, projectId, runId);
+  return settled ? { ok: true, ...settled } : { ok: false, reason: "not-found" };
 }
