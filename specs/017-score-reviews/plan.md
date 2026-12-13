@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/domain/decisions.ts` — Extract exact coverage without breaking the existing simulator. Delete each received ID from the expected set once. Filter in original order with strict greater-than-five. Only an explicitly empty review permits an empty score set.
 3. `src/application/record-scores.ts` — Persist dispositions and parent report digest together. Propose one correction batch or a clear outcome to the transition owner. Pause incomplete coverage and preserve the original review.
 
+## Integration checkpoint
+
+Compare scores 0, 5, 5.1, 10, -1 and 11. Require one reason per ID. Verify an explicit empty review separately from an absent review.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/score-reviews.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Evaluation.scores](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that no correction or tester group opens and the missing evidence is identified. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
