@@ -351,6 +351,26 @@ test("REV-002 unexpected read errors are recorded as read-failed", async () => {
   }
 });
 
+test("a ledger record swapped during an earlier read is refused as a changed parent", async () => {
+  const f = await fixture();
+  try {
+    const handoff = f.handoff();
+    const swapping: HandoffDeps = {
+      ...f.deps,
+      read: async (artifact) => {
+        const original = f.links.get("rev");
+        assert.ok(original);
+        f.links.set("rev", { ...original, digest: "sha256:" + "f".repeat(64) });
+        return f.deps.read(artifact);
+      },
+    };
+    const result = await readHandoff(swapping, "P1", handoff, "primary");
+    assert.deepEqual(result, { ok: false, outcome: "parent-changed", brokenId: "rev" });
+  } finally {
+    f.cleanup();
+  }
+});
+
 test("REV-004 a manifest listing one artifact twice is refused", async () => {
   const f = await fixture();
   try {

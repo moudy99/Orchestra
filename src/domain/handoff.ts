@@ -141,8 +141,8 @@ export function checkHandoff(
   if (
     !expected ||
     expected.scopeDigest !== handoff.scopeDigest ||
-    expected.requiredIssueIds.join("\n") !== handoff.requiredIssueIds.join("\n") ||
-    expected.advisoryIssueIds.join("\n") !== handoff.advisoryIssueIds.join("\n")
+    JSON.stringify(expected.requiredIssueIds) !== JSON.stringify(handoff.requiredIssueIds) ||
+    JSON.stringify(expected.advisoryIssueIds) !== JSON.stringify(handoff.advisoryIssueIds)
   )
     return { ok: false, reason: "scope-changed" };
   const kinds = handoff.artifactIds.map((id) => linked(id)?.kind);

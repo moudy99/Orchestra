@@ -70,9 +70,17 @@ export async function readHandoff(
   const denied = checkHandoff(handoff, grant, needs, deps.scope(projectId, handoff.runId), lookup);
   if (denied) return deny(denied.reason, denied.brokenId);
   const inputs: Evidence[] = [];
-  for (const id of artifactIds) {
+  for (const [index, id] of artifactIds.entries()) {
     const artifact = lookup(id);
     if (!artifact) return deny("unknown-parent", id);
+    const expected = handoff.parentDigests[index];
+    if (
+      artifact.projectId !== projectId ||
+      artifact.runId !== handoff.runId ||
+      expected?.id !== id ||
+      expected.digest !== artifact.digest
+    )
+      return deny("parent-changed", id);
     let result: ReadResult;
     try {
       result = await deps.read(artifact);
