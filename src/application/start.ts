@@ -93,7 +93,7 @@ export function startRun(
     if (head !== command.expectedHead) return refuse("stale-head");
     if (!command.inputRefs.every((ref) => deps.verified(ctx.projectId, ref)))
       return refuse("unverified-input");
-    const run: Run = {
+    const run: Run = deepFreeze({
       runId,
       projectId: ctx.projectId,
       actorId: ctx.actorId,
@@ -102,9 +102,9 @@ export function startRun(
       revision: workflow.revision,
       head,
       snapshotDigest: workflow.digest,
-      snapshot: deepFreeze(structuredClone(workflow.definition)),
+      snapshot: structuredClone(workflow.definition),
       inputRefs: command.inputRefs.map((ref) => ({ ...ref })),
-    };
+    });
     const receipt = { ...ctx, requestId: command.requestId, digest, runId: run.runId };
     tx.commit(
       receipt,
