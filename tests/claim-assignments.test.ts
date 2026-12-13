@@ -294,6 +294,19 @@ test("REV-004 a move cannot change the operation's project or key", async () => 
   assert.equal(f.rows.get("O1")?.status, "pending");
 });
 
+test("REV-001 a barrier closing between the guard check and the sending write stops dispatch", async () => {
+  for (const guard of ["open", "granted"] as const) {
+    const f = fixture();
+    assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1"))).ok);
+    let checks = 0;
+    const flipping: Guards = { ...f.guards, [guard]: () => ++checks === 1 };
+    const result = await send(f.store, f.dispatcher, flipping, "P", "O1", "w1", 0);
+    assert.deepEqual(result, { ok: false, reason: guard === "open" ? "paused" : "denied" });
+    assert.equal(f.requests.length, 0);
+    assert.equal(f.rows.get("O1")?.status, "pending");
+  }
+});
+
 test("statuses only move forward", async () => {
   const f = fixture();
   const row = f.rows.get("O1")!;

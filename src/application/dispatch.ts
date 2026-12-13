@@ -82,6 +82,11 @@ export async function send(
   if (!guards.granted(operation)) return { ok: false, reason: "denied" };
   const sending: Operation = { ...operation, status: "sending" };
   if (!(await move(store, operation, sending))) return { ok: false, reason: "superseded" };
+  const blocked = !guards.open(sending) ? "paused" : !guards.granted(sending) ? "denied" : null;
+  if (blocked)
+    return (await move(store, sending, released(sending)))
+      ? { ok: false, reason: blocked }
+      : lost();
   let outcome: DispatchOutcome;
   try {
     outcome = await dispatcher.send({
