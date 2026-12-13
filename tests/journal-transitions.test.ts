@@ -125,6 +125,30 @@ test("US2 two workers on version 4 commit once and the loser leaves nothing", as
   }
 });
 
+test("REV-001 a concurrent retry of the same request replays the committed outcome", async () => {
+  const f = fixture();
+  const results = await Promise.all([
+    applyTransition(f.store.journal, ctx, decision),
+    applyTransition(f.store.journal, ctx, decision),
+  ]);
+  assert.deepEqual(results, [
+    { ok: true, version: 5, sequence: 11, replayed: false },
+    { ok: true, version: 5, sequence: 11, replayed: true },
+  ]);
+  assert.equal(f.store.snapshot().receipts.length, 1);
+});
+
+test("REV-002 events are scoped to the project that owns the run", async () => {
+  const f = fixture();
+  const events = history();
+  f.store.seed({ ...fold(genesis("Q", "R"), events), version: 4 }, events);
+  assert.equal((await f.store.journal.events("P", "R")).length, 9);
+  assert.ok((await applyTransition(f.store.journal, ctx, decision)).ok);
+  assert.equal((await f.store.journal.events("P", "R")).length, 11);
+  assert.equal((await f.store.journal.events("Q", "R")).length, 9);
+  assert.deepEqual(await f.store.journal.events("Z", "R"), []);
+});
+
 test("US2 a failure before any write leaves no partial cursor, event, counter or receipt", async () => {
   for (const point of ["state", "events", "receipt"] as FailurePoint[]) {
     for (let run = 0; run < 2; run++) {

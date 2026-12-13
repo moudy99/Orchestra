@@ -32,10 +32,10 @@ node dist/scripts/demo.js
 
 ## Parent acceptance cases
 
-| ID | Scenario | Expected end-to-end result |
-| --- | --- | --- |
-| A07 | Double-click Send, lose the response, restart and submit the same request key with changed data. | One accepted run, one dispatch and a conflict for the changed request. A second deliberate run has a distinct ID. |
+| ID  | Scenario                                                                                                   | Expected end-to-end result                                                                                                                               |
+| --- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A07 | Double-click Send, lose the response, restart and submit the same request key with changed data.           | One accepted run, one dispatch and a conflict for the changed request. A second deliberate run has a distinct ID.                                        |
 | A08 | Kill the worker before dispatch, during delivery and after a successful commit before its acknowledgement. | Before dispatch the operation can start once. Uncertain delivery is reconciled. A proven commit is adopted once. Ambiguity pauses without another write. |
-| A14 | Cancel a writer during dispatch, pause while testers finish, lose a lease and deliver a late success. | No new work crosses the barrier. Reconcile external effects and preserve uncommitted files. A late event cannot turn cancelled into completed. |
+| A14 | Cancel a writer during dispatch, pause while testers finish, lose a lease and deliver a late success.      | No new work crosses the barrier. Reconcile external effects and preserve uncommitted files. A late event cannot turn cancelled into completed.           |
 
 Use the relevant part of each case here. Cross-feature outcomes remain open until integrated. A passing source demo alone proves none of the three stories.
