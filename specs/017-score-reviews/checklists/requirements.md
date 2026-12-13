@@ -9,4 +9,6 @@
 - [x] CHK005 Exclusions are explicit. Charging budgets and starting testers belong to later work.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 
+- [x] CHK007 FR-005 has an explicit test for scoring boundaries in US3 and SC-004.
+
 These checks cover the written specification only. Implementation tasks remain open.
