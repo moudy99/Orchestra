@@ -151,6 +151,14 @@ test("US2 a UI reply for H1 or a cancelled UI leaves UI outstanding without disc
       reason: "cancelled",
     });
     assert.deepEqual(cancelled.store.intents("P1"), []);
+
+    const reopened = await retryTester(cancelled.store.deps, "P1", "G1", "ui", "A-ui-3", true);
+    assert.ok(reopened.ok);
+    assert.deepEqual(reopened.group.slots.ui, { attemptId: "A-ui-3", cancelled: false });
+    assert.equal(reopened.group.acceptedReports.length, 2, "siblings are kept");
+    const joined = await cancelled.deliver(arrival("ui", { attemptId: "A-ui-3" }));
+    assert.ok(joined.kind === "accepted" && joined.joined);
+    assert.equal(cancelled.store.intents("P1").length, 1);
   }
 });
 

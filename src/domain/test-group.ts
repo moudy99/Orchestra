@@ -91,12 +91,17 @@ export function cancelSlot(group: TestGroup, assignmentId: string): TestGroup {
   return { ...group, slots: { ...group.slots, [assignmentId]: { ...slot, cancelled: true } } };
 }
 
-export function retrySlot(group: TestGroup, assignmentId: string, attemptId: string): Retried {
+export function retrySlot(
+  group: TestGroup,
+  assignmentId: string,
+  attemptId: string,
+  reopen = false,
+): Retried {
   const slot = Object.hasOwn(group.slots, assignmentId) ? group.slots[assignmentId] : undefined;
   if (!slot) return { ok: false, reason: "unknown-slot" };
   if (!outstanding(group).includes(assignmentId)) return { ok: false, reason: "completed" };
-  if (slot.cancelled) return { ok: false, reason: "cancelled" };
+  if (slot.cancelled && !reopen) return { ok: false, reason: "cancelled" };
   if (slot.attemptId === attemptId) return { ok: false, reason: "same-attempt" };
-  const slots = { ...group.slots, [assignmentId]: { ...slot, attemptId } };
+  const slots = { ...group.slots, [assignmentId]: { attemptId, cancelled: false } };
   return { ok: true, group: { ...group, slots } };
 }

@@ -42,11 +42,12 @@ export function retryTester(
   groupId: string,
   assignmentId: string,
   attemptId: string,
+  reopen = false,
 ): Promise<Retried | Readonly<{ ok: false; reason: "not-found" }>> {
   return deps.transact(async (tx) => {
     const group = tx.group(projectId, groupId);
     if (!group) return { ok: false, reason: "not-found" } as const;
-    const result = retrySlot(group, assignmentId, attemptId);
+    const result = retrySlot(group, assignmentId, attemptId, reopen);
     if (result.ok) tx.save(projectId, result.group);
     return result;
   });
