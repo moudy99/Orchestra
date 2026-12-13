@@ -11,3 +11,15 @@
 **Second pass · 2026-12-13** — Clarified a deliberate second run in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 007-approve-scope, 010-store-artifacts. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks | Evidence |
+| --- | --- |
+| T001–T002 | Rebased onto main after PRs 9 and 10. Baseline demo completed both loops. 007 approval and 010 verified artifacts are on main. Fixtures follow contracts/behavior.md. |
+| T003–T005 | `src/adapters/contracts/start.ts` rejects unknown fields, non-positive or non-finite revisions and malformed input digests. It hashes the versioned command with the canonical serializer, now shared from `src/adapters/contracts/canonical.ts` with the 009 delivery decoder. `src/application/start.ts` checks the request receipt first, then resolves the published revision, current head and verified input references. In one transaction it commits the receipt, a run with a deep-frozen snapshot copy of the revision, the first started event and one interview intent. |
+| T006–T008 | `tests/support/run-store.ts` is a transactional fake with compare-and-set retry and rollback. Two concurrent starts with one key produce one run. Reusing the key with different inputs returns key-conflict with a message to use a new key, and leaves every record unchanged on two runs. A storage failure rolls back all four records, and the retry starts once. Reopened start records show request, run, revision, head and snapshot digest only, scoped to project and actor. |
+| T009–T010 | After revision 4 is published, the original retry still returns revision 3, and a new key starts a distinct run on revision 4. There are exactly two interview intents, on a fresh fixture and a repeat. Mutating the stored template after commit leaves the frozen snapshot unchanged. |
+| T011–T012 | Spec Kit prerequisites, 106 tests including 9 start tests, build and both demos passed. A mutation that skipped the digest comparison failed the conflict test. |
+
+**Evidence type** — Offline tests with a transactional fake. The real run store, consent, budgets and skill bindings are covered only through the revision digest and snapshot. A07 covers duplicate submission, lost reply, a changed request and a deliberate second run. A18 covers immutable historical runs only. Next after merge is 013-journal-transitions.
