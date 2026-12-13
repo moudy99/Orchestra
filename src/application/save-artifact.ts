@@ -48,12 +48,12 @@ export async function saveArtifact(
   if (ledger.linked(projectId, artifact.artifactId))
     return { ok: true, artifact, status: "existing" };
   let opened = await blobs.open(artifact);
-  if (opened.status === "missing") {
+  const wrote = opened.status === "missing";
+  if (wrote) {
     await blobs.save(artifact, draft);
     opened = await blobs.open(artifact);
   }
-  if (opened.status !== "match")
-    return { ok: false, reason: opened.status === "conflict" ? "conflict" : "integrity" };
+  if (opened.status !== "match") return { ok: false, reason: wrote ? "integrity" : "conflict" };
   ledger.link(artifact);
   return { ok: true, artifact, status: "linked" };
 }
