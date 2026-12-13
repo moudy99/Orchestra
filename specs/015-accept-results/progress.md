@@ -56,3 +56,12 @@
 | REV-002 | The settlement records its outcome, and a replay returns it. |
 | REV-003 | A reopened settlement is compared with the original on subject and outcome, and the stored record holds no report content. Tested. |
 | REV-004 | The stage key is the JSON encoding of the source and event ids, so distinct pairs cannot collide. |
+
+## PR 16 review 5
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | The contract now says `expectedVersion` is read from trusted run state and recorded, not supplied by the caller. |
+| REV-002 | The settle transaction re-checks attribution on purpose, because the dispatch can change between transactions. `classifyResult` records a disposition only for a new delivery, so the second pass writes nothing. The fixture now fails if any disposition is recorded twice, and every test passes. |
+| REV-003 | Not changed. A stage failure is reported as `stage-failed` without the raw error, so no private path reaches the record. |
+| REV-004 | The default stage fake already computes the report digest from the report content with the same canonical hash as the delivery decoder. Every settled test exercises that agreement. |

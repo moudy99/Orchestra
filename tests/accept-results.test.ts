@@ -140,7 +140,10 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
             p === dispatch.projectId && s === dispatch.sourceId && ref === dispatch.externalRef
               ? dispatch
               : undefined,
-          record: (p, s, e, prior) => draft.dispositions.set(key(p, s, e), prior),
+          record: (p, s, e, prior) => {
+            assert.ok(!draft.dispositions.has(key(p, s, e)), "a disposition is recorded once");
+            draft.dispositions.set(key(p, s, e), prior);
+          },
           settlement: (p, s, e) => draft.settlements.get(key(p, s, e)),
           state: (p, r) => (p === "P1" && r === draft.state.runId ? draft.state : undefined),
           operation: (p, r, a) =>

@@ -11,7 +11,7 @@ This is the proposed boundary for W04b. It does not assert a public T3 API. The 
 
 **US3 · Receipt after interruption** — After acceptance but before notification, a repeated delivery must return its recorded outcome without scheduling more work. Interrupt immediately after the transition commits. Replay with the same evidence and count one receipt, one artifact link and one next intent.
 
-**Inputs** — operationKey, attemptId, sourceEventId, expectedVersion, artifactIds, outcome. Resolve the actor and effective scope independently. Caller-controlled fields cannot widen access.
+**Inputs** — the delivery's source, event and external reference, and the staged evidence. The settlement records operationKey, attemptId, sourceEventId, artifactIds and outcome, plus expectedVersion read from trusted run state, never from the caller. Resolve the actor and effective scope independently. Caller-controlled fields cannot widen access.
 
 **Owner** — `src/domain/settlement.ts` owns the central operation. `src/application/run.ts` completes the boundary. Settle the attempt, save the delivery receipt, link evidence and append the decision and permitted next intents atomically. Race a cancellation and a duplicate reply against commit.
 
