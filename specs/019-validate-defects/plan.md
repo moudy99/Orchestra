@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/domain/defect-decisions.ts` — Require one disposition per canonical issue and exact coverage of source observations. Route every valid defect regardless of severity. An unresolved item takes precedence over clearing.
 3. `src/application/record-defects.ts` — Save aliases and dispositions against the joined group atomically. Preserve distinct charged correction IDs when identities merge and carry required reproductions into rechecks.
 
+## Integration checkpoint
+
+Compare matching titles on different criteria and two titles for one verified reproduction. Retain all three original references and the correct number of canonical issues.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/engine.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/validate-defects.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Defect.decision](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that the ambiguous items stay unresolved and completion is blocked. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
