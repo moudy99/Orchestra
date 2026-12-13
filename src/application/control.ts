@@ -1,4 +1,10 @@
-import { decideControl, type Barrier, type Control, type Refusal } from "../domain/control.ts";
+import {
+  decideControl,
+  reconcile,
+  type Barrier,
+  type Control,
+  type Refusal,
+} from "../domain/control.ts";
 import type { Operation } from "./ports/dispatch.ts";
 import type { Intent } from "./ports/journal.ts";
 
@@ -16,7 +22,13 @@ export type ControlDeps = Readonly<{
   revalidate: (projectId: string, runId: string) => Promise<Revalidation>;
 }>;
 export type Controlled =
-  | Readonly<{ ok: true; barrier: Barrier; replayed: boolean; resumed: readonly Intent[] }>
+  | Readonly<{
+      ok: true;
+      barrier: Barrier;
+      replayed: boolean;
+      resumed: readonly Intent[];
+      stopFailed: readonly string[];
+    }>
   | Readonly<{ ok: false; reason: Refusal | "not-found" | "ineligible"; detail?: string }>;
 
 export function unsettled(operations: readonly Operation[]): readonly string[] {
@@ -38,21 +50,49 @@ export async function controlRun(
   const keys = unsettled(await deps.operations(projectId, runId));
   const decision = decideControl(barrier, deps.owner(projectId, runId), control, keys);
   if (!decision.ok) return decision;
-  if (decision.replayed) return { ...decision, resumed: [] };
-  let resumed: readonly Intent[] = [];
-  if (control.action === "resume") {
-    const check = await deps.revalidate(projectId, runId);
-    if (!check.ok) return { ok: false, reason: "ineligible", detail: check.reason };
-    resumed = check.intents;
+  if (decision.replayed) {
+    const resumed = control.requestId === barrier.requestId ? barrier.resumed : [];
+    return { ...decision, resumed, stopFailed: [] };
   }
+  if (control.action === "resume")
+    return resume(deps, projectId, runId, barrier.version, decision.barrier);
   if (!(await deps.barriers.compareAndSet(projectId, barrier.version, decision.barrier)))
     return { ok: false, reason: "version-conflict" };
-  for (const key of decision.barrier.unsettledKeys) {
+  const fresh = reconcile(decision.barrier, unsettled(await deps.operations(projectId, runId)));
+  const committed =
+    fresh === decision.barrier ||
+    (await deps.barriers.compareAndSet(projectId, decision.barrier.version, fresh));
+  const stopFailed = await requestStops(deps, fresh.unsettledKeys);
+  const next = committed ? fresh : decision.barrier;
+  return { ok: true, barrier: next, replayed: false, resumed: [], stopFailed };
+}
+
+export async function requestStops(
+  deps: Pick<ControlDeps, "stop">,
+  keys: readonly string[],
+): Promise<readonly string[]> {
+  const failed: string[] = [];
+  for (const key of keys) {
     try {
       await deps.stop(key);
     } catch {
-      continue;
+      failed.push(key);
     }
   }
-  return { ok: true, barrier: decision.barrier, replayed: false, resumed };
+  return failed;
+}
+
+async function resume(
+  deps: ControlDeps,
+  projectId: string,
+  runId: string,
+  expectedVersion: number,
+  decided: Barrier,
+): Promise<Controlled> {
+  const check = await deps.revalidate(projectId, runId);
+  if (!check.ok) return { ok: false, reason: "ineligible", detail: check.reason };
+  const next = { ...decided, resumed: check.intents };
+  if (!(await deps.barriers.compareAndSet(projectId, expectedVersion, next)))
+    return { ok: false, reason: "version-conflict" };
+  return { ok: true, barrier: next, replayed: false, resumed: check.intents, stopFailed: [] };
 }

@@ -4,8 +4,8 @@
 
 | Record                          | Definition                                                                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Barrier                         | `runId`, `version`, `actorId`, `requestId`, `mode`, `unsettledKeys`                                                             |
-| Barrier.mode                    | pausing, paused, resuming, cancelling or cancelled with cancelled terminal                                                      |
+| Barrier                         | `runId`, `version`, `actorId`, `requestId`, `mode`, `unsettledKeys`, and `resumed` intents recorded by the committing resume |
+| Barrier.mode                    | pausing, paused, cancelling or cancelled. Nothing leaves cancel. A writer found after the commit returns paused or cancelled to pausing or cancelling |
 | Provenance                      | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
 | Accepted evidence               | Completed evidence is retained and only missing eligible work resumes.                                                          |
 | Refused or interrupted evidence | No new work is scheduled and cancellation completes only after effects are reconciled.                                          |

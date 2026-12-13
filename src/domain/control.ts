@@ -1,5 +1,6 @@
 export type Mode = "running" | "pausing" | "paused" | "cancelling" | "cancelled";
 export type Action = "pause" | "resume" | "cancel";
+export type Intent = Readonly<{ id: string; kind: string }>;
 export type Barrier = Readonly<{
   runId: string;
   version: number;
@@ -7,6 +8,7 @@ export type Barrier = Readonly<{
   requestId: string;
   mode: Mode;
   unsettledKeys: readonly string[];
+  resumed: readonly Intent[];
 }>;
 export type Control = Readonly<{
   actorId: string;
@@ -56,23 +58,27 @@ export function decideControl(
     requestId: control.requestId,
   };
   if (control.action === "resume")
-    return { ok: true, barrier: { ...base, mode: "running", unsettledKeys: [] }, replayed: false };
+    return {
+      ok: true,
+      barrier: { ...base, mode: "running", unsettledKeys: [], resumed: [] },
+      replayed: false,
+    };
   const [pending, done] = stopping[control.action];
   const mode = unsettledKeys.length > 0 ? pending : done;
-  return { ok: true, barrier: { ...base, mode, unsettledKeys }, replayed: false };
+  return { ok: true, barrier: { ...base, mode, unsettledKeys, resumed: [] }, replayed: false };
 }
 
 export function reconcile(barrier: Barrier, unsettledKeys: readonly string[]): Barrier {
-  if (barrier.mode !== "pausing" && barrier.mode !== "cancelling") return barrier;
-  const remaining = barrier.unsettledKeys.filter((key) => unsettledKeys.includes(key));
-  if (remaining.length === barrier.unsettledKeys.length) return barrier;
-  const done = barrier.mode === "pausing" ? "paused" : "cancelled";
-  return {
-    ...barrier,
-    version: barrier.version + 1,
-    mode: remaining.length > 0 ? barrier.mode : done,
-    unsettledKeys: remaining,
-  };
+  if (barrier.mode === "running") return barrier;
+  const [pending, done] =
+    barrier.mode === "pausing" || barrier.mode === "paused" ? stopping.pause : stopping.cancel;
+  const kept = barrier.unsettledKeys.filter((key) => unsettledKeys.includes(key));
+  const added = unsettledKeys.filter((key) => !barrier.unsettledKeys.includes(key));
+  const keys = [...kept, ...added];
+  const mode = keys.length > 0 ? pending : done;
+  if (mode === barrier.mode && keys.length === barrier.unsettledKeys.length && added.length === 0)
+    return barrier;
+  return { ...barrier, version: barrier.version + 1, mode, unsettledKeys: keys };
 }
 
 function refuse(reason: Refusal): Decision {

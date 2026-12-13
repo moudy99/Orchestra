@@ -27,9 +27,12 @@ function fixture(operations: Operation[], revalidation?: Revalidation) {
     requestId: "start",
     mode: "running",
     unsettledKeys: [],
+    resumed: [],
   };
   const rows = new Map(operations.map((o) => [o.operationKey, o]));
   const stops: string[] = [];
+  const failing = new Set<string>();
+  let afterSnapshot: (() => void) | undefined;
   const deps: ControlDeps = {
     barriers: {
       get: async (p, r) => {
@@ -44,9 +47,16 @@ function fixture(operations: Operation[], revalidation?: Revalidation) {
       },
     },
     owner: (p, r) => (p === "P1" && r === "run" ? "owner" : undefined),
-    operations: async (p, r) =>
-      [...rows.values()].filter((o) => o.projectId === p && o.runId === r),
-    stop: async (key) => void stops.push(key),
+    operations: async (p, r) => {
+      const found = [...rows.values()].filter((o) => o.projectId === p && o.runId === r);
+      afterSnapshot?.();
+      afterSnapshot = undefined;
+      return found;
+    },
+    stop: async (key) => {
+      stops.push(key);
+      if (failing.delete(key)) throw new Error("stop unavailable");
+    },
     revalidate: async () => revalidation ?? { ok: true, intents: [{ id: "T3", kind: "dispatch" }] },
   };
   const store: OperationStore = {
@@ -74,7 +84,8 @@ function fixture(operations: Operation[], revalidation?: Revalidation) {
       now: 0,
       durationMs: 1000,
     });
-  return { deps, control, set, stops, tryClaim, barrier: () => barrier, rows };
+  const onSnapshot = (run: () => void) => void (afterSnapshot = run);
+  return { deps, control, set, stops, failing, onSnapshot, tryClaim, barrier: () => barrier, rows };
 }
 
 test("US1 pause and resume after testers settle keeps evidence and resumes only missing work", async () => {
@@ -213,8 +224,56 @@ test("only the owner controls a run and the reopened barrier holds identifiers o
     "actorId",
     "mode",
     "requestId",
+    "resumed",
     "runId",
     "unsettledKeys",
     "version",
   ]);
+});
+
+test("REV-001 a writer that starts sending after the snapshot is added before stops are requested", async () => {
+  const f = fixture([operation("W", "pending")]);
+  f.onSnapshot(() => f.set("W", "sending"));
+  const paused = await f.control("pause", "p1");
+  assert.ok(paused.ok);
+  assert.equal(paused.barrier.mode, "pausing");
+  assert.deepEqual(paused.barrier.unsettledKeys, ["W"]);
+  assert.deepEqual(f.barrier(), paused.barrier);
+  assert.deepEqual(f.stops, ["W"]);
+});
+
+test("REV-002 a failed stop is reported and recovery requests it again", async () => {
+  const f = fixture([operation("W", "sending")]);
+  f.failing.add("W");
+  const cancelled = await f.control("cancel", "c1");
+  assert.ok(cancelled.ok);
+  assert.deepEqual(cancelled.stopFailed, ["W"]);
+  const recovered = await reconcileBarrier(f.deps, "P1", "run");
+  assert.ok(recovered.ok);
+  assert.deepEqual(recovered.stopFailed, []);
+  assert.deepEqual(f.stops, ["W", "W"]);
+});
+
+test("REV-003 a replayed resume returns the intents recorded when it committed", async () => {
+  const f = fixture([]);
+  assert.ok((await f.control("pause", "p1")).ok);
+  const first = await f.control("resume", "r1");
+  assert.ok(first.ok);
+  const replay = await f.control("resume", "r1", 0);
+  assert.ok(replay.ok && replay.replayed);
+  assert.deepEqual(replay.resumed, [{ id: "T3", kind: "dispatch" }]);
+  const other = await f.control("resume", "r2");
+  assert.ok(other.ok && other.replayed);
+  assert.deepEqual(other.resumed, []);
+});
+
+test("REV-004 two different stops at one version commit exactly one barrier", async () => {
+  const f = fixture([operation("W", "sending")]);
+  const results = await Promise.all([f.control("pause", "p1", 0), f.control("cancel", "c1", 0)]);
+  assert.equal(results.filter((r) => r.ok).length, 1);
+  assert.deepEqual(
+    results.filter((r) => !r.ok),
+    [{ ok: false, reason: "version-conflict" }],
+  );
+  assert.equal(f.barrier().version, 1);
 });
