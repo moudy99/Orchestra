@@ -1,3 +1,6 @@
+import type { Delivery, Subject, Verdict as Correlation } from "./correlation.ts";
+import type { Report } from "./evidence.ts";
+
 type Intent = Readonly<{ id: string; kind: string }>;
 
 export type Staged =
@@ -46,4 +49,41 @@ export function evaluateSettlement(input: Eligibility): Verdict {
     return { ok: false, reason: "evidence-mismatch" };
   if (!input.route) return { ok: false, reason: "no-route" };
   return { ok: true, to: input.route.to, intents: input.route.intents };
+}
+
+export type QuarantineReason = Exclude<Verdict, { ok: true }>["reason"];
+export type Settlement = Readonly<{
+  projectId: string;
+  runId: string;
+  operationKey: string;
+  attemptId: string;
+  sourceId: string;
+  sourceEventId: string;
+  eventDigest: string;
+  expectedVersion: number;
+  artifactIds: readonly string[];
+  outcome: "settled";
+}>;
+export type Settled =
+  | Readonly<{ kind: "settled"; settlement: Settlement; replayed: boolean }>
+  | Readonly<{ kind: "quarantined"; reason: QuarantineReason }>
+  | Readonly<{
+      kind: "refused";
+      status: Correlation["status"];
+      disposition: Correlation["disposition"];
+    }>
+  | Readonly<{ kind: "conflict" }>;
+export type Attributed = Readonly<{ subject: Subject; report: Report }>;
+
+export function attributable(classified: Correlation, delivery: Delivery): Attributed | Settled {
+  const { status, disposition } = classified;
+  if (status === "conflict" || disposition.kind !== "current" || !delivery.report.ok)
+    return { kind: "refused", status, disposition };
+  return { subject: disposition.subject, report: delivery.report.report };
+}
+
+export function replaySettlement(prior: Settlement, delivery: Delivery): Settled {
+  return prior.eventDigest === delivery.digest
+    ? { kind: "settled", settlement: prior, replayed: true }
+    : { kind: "conflict" };
 }

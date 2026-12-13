@@ -65,3 +65,10 @@
 | REV-002 | The settle transaction re-checks attribution on purpose, because the dispatch can change between transactions. `classifyResult` records a disposition only for a new delivery, so the second pass writes nothing. The fixture now fails if any disposition is recorded twice, and every test passes. |
 | REV-003 | Not changed. A stage failure is reported as `stage-failed` without the raw error, so no private path reaches the record. |
 | REV-004 | The default stage fake already computes the report digest from the report content with the same canonical hash as the delivery decoder. Every settled test exercises that agreement. |
+
+## PR 16 review 6
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | The settlement record, its outcomes, the attribution rule and replay now live in `src/domain/settlement.ts`. The application only adds the transaction and `classifyResult`. |
+| REV-002 | 016 exists on its pushed branch. The handoff entry now says to rebuild it on main, as the current state table describes. |
