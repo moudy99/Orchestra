@@ -48,4 +48,6 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 
 **015-accept-results** · [Contract](../specs/015-accept-results/contracts/behavior.md) and [offline evidence](../specs/015-accept-results/progress.md). Evidence is staged outside the transaction. Eligibility is checked again against the barrier, acknowledged attempt, head and trusted route. One transaction settles the attempt, records the settlement, links the artifact and appends the next intents. Duplicates and replays return the recorded outcome. After merge, rebuild the pushed `016-control-run` branch on main as the table above describes.
 
+**016-control-run** · [Scope](../specs/016-control-run/spec.md) · [Start at T001](../specs/016-control-run/tasks.md) · [Prerequisites](../specs/016-control-run/progress.md). Rebase on current main before implementation.
+
 **017-score-reviews** · [Contract](../specs/017-score-reviews/contracts/behavior.md) and [offline evidence](../specs/017-score-reviews/progress.md). Staff scores must cover every review finding exactly once on the review's head. Scores strictly above 5 form one correction batch in review order, and every decision is recorded with the review digest. Gaps pause with the missing, repeated or unexpected IDs named. After merge, use `018-join-testers`.
