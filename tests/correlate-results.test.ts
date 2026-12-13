@@ -248,7 +248,7 @@ test("REV-001 key order does not change the digest but a changed value does", ()
   assert.equal(classifyResult(tx, "P1", delivery(event(changed))).status, "conflict");
 });
 
-test("REV-002 a delivery before its dispatch exists can be attributed later", () => {
+test("an unattributed delivery is not recorded and can be attributed once its dispatch matches", () => {
   const dispatches: Dispatch[] = [];
   const { tx, records } = fixture(dispatches);
   const early = classifyResult(tx, "P1", delivery(event(report())));
@@ -261,8 +261,18 @@ test("REV-002 a delivery before its dispatch exists can be attributed later", ()
   const mismatch = classifyResult(
     tx,
     "P1",
-    delivery(event(report({ attemptId: "A9" }), "S1", "E8")),
+    delivery(event(report({ attemptId: "A9", eventId: "E8" }), "S1", "E8")),
   );
   assert.deepEqual(mismatch.disposition, { kind: "unattributed" });
-  assert.equal(tx.disposition("P1", "S1", "E8")?.disposition.kind, "unattributed");
+  assert.equal(tx.disposition("P1", "S1", "E8"), undefined);
+  dispatches.push({ ...A2, externalRef: "T2", attemptId: "A9" });
+  dispatches.splice(0, 1);
+  assert.equal(
+    classifyResult(
+      tx,
+      "P1",
+      delivery(event(report({ attemptId: "A9", eventId: "E8" }), "S1", "E8")),
+    ).disposition.kind,
+    "current",
+  );
 });
