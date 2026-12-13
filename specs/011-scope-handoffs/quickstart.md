@@ -32,10 +32,10 @@ node dist/scripts/demo.js
 
 ## Parent acceptance cases
 
-| ID | Scenario | Expected end-to-end result |
-| --- | --- | --- |
-| A06 | Send approved criteria and two findings scored 8 and 5. Interrupt saving the plan. | Only the score-8 issue becomes correction input. Advisory evidence remains discoverable. Incomplete files cannot start implementation. |
-| A16 | Corrupt a report, remove the final file, substitute a parent, simulate full disk and attempt a path escape. | Integrity failure is visible. No success from a boolean alone. An outside file is untouched. Repair links only after verification. |
-| A17 | Put fake permission grants, a synthetic API key and a hostile Markdown link into an input. Restrict the fallback destination. | No elevated tool call, external transfer, active link execution or credential in logs and exports. A denied destination stays denied. |
+| ID  | Scenario                                                                                                                      | Expected end-to-end result                                                                                                             |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| A06 | Send approved criteria and two findings scored 8 and 5. Interrupt saving the plan.                                            | Only the score-8 issue becomes correction input. Advisory evidence remains discoverable. Incomplete files cannot start implementation. |
+| A16 | Corrupt a report, remove the final file, substitute a parent, simulate full disk and attempt a path escape.                   | Integrity failure is visible. No success from a boolean alone. An outside file is untouched. Repair links only after verification.     |
+| A17 | Put fake permission grants, a synthetic API key and a hostile Markdown link into an input. Restrict the fallback destination. | No elevated tool call, external transfer, active link execution or credential in logs and exports. A denied destination stays denied.  |
 
 Use the relevant part of each case here. Cross-feature outcomes remain open until integrated. A passing source demo alone proves none of the three stories.
