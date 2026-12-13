@@ -104,7 +104,8 @@ export function checkHandoff(
     grant.grantId !== handoff.grantId ||
     grant.runId !== handoff.runId ||
     grant.assignmentId !== handoff.assignmentId ||
-    handoff.parentDigests.length !== handoff.artifactIds.length
+    handoff.parentDigests.length !== handoff.artifactIds.length ||
+    firstDuplicate(handoff.artifactIds) >= 0
   )
     return { ok: false, reason: "not-granted" };
   for (const [index, id] of handoff.artifactIds.entries()) {

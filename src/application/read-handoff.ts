@@ -10,7 +10,11 @@ export type HandoffEntry = Readonly<{
   assignmentId: string;
   artifactIds: readonly string[];
   outcome:
-    "granted" | Denial["reason"] | "destination-changed" | Exclude<ReadResult["status"], "ok">;
+    | "granted"
+    | Denial["reason"]
+    | "destination-changed"
+    | "read-failed"
+    | Exclude<ReadResult["status"], "ok">;
   brokenId?: string;
 }>;
 export type HandoffDeps = Readonly<{
@@ -49,7 +53,12 @@ export async function readHandoff(
   for (const id of artifactIds) {
     const artifact = lookup(id);
     if (!artifact) return deny("unknown-parent", id);
-    const result = await deps.read(artifact);
+    let result: ReadResult;
+    try {
+      result = await deps.read(artifact);
+    } catch {
+      return deny("read-failed", id);
+    }
     if (result.status !== "ok") return deny(result.status, id);
     inputs.push({ artifactId: id, kind: artifact.kind, quoted: result.markdown });
   }
