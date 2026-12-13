@@ -1,14 +1,12 @@
 import type { Delivery } from "../domain/correlation.ts";
 import type { Report } from "../domain/evidence.ts";
-import type { Staged } from "../domain/settlement.ts";
 import {
-  attribute,
   replaySettlement,
   type Attributed,
-  settleResult,
   type Settled,
-  type SettleDeps,
-} from "./run.ts";
+  type Staged,
+} from "../domain/settlement.ts";
+import { attribute, settleResult, type SettleDeps } from "./run.ts";
 
 export type ReceiveDeps = SettleDeps &
   Readonly<{

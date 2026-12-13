@@ -8,9 +8,16 @@ import type {
 } from "./ports/journal.ts";
 import { classifyResult, type ClassifyTransaction } from "./classify-result.ts";
 import type { Operation } from "./ports/dispatch.ts";
-import type { Delivery, Subject, Verdict as Verdict9 } from "../domain/correlation.ts";
-import type { Report } from "../domain/evidence.ts";
-import { evaluateSettlement, type Staged, type Verdict } from "../domain/settlement.ts";
+import type { Delivery } from "../domain/correlation.ts";
+import {
+  attributable,
+  evaluateSettlement,
+  replaySettlement,
+  type Attributed,
+  type Settled,
+  type Settlement,
+  type Staged,
+} from "../domain/settlement.ts";
 
 export type Transition = Readonly<{
   runId: string;
@@ -139,19 +146,6 @@ function validChange(change: Change): boolean {
   }
 }
 
-export type Settlement = Readonly<{
-  projectId: string;
-  runId: string;
-  operationKey: string;
-  attemptId: string;
-  sourceId: string;
-  sourceEventId: string;
-  eventDigest: string;
-  expectedVersion: number;
-  artifactIds: readonly string[];
-  outcome: "settled";
-}>;
-export type QuarantineReason = Exclude<Verdict, { ok: true }>["reason"];
 export type SettleTransaction = ClassifyTransaction & {
   settlement(projectId: string, sourceId: string, eventId: string): Settlement | undefined;
   state(projectId: string, runId: string): RunState | undefined;
@@ -175,33 +169,12 @@ export type SettleDeps = Readonly<{
     kind: string,
   ) => Readonly<{ to: string; intents: readonly Intent[] }> | undefined;
 }>;
-export type Settled =
-  | Readonly<{ kind: "settled"; settlement: Settlement; replayed: boolean }>
-  | Readonly<{ kind: "quarantined"; reason: QuarantineReason }>
-  | Readonly<{ kind: "refused"; status: Verdict9["status"]; disposition: Verdict9["disposition"] }>
-  | Readonly<{ kind: "conflict" }>;
-
-export type Attributed = Readonly<{ subject: Subject; report: Report }>;
-
 export function attribute(
   tx: ClassifyTransaction,
   projectId: string,
   delivery: Delivery,
 ): Attributed | Settled {
-  const classified = classifyResult(tx, projectId, delivery);
-  const usable =
-    (classified.status === "new" || classified.status === "duplicate") &&
-    classified.disposition.kind === "current" &&
-    delivery.report.ok;
-  if (!usable || classified.disposition.kind !== "current" || !delivery.report.ok)
-    return { kind: "refused", status: classified.status, disposition: classified.disposition };
-  return { subject: classified.disposition.subject, report: delivery.report.report };
-}
-
-export function replaySettlement(prior: Settlement, delivery: Delivery): Settled {
-  return prior.eventDigest === delivery.digest
-    ? { kind: "settled", settlement: prior, replayed: true }
-    : { kind: "conflict" };
+  return attributable(classifyResult(tx, projectId, delivery), delivery);
 }
 
 export function settleResult(

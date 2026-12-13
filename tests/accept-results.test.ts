@@ -5,10 +5,10 @@ import { decodeDelivery } from "../src/adapters/contracts/delivery.ts";
 import type { Operation } from "../src/application/ports/dispatch.ts";
 import type { JournalEvent, RunState } from "../src/application/ports/journal.ts";
 import { receiveResult, type ReceiveDeps } from "../src/application/receive.ts";
-import type { Settlement, SettleTransaction } from "../src/application/run.ts";
+import type { SettleTransaction } from "../src/application/run.ts";
 import { sha256 } from "../src/classify.ts";
 import type { Delivery, Dispatch, Prior } from "../src/domain/correlation.ts";
-import type { Staged } from "../src/domain/settlement.ts";
+import type { Settlement, Staged } from "../src/domain/settlement.ts";
 
 const D = "sha256:" + "d".repeat(64);
 const model = { instanceId: "provider", model: "test" };
