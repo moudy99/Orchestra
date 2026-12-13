@@ -307,6 +307,29 @@ test("REV-001 a barrier closing between the guard check and the sending write st
   }
 });
 
+test("US2 a reopened uncertain operation keeps its subject and disposition after paused recovery", async () => {
+  const f = fixture(async () => {
+    throw new Error("socket closed");
+  });
+  const sent = await claimAndSend(f, "w1");
+  assert.ok(sent.ok);
+  const original = await f.store.get("P", "O1");
+  f.setLookup({ kind: "uncertain" });
+  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "paused");
+  const reopened = await f.store.get("P", "O1");
+  assert.deepEqual(
+    {
+      status: reopened?.status,
+      attemptId: reopened?.attemptId,
+      operationKey: reopened?.operationKey,
+    },
+    { status: "uncertain", attemptId: "att-w1", operationKey: "O1" },
+  );
+  assert.deepEqual(reopened, original);
+  assert.equal(f.requests.length, 1);
+  assert.equal(await f.store.get("Q", "O1"), undefined);
+});
+
 test("statuses only move forward", async () => {
   const f = fixture();
   const row = f.rows.get("O1")!;

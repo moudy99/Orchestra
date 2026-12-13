@@ -71,4 +71,10 @@
 | REV-001 | After recording sending, `send` checks the barrier and grant again. If either changed, it releases the work to pending without dispatching. Tested for both guards. |
 | REV-002 | Not changed. A dispatcher exception is treated as uncertain because the spec forbids assuming a failed call sent nothing. |
 | REV-003 | Not changed. Each release needs a new claim and lease, so the attempt list grows only with real retries. |
-| REV-004 | Final count: 18 claim tests in a suite of 159, measured on this commit. |
+| REV-004 | Final count: 18 claim tests in a suite of 159, measured at review 6. |
+
+## PR 14 review 7
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | The uncertain case is reopened after paused recovery. Status, attempt and key match the original record, there is one request, and it is project scoped. The suite now has 19 claim tests. |
