@@ -92,6 +92,10 @@ This illustrates the path in the [synthetic demo](scripts/example.ts). It does n
 
 **Loops are bounded.** Defaults allow three review correction rounds, three bug-fix rounds, five total corrections and two fixes per issue. Missing evidence, an outdated commit or an exhausted budget stops progress for intervention.
 
+## Implementation queue
+
+[50 local feature drafts](specs/QUEUE.md) · [Start one feature](docs/SPEC_HANDOFF.md) · [First implementation](specs/007-approve-scope/spec.md)
+
 ## Planned T3 experience
 
 Keep normal chat available and add **Orchestra** beside the model controls.

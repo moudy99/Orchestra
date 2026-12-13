@@ -1,0 +1,20 @@
+# Cross-artifact review · 012-start-run
+
+[Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md)
+
+| Scope | Requirement | Implementation | Verification |
+| --- | --- | --- | --- |
+| US1 | FR-001 | T004 | T003, SC-001 |
+| US1 | FR-002 | T005 | T003 and T008, SC-001 |
+| US2 | FR-003 | T007 | T006, SC-002 |
+| Both | FR-004 | T007 | T008, SC-003 |
+| US3 | FR-005 | T010 | T009, SC-004 |
+| Field rule | Start.requestId | T004 and T005 | T003 and T006 |
+
+**Second review** — Added an independent test for a deliberate second run. Publish revision 4 after revision 3 was accepted. Retry the original and separately submit a new request. Assert two distinct run IDs and no third interview.
+
+**Scope review** — No real database selection, provider calls or composer controls. **Boundary review** — Snapshots preserve reproducibility. Late resolution against the current library would alter an in-flight run.
+
+**Coverage** — Five requirements have task and verification links. Compare A07, A18 to [quickstart](quickstart.md). An upstream acceptance case can span several PRs. No implementation, host or release outcome is certified by this review.
+
+**Residual risk** — The request is retried after F changes. Reassess US2 after rebasing and before implementation. Use deterministic fixtures with no host mutation, network access or paid model. Keep live permissions outside this change.

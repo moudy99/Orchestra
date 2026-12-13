@@ -2,6 +2,8 @@
 
 [Project overview](../README.md) · [Current handoff](HANDOFF.md) · [Contribution rules](../CONTRIBUTING.md)
 
+**Implementation** · [Spec queue](../specs/QUEUE.md) · [Branch and handoff guide](SPEC_HANDOFF.md)
+
 | Topic | Canonical reference | Update when |
 | --- | --- | --- |
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |

@@ -2,15 +2,17 @@
 
 [Blueprint](../IMPLEMENTATION.md) · [Engine](engine.md) · [Storage](storage.md) · [Host](host.md) · [Acceptance matrix](../DELIVERY.md#acceptance-scenarios)
 
+The [numbered queue](../../specs/QUEUE.md) now contains existing drafts. Use [the branch guide](../SPEC_HANDOFF.md) for those features. The creation example below is illustrative and does not replace their actual task IDs.
+
 ## First pull request
 
 Use W02 with A04 and the stale-scope portion of A05. Work from the current main after checking existing spec branches. The objective is one reliable local decision, independent of T3 and paid models.
 
-1. Create `tests/approval.test.ts` and fail on a D1 response to D2. Add fixtures for denied actor, wrong project, unresolved scope, closed question, empty revision feedback and a valid D2 answer.
+1. Create `tests/approve-scope.test.ts` and fail on a D1 response to D2. Add fixtures for denied actor, wrong project, unresolved scope, closed question, empty revision feedback and a valid D2 answer.
 2. Implement `src/domain/approval.ts` with the [worked decision](engine.md#first-vertical-slice--approve-a-specific-draft). Check the existing domain behavior and preserve v1 compatibility.
 3. Add a strict `src/adapters/contracts/answer.ts` decoder with a version discriminant, bounded nonempty IDs, safe natural-number versions and an allowlisted choice. Reject client actor, next step and permission fields.
 4. Add `src/application/answer.ts` with one application-owned transaction contract and a fake in `tests/support/answer-store.ts`. Simulate a lost response, duplicate request and an injected failure. Assert the question, receipt, version, sequence and number of planned operations.
-5. Run `node --test tests/approval.test.ts`, then the [standard repository checks](../DEVELOPMENT.md). Document the examples and stop after one queued plan. Do not add a host SDK, SQLite, visual editor or real agent to this slice.
+5. Run `node --test tests/approve-scope.test.ts`, then the [standard repository checks](../DEVELOPMENT.md). Document the examples and stop after one queued plan. Do not add a host SDK, SQLite, visual editor or real agent to this slice.
 
 ## Turn one row into one Spec Kit feature
 
@@ -64,13 +66,13 @@ Surface only unresolved questions that materially change scope or acceptance.
 **Example task sequence** for the technical plan. Copy into Spec Kit only after reviewing the actual feature and paths.
 
 ```text
-- [ ] T001 Characterize the current approval trace in tests/approval.test.ts.
-- [ ] T002 [US1] Add failing allowed, wrong-user, wrong-draft and incomplete cases in tests/approval.test.ts.
+- [ ] T001 Characterize the current approval trace in tests/approve-scope.test.ts.
+- [ ] T002 [US1] Add failing allowed, wrong-user, wrong-draft and incomplete cases in tests/approve-scope.test.ts.
 - [ ] T003 [US1] Implement the pure decision in src/domain/approval.ts.
 - [ ] T004 [US1] Decode the strict answer envelope in src/adapters/contracts/answer.ts.
 - [ ] T005 [US1] Test an accepted answer through tests/support/answer-store.ts and implement src/application/answer.ts.
-- [ ] T006 [US2] Add revise and blank-feedback examples in tests/approval.test.ts and implement the revision outcome in src/domain/approval.ts.
-- [ ] T007 [US3] Inject a lost reply, changed request, rollback and a competing tab in tests/approval.test.ts.
+- [ ] T006 [US2] Add revise and blank-feedback examples in tests/approve-scope.test.ts and implement the revision outcome in src/domain/approval.ts.
+- [ ] T007 [US3] Inject a lost reply, changed request, rollback and a competing tab in tests/approve-scope.test.ts.
 - [ ] T008 [US3] Resolve duplicate and stale requests in src/application/answer.ts and verify receipt ordering.
 - [ ] T009 Run the source and emitted demo, record results in the feature progress.md and update docs/HANDOFF.md.
 ```

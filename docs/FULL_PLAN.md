@@ -2,9 +2,11 @@
 
 [Documentation index](README.md) · [Handoff](HANDOFF.md) · [Delivery sequence and acceptance tests](DELIVERY.md) · [Existing specs](../specs/README.md)
 
+**Ready for Spec Kit** · [Numbered feature drafts](../specs/QUEUE.md) · [Developer handoff](SPEC_HANDOFF.md)
+
 **Building Orchestra from this file?** Read [the decisions below](#engineering-decisions), select one row from [the proposed specs](#specification-backlog), then use the [Spec Kit instructions](implementation/build.md) and [coding guidelines](implementation/coding.md). The [implementation blueprint](IMPLEMENTATION.md) maps each behavior to source files and runtime boundaries.
 
-**Product plan · 13 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) groups the changes and defines acceptance cases. Its work IDs are stable references for future specs. They reserve no branch numbers.
+**Product plan · 13 December 2026 · Design baseline.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) groups the changes and defines acceptance cases. Its work IDs are stable references for future specs. They reserve no branch numbers.
 
 A developer installs Orchestra once, opens their existing T3 project, chooses **Orchestra → Full Team** beside the model picker and describes a feature. They clarify the scope once, approve a specific draft, then follow real work in the thread. Every specialist receives the relevant evidence from the previous step. The developer finishes with a local, reviewed, tested change and a report that explains what was delivered, what remains uncertain and where to find the evidence.
 
