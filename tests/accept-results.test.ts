@@ -103,6 +103,7 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
     head: "H2",
   };
   let interrupt = options.interruptAfterCommit ?? false;
+  const stagedKeys = new Set<string>();
   let lock = Promise.resolve();
   const key = (...parts: string[]) => parts.join("/");
   const deps: ReceiveDeps = {
@@ -110,7 +111,7 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
       cursor === "requirements" && kind === "requirements"
         ? { to: "design", intents: [{ id: "i-design", kind: "dispatch" }] }
         : undefined,
-    stage: async (_p, report) => {
+    stage: async (_p, stageKey, report) => {
       const result = options.stage ?? {
         ok: true,
         artifactId: "art-1",
@@ -118,7 +119,10 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
         reportDigest: sha256(canonical(report)),
       };
       if (result instanceof Error) throw result;
-      if (result.ok) world.staged.push(result.artifactId);
+      if (result.ok && !stagedKeys.has(stageKey)) {
+        stagedKeys.add(stageKey);
+        world.staged.push(result.artifactId);
+      }
       return result;
     },
     transact: async (work) => {
@@ -211,6 +215,7 @@ test("concurrent duplicates still settle once", async () => {
     ["settled", "settled"],
   );
   assert.deepEqual(world().links, ["art-1"]);
+  assert.deepEqual(world().staged, ["art-1"], "staging is idempotent by source and event");
   assert.equal(world().events.length, 2);
 });
 
@@ -253,8 +258,8 @@ test("cancellation winning while evidence is staged leaves the staged evidence r
   const stage = deps.stage;
   const raced: ReceiveDeps = {
     ...deps,
-    stage: async (p, r) => {
-      const staged = await stage(p, r);
+    stage: async (p, k, r) => {
+      const staged = await stage(p, k, r);
       set({ barrierOpen: false });
       return staged;
     },

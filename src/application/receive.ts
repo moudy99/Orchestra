@@ -5,7 +5,7 @@ import { replaySettlement, settleResult, type Settled, type SettleDeps } from ".
 
 export type ReceiveDeps = SettleDeps &
   Readonly<{
-    stage: (projectId: string, report: Report) => Promise<Staged>;
+    stage: (projectId: string, stageKey: string, report: Report) => Promise<Staged>;
   }>;
 
 export async function receiveResult(
@@ -20,7 +20,8 @@ export async function receiveResult(
   let staged: Staged | undefined;
   if (delivery.report.ok) {
     try {
-      staged = await deps.stage(projectId, delivery.report.report);
+      const stageKey = delivery.sourceId + "/" + delivery.eventId;
+      staged = await deps.stage(projectId, stageKey, delivery.report.report);
     } catch {
       staged = { ok: false, reason: "stage-failed" };
     }
