@@ -32,6 +32,8 @@ export async function move(
   next: Operation,
 ): Promise<boolean> {
   if (!forward[current.status].includes(next.status)) throw new Error("Backward attempt status");
+  if (next.projectId !== current.projectId || next.operationKey !== current.operationKey)
+    throw new Error("Operation identity changed");
   const { projectId, operationKey, status, claimToken } = current;
   return store.compareAndSet({ projectId, operationKey, status, claimToken }, next);
 }
@@ -101,7 +103,14 @@ export function settle(operation: Operation, outcome: DispatchOutcome): Operatio
     return { ...operation, status: "acknowledged", externalId: outcome.externalId };
   if (outcome.kind === "rejected")
     return { ...operation, status: "settled", rejection: outcome.reason };
+  if (outcome.kind === "unsent") return released(operation);
   return { ...operation, status: "uncertain" };
+}
+
+export function released(operation: Operation): Operation {
+  const { attemptId, claimToken, claimExpiresAt, priorAttempts = [], ...rest } = operation;
+  const prior = attemptId ? [{ attemptId, status: operation.status }] : [];
+  return { ...rest, status: "pending", priorAttempts: [...priorAttempts, ...prior] };
 }
 
 function lost(): Moved {

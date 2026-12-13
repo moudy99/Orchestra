@@ -194,6 +194,7 @@ test("REV-002 recovery from an interrupted send releases, adopts or pauses witho
     [{ kind: "not-found" }, "released", "pending"],
     [{ kind: "result", externalId: "ext-9" }, "adopted", "acknowledged"],
     [{ kind: "uncertain" }, "paused", "uncertain"],
+    [{ kind: "rejected", reason: "quota" }, "adopted", "settled"],
   ];
   for (const [lookup, outcome, status] of lookups) {
     const f = fixture();
@@ -238,6 +239,59 @@ test("a provider rejection settles without retrying", async () => {
     "nothing-to-recover",
   );
   assert.equal(f.requests.length, 1);
+});
+
+test("REV-001 a failure proven before submission returns the work to pending with its attempt kept", async () => {
+  const f = fixture(async () => ({ kind: "unsent" }));
+  const sent = await claimAndSend(f, "w1");
+  assert.ok(sent.ok);
+  assert.equal(sent.operation.status, "pending");
+  assert.deepEqual(sent.operation.priorAttempts, [{ attemptId: "att-w1", status: "sending" }]);
+  assert.equal(sent.operation.claimToken, undefined);
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2"))).ok);
+});
+
+test("REV-002 a lease expiring mid-dispatch leads to a resend under the same effect key", async () => {
+  const pending: ((o: DispatchOutcome) => void)[] = [];
+  const f = fixture(() => new Promise<DispatchOutcome>((resolve) => pending.push(resolve)));
+  const dispatched = async (count: number) => {
+    while (pending.length < count) await new Promise((resolve) => setImmediate(resolve));
+  };
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
+  const first = send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 0);
+  await dispatched(1);
+  f.setLookup({ kind: "not-found" });
+  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "released");
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2", 5000))).ok);
+  pending[0]({ kind: "accepted", externalId: "ext-1" });
+  assert.deepEqual(await first, { ok: false, reason: "lost" });
+  const second = send(f.store, f.dispatcher, f.guards, "P", "O1", "w2", 5000);
+  await dispatched(2);
+  pending[1]({ kind: "accepted", externalId: "ext-1" });
+  assert.ok((await second).ok);
+  assert.deepEqual(
+    f.requests.map((r) => r.effectKey),
+    ["O1", "O1"],
+    "the provider can deduplicate by the effect key",
+  );
+  assert.deepEqual(
+    f.rows.get("O1")?.priorAttempts?.map((a) => a.attemptId),
+    ["att-w1"],
+  );
+});
+
+test("REV-004 a move cannot change the operation's project or key", async () => {
+  const f = fixture();
+  const row = f.rows.get("O1")!;
+  await assert.rejects(
+    move(f.store, row, { ...row, status: "claimed", projectId: "Q" }),
+    /identity/,
+  );
+  await assert.rejects(
+    move(f.store, row, { ...row, status: "claimed", operationKey: "O2" }),
+    /identity/,
+  );
+  assert.equal(f.rows.get("O1")?.status, "pending");
 });
 
 test("statuses only move forward", async () => {
