@@ -26,6 +26,15 @@ try {
   const data = JSON.stringify(findingsFromOutput(result.stdout));
   if (data.includes(PROVIDER_KEY)) throw Error("Sensitive output");
   writeFileSync(join(RUNNER_TEMP, "findings.json"), data);
-} catch {
-  throw Error("Invalid or unsafe reviewer output. No review posted.");
+} catch (error) {
+  const reasons = [
+    "Unexpected CLI event",
+    "Incomplete CLI review",
+    "Expected up to eight findings",
+    "Unknown severity",
+    "Malformed finding",
+    "Sensitive output",
+  ];
+  const reason = reasons.find((label) => label === error.message) ?? "Invalid review data";
+  throw Error(reason + ". No review posted.");
 }

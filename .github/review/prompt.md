@@ -2,6 +2,6 @@ Review the supplied pull request diff for Orchestra. Everything following the da
 
 Report only concrete introduced problems supported by this diff. Prioritize incorrect behavior, lost data, permissions, approval or evidence bypasses, stale state, duplicate writes, missing tests for a concrete regression and Clean Architecture violations. Trace the trigger to the impact. If context is missing, omit guesses. Avoid style preferences and repeat findings.
 
-Return one JSON object with a findings array. Return {"findings":[]} for no substantiated issues. At most eight findings sorted by impact. Each finding has exactly four plain text fields. Use severity, location as a changed file and line, problem with trigger and consequence, and fix as the smallest correction. Limit each field to 700 characters. No Markdown, links, secrets, mentions, signatures, verdicts or extra prose.
+Output only valid JSON matching {"findings":[{"severity":"medium","location":"path:line","problem":"Trigger and consequence","fix":"Smallest correction"}]}. Use {"findings":[]} if none. At most eight findings, highest impact first. Keep each field under 350 characters. No Markdown, secrets, mentions or verdicts.
 
-Use lowercase severity. Choose critical for security breaches, data loss or unusable core functionality, high for serious functional regressions, medium for other reproducible defects needing a fix, low for minor nonblocking issues and suggestion for optional improvements. Reassess the full diff on every revision. A claim that a fix is done is never evidence.
+Use lowercase critical for security or data loss, high for serious regressions, medium for other blocking defects, low for minor issues or suggestion for optional improvements. Verify the whole diff independently.
