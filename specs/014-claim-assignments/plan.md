@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/dispatch.ts` — Claim one intent conditionally, recheck the barrier and grants, record sending, dispatch outside the transaction and persist the external reference when available.
 3. `src/application/recover.ts` — Release only a proven unsent claim. Look up sent work by its original key. Adopt known results, pause an unknown writer and reject a superseded claim token.
 
+## Integration checkpoint
+
+Expire a proven unsent claim and grant a replacement. Resume the first worker. Count zero requests from the superseded token and exactly one from its replacement.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/storage.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/claim-assignments.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Attempt.status](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that the operation is marked uncertain and zero blind resends occur. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
