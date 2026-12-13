@@ -4,7 +4,7 @@
 
 | Record | Definition |
 | --- | --- |
-| Report | `kind`, `schemaVersion`, `assignmentId`, `attemptId`, `head`, `parentDigests`, `payload` |
+| Report | `kind`, `schemaVersion`, `runId`, `visitId`, `assignmentId`, `attemptId`, `eventId`, `snapshotDigest`, `head`, `parentDigests`, `requestedModel`, `actualModel`, `startedAt`, `finishedAt`, `status`, `payload` |
 | Report.kind | exactly requirements, plan, implementation, review, scores, test, bugs or final at version 1 |
 | Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
 | Accepted evidence | One empty review is accepted and remains distinguishable from no report. |

@@ -16,4 +16,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [007-approve-scope](007-approve-scope/spec.md) · Approve one requirements draft · W02a · [Offline decision and tests](../docs/SCOPE_APPROVAL.md)
 
-- [008-decode-reports](008-decode-reports/spec.md) · Validate specialist reports · W02b · implementation pending
+- [008-decode-reports](008-decode-reports/spec.md) · Validate specialist reports · W02b · [Offline decoder](008-decode-reports/contracts/behavior.md)
