@@ -22,7 +22,7 @@ function round(roundId: string, sourceGate: Gate, canonicalIds: string[]): Round
 }
 
 function request(roundId: string, sourceGate: Gate, ids: string[]): CorrectionRequest {
-  return { runId: "run", roundId, sourceGate, head: "H" + roundId, ids, verified: true };
+  return { runId: "run", roundId, sourceGate, head: "H" + roundId, ids };
 }
 
 test("US1 one review batch with two required ids charges one round once and one attempt each", async () => {
@@ -56,10 +56,11 @@ test("a repeated round id with a different batch conflicts and unresolved or unv
     kind: "held",
     unresolved: ["unknown"],
   });
-  assert.deepEqual(
-    await requestCorrection(h.deps, "P1", { ...request("2", "qa", ["Q1"]), verified: false }),
-    { kind: "held", unresolved: [] },
-  );
+  h.unverify("qa", "H3");
+  assert.deepEqual(await requestCorrection(h.deps, "P1", request("3", "qa", ["Q1"])), {
+    kind: "held",
+    unresolved: [],
+  });
   assert.deepEqual(await requestCorrection(h.deps, "P1", request("2", "qa", [])), {
     kind: "invalid",
   });

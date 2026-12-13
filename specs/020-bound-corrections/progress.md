@@ -23,3 +23,7 @@
 | T011–T012 | Spec Kit prerequisites, 182 tests including 6 correction tests, build and both demos passed. Removing the combined limit fails two tests.                                                                                                                                                                                                                                                                                                                                                             |
 
 **Evidence type** — Offline tests with fakes. A09 covers shared exhaustion. A11 covers aliases from 019. A12 covers one charge per round. Elapsed time and step limits stay separate. Next is the spec after 020 in the register.
+
+## Review · PR 22
+
+REV-001 MEDIUM: the request no longer carries a `verified` flag. `requestCorrection` asks the store through `tx.verified(projectId, runId, sourceGate, head)` whether a verified gate decision exists for that head, and holds the request otherwise. REV-002 LOW not changed: the suite has 6 top-level tests, as recorded.

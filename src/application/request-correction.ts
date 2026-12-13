@@ -12,6 +12,7 @@ export type Pause = Readonly<{ roundId: string; exhausted: Exhausted; history: r
 export type CorrectionTransaction = {
   history(projectId: string, runId: string): readonly Round[] | undefined;
   canonical(projectId: string, runId: string, id: string): string | undefined;
+  verified(projectId: string, runId: string, sourceGate: Gate, head: string): boolean;
   record(projectId: string, runId: string, round: Round): void;
   enqueue(projectId: string, intent: Intent): void;
   pause(projectId: string, runId: string, pause: Pause): void;
@@ -26,7 +27,6 @@ export type CorrectionRequest = Readonly<{
   sourceGate: Gate;
   head: string;
   ids: readonly string[];
-  verified: boolean;
 }>;
 export type Requested =
   | Readonly<{ kind: "charged" | "replay"; correction: Correction }>
@@ -44,8 +44,9 @@ export function requestCorrection(
     if (!history) return { kind: "not-found" };
     const resolved = request.ids.map((id) => tx.canonical(projectId, request.runId, id));
     const unresolved = request.ids.filter((_, i) => resolved[i] === undefined);
-    if (!request.verified || unresolved.length > 0) return { kind: "held", unresolved };
-    const { runId, ids, verified, ...rest } = request;
+    const verified = tx.verified(projectId, request.runId, request.sourceGate, request.head);
+    if (!verified || unresolved.length > 0) return { kind: "held", unresolved };
+    const { runId, ids, ...rest } = request;
     const charge = chargeRound(
       history,
       { ...rest, canonicalIds: resolved as string[] },
