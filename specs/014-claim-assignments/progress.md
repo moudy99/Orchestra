@@ -78,3 +78,10 @@
 | Finding | Resolution |
 | --- | --- |
 | REV-001 | The uncertain case is reopened after paused recovery. Status, attempt and key match the original record, there is one request, and it is project scoped. The suite now has 19 claim tests. |
+
+## PR 14 review 8
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | A lookup that throws is treated as an unknown outcome. Expired sending work becomes uncertain and pauses, and nothing is resent. Tested. The suite has 20 claim tests. |
+| REV-002 | The data model now names release to pending as the only backward step, allowed from claimed and from sending proven unsent. |
