@@ -348,6 +348,30 @@ test("reopened operations show status and references only and are project scoped
     { status: row?.status, attemptId: row?.attemptId, externalId: row?.externalId },
     { status: "acknowledged", attemptId: "att-w1", externalId: "ext-1" },
   );
+  assert.deepEqual(Object.keys(row ?? {}).sort(), [
+    "assignmentId",
+    "attemptId",
+    "claimExpiresAt",
+    "claimToken",
+    "externalId",
+    "operationKey",
+    "projectId",
+    "runId",
+    "status",
+    "visitId",
+  ]);
+  const leaky = fixture(
+    async () =>
+      ({
+        kind: "accepted",
+        externalId: "ext-2",
+        token: "secret-token",
+        body: "other project",
+      }) as DispatchOutcome,
+  );
+  await claimAndSend(leaky, "w1");
+  const stored = JSON.stringify(await leaky.store.get("P", "O1"));
+  assert.ok(!stored.includes("secret-token") && !stored.includes("other project"));
   assert.equal(await f.store.get("Q", "O1"), undefined);
   assert.deepEqual(await claim(f.store, f.guards, "Q", "O1", f.lease("w9")), {
     ok: false,

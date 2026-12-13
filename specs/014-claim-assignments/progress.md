@@ -57,3 +57,9 @@
 | REV-003 | A release keeps each prior attempt's id and status in `priorAttempts`. Tested. |
 | REV-004 | `move` refuses a change of project or operation key. Tested. |
 | REV-005 | A rejected lookup settles without resending. Tested. |
+
+## PR 14 review 5
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | The reopened operation is checked against the exact permitted field list. A provider reply carrying a token and unrelated text stores neither. |
