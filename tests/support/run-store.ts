@@ -62,7 +62,7 @@ export function runStore() {
 
 type JournalState = {
   runs: Map<string, RunState>;
-  events: JournalEvent[];
+  events: { key: string; event: JournalEvent }[];
   receipts: TransitionReceipt[];
 };
 export type FailurePoint = "state" | "events" | "receipt";
@@ -74,8 +74,7 @@ export function journalStore() {
   const key = (projectId: string, runId: string) => projectId + "/" + runId;
   const journal: Journal = {
     read: async (p, id) => state.runs.get(key(p, id)),
-    events: async (p, id) =>
-      state.events.filter((e) => e.runId === id && state.runs.get(key(p, id))),
+    events: async (p, id) => state.events.filter((e) => e.key === key(p, id)).map((e) => e.event),
     receipt: async (p, a, k) =>
       state.receipts.find((r) => r.projectId === p && r.actorId === a && r.requestKey === k),
     commit: async (expected, next, events, receipt) => {
@@ -93,7 +92,11 @@ export function journalStore() {
         write();
       };
       await step("state", () => draft.runs.set(key(next.projectId, next.runId), next));
-      await step("events", () => draft.events.push(...events));
+      await step("events", () =>
+        draft.events.push(
+          ...events.map((event) => ({ key: key(next.projectId, event.runId), event })),
+        ),
+      );
       await step("receipt", () => draft.receipts.push(receipt));
       if (state.runs.get(key(next.projectId, next.runId))?.version !== expected)
         return "version-conflict";
@@ -105,7 +108,7 @@ export function journalStore() {
     journal,
     seed: (run: RunState, events: JournalEvent[]) => {
       state.runs.set(key(run.projectId, run.runId), run);
-      state.events.push(...events);
+      state.events.push(...events.map((event) => ({ key: key(run.projectId, run.runId), event })));
     },
     failAt: (point: FailurePoint) => void (failAt = point),
     hold: () => {

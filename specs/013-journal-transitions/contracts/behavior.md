@@ -4,10 +4,10 @@
 
 This is the proposed boundary for W04a. It does not assert a public T3 API. The authoritative rule for `Transition.expectedVersion` is in the data model.
 
-| Case | Precondition | Action | Expected observation |
-| --- | --- | --- | --- |
-| US1 | a run at version 4 ends at event 9 | one accepted decision emits two events and a pending action | version 5 ends at event 11 with exactly one receipt and action |
-| US2 | two workers act on version 4 or a write fails midway | the losing transaction exits | no partial cursor, event, counter or reservation becomes visible |
+| Case | Precondition                                         | Action                                                      | Expected observation                                             |
+| ---- | ---------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| US1  | a run at version 4 ends at event 9                   | one accepted decision emits two events and a pending action | version 5 ends at event 11 with exactly one receipt and action   |
+| US2  | two workers act on version 4 or a write fails midway | the losing transaction exits                                | no partial cursor, event, counter or reservation becomes visible |
 
 **US3 · Commit ordering** — Each accepted change must have a contiguous history. Failed writes must leave no gap visible to a reader. Read from version 4 while the transaction is open, then retry after rollback. Observe either sequence 9 or 11, never an intermediate sequence 10.
 

@@ -59,15 +59,20 @@ export async function applyTransition(
   const { runId, expectedVersion, requestKey, digest, changes } = transition;
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || changes.length === 0)
     return { ok: false, reason: "invalid" };
-  const prior = await journal.receipt(ctx.projectId, ctx.actorId, requestKey);
-  if (prior) {
+  const replay = async (): Promise<TransitionResult | undefined> => {
+    const prior = await journal.receipt(ctx.projectId, ctx.actorId, requestKey);
+    if (!prior) return undefined;
     if (prior.digest !== digest || prior.runId !== runId)
       return { ok: false, reason: "key-conflict" };
     return { ok: true, version: prior.version, sequence: prior.sequence, replayed: true };
-  }
+  };
+  const conflict = async (): Promise<TransitionResult> =>
+    (await replay()) ?? { ok: false, reason: "version-conflict" };
+  const prior = await replay();
+  if (prior) return prior;
   const state = await journal.read(ctx.projectId, runId);
   if (!state) return { ok: false, reason: "not-found" };
-  if (state.version !== expectedVersion) return { ok: false, reason: "version-conflict" };
+  if (state.version !== expectedVersion) return conflict();
   const events: JournalEvent[] = [];
   let cursor = state.cursor;
   for (const [index, change] of changes.entries()) {
@@ -84,6 +89,6 @@ export async function applyTransition(
     sequence: next.sequence,
   };
   const outcome = await journal.commit(expectedVersion, next, events, receipt);
-  if (outcome === "version-conflict") return { ok: false, reason: "version-conflict" };
+  if (outcome === "version-conflict") return conflict();
   return { ok: true, version: next.version, sequence: next.sequence, replayed: false };
 }
