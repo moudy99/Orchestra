@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/domain/settlement.ts` — Evaluate eligibility again against current head, attempt, barrier and required evidence. Return a legal outcome or quarantine reason. Never accept a model-supplied next cursor.
 3. `src/application/run.ts` — Settle the attempt, save the delivery receipt, link evidence and append the decision and permitted next intents atomically. Race a cancellation and a duplicate reply against commit.
 
+## Integration checkpoint
+
+Interrupt immediately after the transition commits. Replay with the same evidence and count one receipt, one artifact link and one next intent.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/storage.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/accept-results.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Settlement.sourceEventId](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that no next work opens and staged evidence is recoverable. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
