@@ -23,3 +23,7 @@
 | T011–T012 | Spec Kit prerequisites, 170 tests including 10 join tests, build and both demos passed. Removing the active-attempt check fails a test.                                                                                                                                                                                                                                                                                                              |
 
 **Evidence type** — Offline tests with fakes. A10 covers duplicates, restarts and one join. A14 covers cancellation and selective retry. Next after merge is 019-validate-defects.
+
+## Review · PR 19
+
+REV-001 MEDIUM: `retrySlot` refuses a cancelled slot with `cancelled` and keeps the flag, so a retry cannot reopen a cancelled assignment or complete the join. The US2 test now retries the cancelled UI slot and delivers the new attempt, and both are refused. REV-002 LOW: the test store reads and clears the crash flag when each transaction starts, so only that transaction can crash. 10 join tests.

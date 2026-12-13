@@ -25,7 +25,7 @@ export type Joined =
     }>;
 export type Retried =
   | Readonly<{ ok: true; group: TestGroup }>
-  | Readonly<{ ok: false; reason: "unknown-slot" | "completed" | "same-attempt" }>;
+  | Readonly<{ ok: false; reason: "unknown-slot" | "completed" | "cancelled" | "same-attempt" }>;
 
 export function splitGroup(
   groupId: string,
@@ -95,7 +95,8 @@ export function retrySlot(group: TestGroup, assignmentId: string, attemptId: str
   const slot = Object.hasOwn(group.slots, assignmentId) ? group.slots[assignmentId] : undefined;
   if (!slot) return { ok: false, reason: "unknown-slot" };
   if (!outstanding(group).includes(assignmentId)) return { ok: false, reason: "completed" };
+  if (slot.cancelled) return { ok: false, reason: "cancelled" };
   if (slot.attemptId === attemptId) return { ok: false, reason: "same-attempt" };
-  const slots = { ...group.slots, [assignmentId]: { attemptId, cancelled: false } };
+  const slots = { ...group.slots, [assignmentId]: { ...slot, attemptId } };
   return { ok: true, group: { ...group, slots } };
 }
