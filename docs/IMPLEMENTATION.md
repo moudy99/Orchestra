@@ -10,6 +10,7 @@ Use this document to turn a work package into a small engineering spec. It speci
 | Persistence, file handoffs, Git or crash recovery | [Storage and transactions](implementation/storage.md) | Prove one command receipt, event and planning intent commit together |
 | T3, editor, views or Windows lifecycle | [Host and presentation](implementation/host.md) | Verify the minimum T3 capabilities with two fake roles |
 | A feature from the backlog | [Implementation order](implementation/build.md) | Select one change, its files, dependency, tests and stop condition |
+| Implementation quality | [Coding guidelines](implementation/coding.md) | Locate the rule owner and write the first observable failing test |
 
 ## Design choices
 

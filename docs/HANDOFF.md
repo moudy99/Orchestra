@@ -1,12 +1,14 @@
 # Project handoff
 
-**For an implementation agent** · Start with [the blueprint](IMPLEMENTATION.md) and [the first pull request](implementation/build.md). The reference transactions and interfaces are design examples. Preserve the offline demo and do not install a second execution owner.
+**For an implementation agent** · Read [the product plan and spec breakdown](FULL_PLAN.md#specification-backlog), [blueprint](IMPLEMENTATION.md), [coding rules](implementation/coding.md) and [worked Spec Kit example](implementation/build.md#worked-decomposition-of-w02a). The reference transactions and interfaces are design examples. Preserve the offline demo and do not install a second execution owner.
 
 **Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
 **Planning branch · `docs/orchestra-product-plan`** · Read [the product boundaries](FULL_PLAN.md#product-boundaries) and [W01–W15 with A01–A25](DELIVERY.md). This is a pre-specification roadmap. No new spec number is reserved. The packaged desktop and server manifests both reported 0.1.15. The actual connected server, composer registration, human approval and workflow retry semantics still require the [host proof](FULL_PLAN.md#host-proof).
 
-**Next step** · Run `git status --short --branch` and read [001 T003](../specs/001-t3-integration/tasks.md). Capture the connected server and compare it with the matching source before the disposable-profile experiment. Independently, W02 can start with rejecting approval of a superseded draft in a fixture. Keep the installed host unchanged.
+**Planning verification · 2026-12-13** · Checked the order of 31 backlog entries across 15 work packages and coverage of A01–A25. The example TypeScript compiled, the approval and score examples ran on fixtures, and the 14-table SQLite draft opened in memory with clean integrity and foreign-key checks. The planning branch passed 26 tests, build and both demos before incorporating the review gate. These checks establish design consistency only.
+
+**Next step** · Run `git status --short --branch` and read [001 T003](../specs/001-t3-integration/tasks.md). Capture the connected server and compare it with the matching source before the disposable-profile experiment. Independently, W02a can start with rejecting approval of a superseded draft in a fixture. Keep the installed host unchanged.
 
 | Work | Branch | Next action |
 | --- | --- | --- |

@@ -6,6 +6,8 @@ This is an ordered backlog for discussion. It creates no new specs. W identifier
 
 ## Start here
 
+Select a [proposed spec](FULL_PLAN.md#specification-backlog) within a work package. Follow the [Spec Kit procedure](implementation/build.md#turn-one-row-into-one-spec-kit-feature) to assign its stories, dependencies, files and tests.
+
 1. Read the [host proof](FULL_PLAN.md#host-proof) and resume the unfinished [001 tasks](../specs/001-t3-integration/tasks.md). Capture the actual connected server, investigate a supported registration route and record an honest verdict. Do not change the installed app to force a demonstration.
 2. Independently strengthen the offline contracts in W02. Start with a stale approval test and a stale head test using the real adapter boundary. Keep the proven v1 examples running. No live credentials are needed.
 3. Select the execution owner only after the W01 experiments. Build one end-to-end slice from a user-approved fixture through one isolated change to the saved report before generalizing the editor. Use a disposable repository. Introduce a real provider only after the fake can replay disconnects, errors and retries.

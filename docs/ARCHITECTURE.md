@@ -1,6 +1,6 @@
 # Clean Architecture in Orchestra
 
-This guide describes the present code. The [implementation blueprint](IMPLEMENTATION.md) specifies the target modules, dependency rules, adapter choices and rollout.
+This guide describes the present code. The [implementation blueprint](IMPLEMENTATION.md) specifies the target modules, dependency rules, adapter choices and rollout. Use the [coding guidelines](implementation/coding.md) for examples and review criteria.
 
 The inner code answers one question at a time. Can this result advance the workflow? Which issue needs a fix? Is another model eligible? The answers must be testable on a machine with no T3 installation.
 

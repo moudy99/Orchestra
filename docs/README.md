@@ -12,6 +12,8 @@
 | Durable state | [Transactions, SQL and recovery](implementation/storage.md) | Data ownership, migrations or Git effects change |
 | Host and UI | [T3, presentation and Windows](implementation/host.md) | Integration or UI responsibilities change |
 | Implementation sequence | [First PR and build order](implementation/build.md) | A dependency or handoff changes |
+| Spec Kit breakdown | [Proposed specifications](FULL_PLAN.md#specification-backlog) · [Worked feature](implementation/build.md#worked-decomposition-of-w02a) | A feature splits, moves or gains a prerequisite |
+| Coding standards | [Coding and review guidelines](implementation/coding.md) | A boundary, convention, contract or verification rule changes |
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
 | Role library | [Agents, prompts and skills](../templates/full-team/README.md) | Role instructions or skill bindings change |
 | Contributor tools | [Developer setup](DEVELOPMENT.md) | A command, skill or toolchain changes |

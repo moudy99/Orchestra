@@ -2,9 +2,9 @@
 
 [Documentation index](README.md) · [Handoff](HANDOFF.md) · [Delivery sequence and acceptance tests](DELIVERY.md) · [Existing specs](../specs/README.md)
 
-**Building Orchestra?** Start with the [implementation blueprint](IMPLEMENTATION.md). It maps this plan to files, interfaces, transaction boundaries, storage, UI components and an [ordered first change](implementation/build.md).
+**Building Orchestra from this file?** Read [the decisions below](#engineering-decisions), select one row from [the proposed specs](#specification-backlog), then use the [Spec Kit instructions](implementation/build.md) and [coding guidelines](implementation/coding.md). The [implementation blueprint](IMPLEMENTATION.md) maps each behavior to source files and runtime boundaries.
 
-**Product plan · 12 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) breaks it into independently testable changes. Its work IDs are stable references for future specs. They reserve no branch numbers.
+**Product plan · 13 December 2026 · Before specification.** This document describes what a team should be able to deliver, the decisions that protect users, and the evidence needed to ship. The [delivery guide](DELIVERY.md) groups the changes and defines acceptance cases. Its work IDs are stable references for future specs. They reserve no branch numbers.
 
 A developer installs Orchestra once, opens their existing T3 project, chooses **Orchestra → Full Team** beside the model picker and describes a feature. They clarify the scope once, approve a specific draft, then follow real work in the thread. Every specialist receives the relevant evidence from the previous step. The developer finishes with a local, reviewed, tested change and a report that explains what was delivered, what remains uncertain and where to find the evidence.
 
@@ -230,7 +230,7 @@ Use a unique effect key per logical external operation. A retry of the same prop
 | Cancelling | Set a durable cancellation barrier, request worker stop, reconcile writes | No new dispatches and an accounting of interrupted work |
 | Completed, cancelled or failed | Read evidence, export or create a distinct run | Immutable terminal outcome. Rerun has a new identity and references its predecessor. |
 
-Every command carries a request ID, run ID where assigned, expected state version, actor and typed payload. Persist a normalized request digest with the outcome. An identical retry returns the previous answer. A reused key with a different payload is rejected. If a second tab operates on an old version, return the current version and let the user refresh. Never silently apply an old approval or resume to a newer question.
+Every command carries a request ID, run ID where assigned, expected state version where applicable and typed payload. Bind the actor from the authenticated session. Reject any client attempt to supply that identity. Persist a normalized request digest with the outcome. An identical retry returns the previous answer. A reused key with a different payload is rejected. If a second tab operates on an old version, return the current version and let the user refresh. Never silently apply an old approval or resume to a newer question.
 
 | Command or event | Required check | Persisted outcome |
 | --- | --- | --- |
@@ -383,3 +383,159 @@ Offer an opt-in local diagnostic bundle with host and Orchestra versions, capabi
 | Second host | A demonstrated T3 experience and a separate request | Keep host code isolated. Evaluate consolidation only with a second working integration. |
 
 Use the [delivery sequence](DELIVERY.md) to select the next bounded change. A decision record should include alternatives, observed evidence, consequences, rollback and which requirements it changes.
+
+## Engineering decisions
+
+These are the defaults for implementation proposals. A model starting with an empty conversation should carry these decisions into its technical plan. Record evidence and impact before changing one. A capability marked unproved stays disabled in production. The product is a Windows integration for T3 Code first. Generalizing the product to other applications is outside this release.
+
+| Decision | Build against this assumption | Evidence that would change it |
+| --- | --- | --- |
+| D01 · Distribution | A separate per-user installer owns Orchestra. The supported host offers a composer contribution, navigation, trusted project context, exclusive submit handling and removal. Treat this as a hypothesis until verified. | If even one mandatory surface is absent, document the exact upstream capability required. Defer the affected user journey. Only a separate product decision can accept another experience. |
+| D02 · Source structure | Keep the existing strict TypeScript project and v1 replay. Establish seams as individual use cases need them. A domain decision takes plain data and returns an explicit result. | Split a build only for a demonstrated execution boundary, such as React in a host-supplied browser context or incompatible host module loading. |
+| D03 · Durability | Compare the T3 workflow candidate against the transaction and interruption tests. Use one selected owner for each run. A local owner requires supported dispatch, recovery and user identity. | Failed host durability plus proven host operations permits a local Node process and SQLite. If neither qualifies, the simulator remains the only supported execution path. |
+| D04 · Policy | The compiler selects legal edges. The domain selects an outcome from verified evidence. The application commits the corresponding transition. | A new decision type requires fixtures for every outcome, bounds for repeated edges and a migration decision for active snapshots. Model prose never defines an edge. |
+| D05 · Storage | Journal and state belong to one transaction owner. Immutable artifacts store large evidence. Git owns revision truth. Read models are rebuildable. | A host unable to correlate an artifact, writer or accepted result safely cannot own that operation. Recovered evidence must be attributable to the original run. |
+| D06 · Provider access | Resolve the configured T3 instance and model at start and recheck grants at dispatch. Keep credential material with the provider. A model switch starts a distinct attempt. | If the adapter cannot prove target identity, restrict tools, or deliver a separate system prompt when required, expose the missing capability before sending private context. |
+| D07 · User interface | Prefer the host's supported UI conventions. React components consume projections. Use React Flow as an editor surface where supported. Give keyboard users an equivalent list. | If native contribution permits only host-defined components, bind the same commands and views through those controls. Preserve the acceptance cases. |
+| D08 · Write authority | One isolated writer per mutable workspace. The starter workflow produces local evidence and commits. The user decides publication separately. | A different Git policy, remote execution or automatic publishing requires its own authority, review, recovery and user consent design. |
+| D09 · Scope of automation | Orchestra coordinates product roles inside the chosen project. Contributor GitHub Actions check changes to Orchestra itself. Spec Kit is a development aid. | Keep their settings separate. A CI key, reviewer threshold, timeout, model or merge rule must never become a user's project setting. |
+
+### How one run crosses the layers
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as T3 contribution
+    participant App as Application
+    participant Rules as Domain
+    participant Store as Selected run owner
+    participant Worker as Authorized adapter
+    User->>UI: Select Full Team and send feature
+    UI->>App: Start with request ID and saved revision
+    App->>Rules: Validate snapshot and grants
+    Rules-->>App: First allowed visit
+    App->>Store: Commit run, receipt and interview intent
+    Store-->>UI: Project committed state
+    App->>Store: Claim interview attempt
+    App->>Worker: Dispatch with scoped inputs
+    Worker-->>App: Correlated requirements evidence
+    App->>Rules: Validate draft and unresolved questions
+    App->>Store: Commit question and draft digest
+    Store-->>UI: Show exact draft
+    User->>UI: Approve or revise
+    UI->>App: Answer with question, digest and expected version
+    App->>Rules: Check actor and current subject
+    alt valid approval
+        App->>Store: Close once and queue plan atomically
+    else valid revision request
+        App->>Store: Close once and queue a new interview
+    else stale or unauthorized
+        App-->>UI: Reject without scheduling work
+    end
+```
+
+The participant named Store sends committed projections through the application subscription. It cannot call UI code. The external worker begins only after an intent exists. Failed client requests can be retried with the original ID. An external write with no acknowledgement takes the separate reconciliation route.
+
+### Ownership at the hard boundaries
+
+| Boundary | Input and authority | Changes that must stay together | What survives a restart |
+| --- | --- | --- | --- |
+| Publish workflow | Validated author document, assets, project and expected parent | Allocate one immutable revision and store its execution digest. Advance the library pointer only if the expected parent still matches. | Old revisions, references and execution assets remain readable. Unpublished draft changes never affect a run. |
+| Start | Authenticated project, thread, request key, selected revision, grants and observed baseline | Reserve the key, run, snapshot, opening event and first intent. No network calls inside this transaction. | A second Send with the same key returns the original run even when the first reply was lost. |
+| Human decision | Open question, actor, run version, draft digest and choice | Close question, record decision and receipt, update cursor and queue exactly one next operation. | Two tabs cannot schedule two plans. A changed draft requires another approval. |
+| Worker result | Known source and attempt, expected assignment, report contract, input hashes, actual binding and revision | Link verified evidence, record source receipt, settle attempt and advance only when the gate is complete. | Late attempts and duplicate events remain attributable. A file present without a committed link cannot advance work. |
+| Correction | Accepted canonical issue IDs, head, prior rounds and remaining limits | Allocate one round, charge the involved limits, persist reason and create a planning intent. | A renamed issue, restart or fallback cannot reset its allowance. A refused round consumes no counters. |
+| Implementation | Expected parent, authorized files, verified proposed tree, writer lease and operation key | Persist intended effect before Git. After Git, record observed parent, tree and head. Invalidate prior head-specific clearance. | Reconcile a lost acknowledgement against the branch. Never infer a successful commit from a model message. |
+| Parallel join | Frozen assignments, group and reviewed head | Accept a member once. The transaction that fills the last missing slot alone creates the Staff validation intent. | A late, duplicated or foreign-head result never completes the group. Completed siblings are retained on retry. |
+| Completion | Current revision, criteria, accepted issue ledger, tester set and verified evidence index | Link the final report and record the terminal outcome together. | A missing artifact pauses finalization. If removed later, show evidence unavailable without rewriting historical events. |
+
+### Full Team as an executable acceptance fixture
+
+Use this synthetic example for end-to-end tests. H0 through H3 stand for real Git object IDs in integration tests. D1 and D2 stand for hashes of distinct requirements. A UI screenshot or final chat sentence alone is insufficient evidence.
+
+**Request** — “Let me rename a saved workflow.” The Analyst discovers whether names may collide, what happens to active runs and how to handle an edit in another window. The user confirms three criteria. C1 trims names and rejects blank values. C2 prevents a duplicate in the same project, even after normalization. C3 preserves links from existing run history and rejects stale saves. Keep the rename within the current project. Do not add sharing, folder moves or permission changes.
+
+| Visit or interruption | Expected durable evidence | Next eligible action and forbidden shortcut |
+| --- | --- | --- |
+| D1 leaves collision handling open | Requirements revision, unresolved item and question Q1 | Request clarification. Approval fails while unresolved. |
+| D2 answers the question | New digest and Q2 with C1–C3. D1 remains inspectable. | Reject a late D1 approval. Accept D2 from the right user once. A retry returns the existing receipt. |
+| Plan at H0 | P1 maps each criterion to paths, checks and an undo step. | Permit only the planned workspace. A proposal to add cloud sync requires a new scope decision. |
+| Implement H0 → H1 | Expected parent and observed tree, checks, changed paths, linked P1 | Review the actual H1 diff. Disconnect after commit and prove recovery does not produce another commit. |
+| Review H1 | R1 permits a duplicate on case change. R2 suggests clearer help text. Staff scores R1 at 8 and R2 at 5. | Send only R1 as required work. Preserve R2 as advisory. A batch missing R2's decision must pause. |
+| Plan and implement H1 → H2 | P2 targets R1 and its reproduction. Verified H2. Counters show one review round and one total round. | Review H2 and recheck R1. No direct jump to QA. |
+| Review H2 clears | Reviewer records successful recheck and no new findings. Staff accounts for the empty set. | Open a test group for H2. Record required Functional, UI/UX and Regression members. |
+| Test H2 | Functional and UI/UX independently reproduce a stale save. Regression reports a pre-existing issue. | Wait for all members. A replay from H1 cannot fill a missing slot. Merge the two observations into B1 with both sources. |
+| Staff validates | B1 is valid under C3. B2 is invalid with baseline evidence. | P3 receives B1 even if its impact is minor. If B2 remains uncertain, require adjudication before advancing. |
+| Implement H2 → H3 | H3 verified with P3. Review rounds 1, QA rounds 1, total 2. | Review H3, recheck earlier fixes, then run every required tester at H3. Old H2 results are historical. |
+| H3 tests | Simulate one confirmed quota refusal before work. Use an allowed alternate for that assignment. | Preserve successful siblings. Reject a late primary result. A denied tool or uncertain write cannot start fallback. |
+| Final report | C1–C3 each point to H3 evidence. B1 and R1 have rechecks. R2 and B2 retain reasons. Index verifies. | Close once. A replay yields the same result, no extra call and no publication. |
+
+**Negative version of the fixture.** Reintroduce B1 under a different title after two charged attempts. Supply the same failing criterion and reproduction. If identity is established, show the existing history and refuse another correction. If the match is ambiguous, require a decision. The outcome must never silently become completed. Repeat with an exhausted shared correction allowance and with a cancelled writer still holding a lease.
+
+### Code guidelines for every implementation plan
+
+1. Start with an observable failing example and choose the smallest existing public entrypoint that can prove it. Retain v1 compatibility fixtures while introducing new contracts. Explain a deliberate behavior change in the spec.
+2. Keep authorization, identity, coverage, scoring and budget decisions explicit. Use plain domain values and small named functions. Put orchestration of reads and writes in application use cases, decoding at adapters and dependency wiring at entrypoints.
+3. Require strict TypeScript, exhaustive handling of tagged outcomes, immutable inputs across boundaries and typed failures. Pass a clock, IDs and grants as inputs where needed. Avoid global services, a universal agent class, unchecked casts and catch-all retries.
+4. A view can request a command and render its committed result. A worker can return evidence. An adapter can translate facts. Only the selected owner may serialize a state change. Recheck business rules in the application even when the UI disabled a button.
+5. For every durable change, specify the schema version, migration, idempotency key, competing writer behavior, interruption point and recovery test. A persistent schema without a tested upgrade plan is incomplete.
+6. Keep each change reviewable and independently reversible. Update the canonical document and evidence in the same change. Use the [coding and review rules](implementation/coding.md) for examples, import restrictions, failure handling, testing and merge criteria.
+
+## Specification backlog
+
+Each row is a proposed independently demonstrable change. Use the **ID** as a traceability key, never as a reserved branch number. W01 continues the existing [integration investigation](../specs/001-t3-integration/tasks.md). For new work allocate the next free number from the current repository. Read the corresponding [work package and acceptance case](DELIVERY.md), [engineering decisions](#engineering-decisions), [technical recipe](implementation/build.md) and [coding rules](implementation/coding.md). An author can split a row further if it contains two independently shippable behaviors. Retain its ID and give each child its own test and predecessor.
+
+**Order of operations.** Start the capability investigation and offline approval independently. Follow the **After** column for prerequisites. An emulated predecessor can unlock a fixture test only. Passing a fixture cannot unlock native registration, live tools, a real install or a production compatibility claim. No feature may silently reinterpret an unproved capability. An ID in the A column identifies an acceptance case to exercise, sometimes only the portion owned by that row.
+
+### Host evidence and trustworthy records
+
+| ID and candidate | After | User-visible behavior and scope | Proof needed before closing |
+| --- | --- | --- | --- |
+| W01a · Composer contribution | Existing 001 evidence | An installer author can identify the exact Windows desktop and connected server, register one inert action beside model selection and remove it. No execution engine. | A01–A02. Compare existing and new threads before and after restart. Record unsupported if official registration is missing. Demonstrate normal chat still works. |
+| W01b · Session authority | Existing 001 evidence | A developer can determine whether two restricted roles can run with separate prompts and models, return attributable outputs and obtain a genuine human answer. | A03, A04, A17. Try an unauthorized answer, denied tool, changed binding and interrupted effect. Record observed behavior per capability and select or reject a durable owner. |
+| W02a · Scope approval | Independent | A project owner can approve the displayed draft, revise with feedback or see why an answer was rejected. Stop at the next recorded intent. | A04, A05. D1 cannot approve D2. Two identical D2 replies yield one planning intent. Conflicting reuse and wrong actor leave state unchanged. |
+| W02b · Trusted reports | Independent | A user can identify the exact assignment, model, revision and source of a report. Reject missing or foreign evidence before it affects a gate. | A05, A09, A10. Decode every report kind with a valid sample, invalid shape and valid-looking wrong context. Preserve the v1 replay. |
+| W03a · Immutable reports | W02b | A role can save structured results and their readable Markdown with input links, even when a prior visit used the same filename. | A06, A16. Interrupt after staging and again after rename. Earlier bytes survive. No partially written document satisfies a required handoff. |
+| W03b · Scoped reading | W03a | Each specialist receives only authorized project artifacts required by its step. A user can inspect missing evidence. | A06, A16, A17. Change one parent digest, redirect a path, remove access and embed a false permission instruction. No unauthorized content reaches the next role. |
+
+### Reliable execution
+
+| ID and candidate | After | User-visible behavior and scope | Proof needed before closing |
+| --- | --- | --- | --- |
+| W04a · Start and replay | W02a, W03a | Send a saved workflow once, disconnect and retrieve the same run with the original revision, actor, policy, baseline and first queued assignment. | A07. Race two sends. Lose one response. Restart and reuse the key with a changed request. Exactly one original run and zero unexpected calls. |
+| W04b · Dispatch and receipt | W04a, W01b for live | Track a pending assignment through claim, dispatch, acknowledgement, result and acceptance. Reconcile uncertain delivery. | A08. Inject a crash on both sides of each external call. Verify operation identity, attempt count and final evidence. Never repeat an unverified write. |
+| W04c · Stop and recover | W04b | Pause, inspect and resume at the last verified cursor, or cancel permanently. Show unsettled work while stopping. | A14. Cancel during a write and pause during parallel testing. No new dispatch after the barrier. Late events cannot reopen a terminal run. |
+| W05a · Review disposition | W02b, W04a | Staff scores each review finding and sends one batch of qualifying IDs to planning. Show lower-scored items as advisory. | A09. Exercise 5, 5.1, mixed scores, empty input, duplicate and omitted IDs. Unknown coverage pauses. |
+| W05b · Tester groups | W04b, W05a | Wait for each required tester on one reviewed head. Keep independent evidence and merge aliases only with evidence. | A10, A11. Compare one and three testers, out-of-order results, replay, stale head, absent member, unresolved defect, valid minor defect and invalid duplicate. |
+| W05c · Finite corrections | W05a, W05b, W04c | Show why a correction may proceed or must stop. Preserve charges across provider changes, restarts, alias changes and return paths. | A12. Reach each limit alone and in combination. The first refused round schedules no work and never marks a run complete. |
+| W06a · Role preflight | W01b, W04a | A user sees the effective system prompt source, ordered skills, access, requested model and data destination for each step. Missing requirements prevent dispatch. | A03, A17. Resolve a role reused at two steps. Deny a required tool and try a malicious embedded instruction. Confirm no permission widening or outbound data. |
+| W06b · Capacity fallback | W06a, W04b | When verified capacity runs out, continue the affected assignment with the next permitted distinct binding and show the reason. | A13, A17. Test a duplicate alternate, exhaustion, denied access, lost connection after writing and an unauthorized destination. Count all attempts. |
+
+### First complete team
+
+| ID and candidate | After | User-visible behavior and scope | Proof needed before closing |
+| --- | --- | --- | --- |
+| W07a · Requirements interview | W02a, W03b, W04c, W06a | Clarify missing decisions, preserve answers, compare drafts and obtain a user decision. No changes to the repository. | A04. Reopen mid-question, revise twice, reject stale approval, confirm in another tab. Show original and changed criteria. |
+| W07b · Actionable plan | W07a | Receive a versioned Markdown plan covering every criterion and every required finding in the current batch. | A06. Attempt a dependency cycle, omitted ID, invented scope and interrupted save. Only verified, complete plans can authorize implementation. |
+| W08a · Isolated workspace | W04c, W07b | Preview intended baseline and write scope. Work in an isolated repository location while preserving existing user files. | A15. Dirty project, moved root, concurrent writer, unexpected file and changed parent leave original work intact. |
+| W08b · Verified commit | W08a, W04b | Obtain one attributable local commit with a diff, parent, tree and check results. Retain incomplete work for inspection. | A08, A14, A15. Fail a hook and lose acknowledgement after commit. Adopt only the proven effect. No push or automatic cleanup of unknown changes. |
+| W09a · Review and repair | W08b, W05c, W06b | Review changes against the agreed baseline, score, replan the accepted set, implement and re-review every new head. | A09, A12, A13. Run the H1–H2 segment of the acceptance fixture. A previous result cannot clear a new commit. |
+| W09b · Test and report | W09a | Run independent tests, validate defects, loop valid bugs through the entire correction path and deliver a final evidence index. | A10–A17. Reproduce the H2–H3 segment, corrupt the index before closing and prove recovery. Verify advisory and invalid findings remain inspectable. |
+
+### Authoring, T3 surfaces and delivery
+
+| ID and candidate | After | User-visible behavior and scope | Proof needed before closing |
+| --- | --- | --- | --- |
+| W10a · Revision format | W02b | A maintainer can duplicate the built-in team, rename a role, override a step and preserve old revisions. | A18. Round-trip the starter, compare v1 outcomes and preserve execution digest under layout-only edits. |
+| W10b · Safe branching | W10a, W05c | A maintainer can define report mappings, decisions, bounded repeats, split groups and joins and see a precise validation error. | A19. Reject each malformed route at the affected field or edge. Compare accepted and refused transitions to the Full Team corpus. |
+| W11a · Saved workflows | W10b | Search, create, duplicate, rename, archive, restore, compare, import and export with project boundaries. | A18, A20, A22. Two editors conflict. Preserve the winning revision and offer a copy. Export no credentials. Active and historical runs retain old content. |
+| W11b · Team designer | W11a | Edit names, prompts, skills, tools, models, fallback order and steps using a keyboard-accessible list and graph. Preview using fake outcomes. | A18–A20. Recover unsaved edits after reload. Undo a deletion with edges. Make the same edit through each surface and compare the resulting document. |
+| W12a · Composer control | W01a positive, W09b, W11b | Toggle Orchestra, choose Full Team, create a workflow and return to the same draft. Switch off without cancelling work. | A01, A02, A20. Verify original chat text, attachments, focus, Enter behavior, single submission and removal in the official host. |
+| W12b · Live conversation | W12a | Follow named specialists, actual model changes, questions and final replies in the original conversation. | A03, A21. Deliver a delayed primary result during fallback and two simultaneous tester streams. Preserve the user's ordinary model selection. |
+| W13a · Workflow and evidence | W12b | Inspect each visit, correction counter, branch decision, blocked join and linked report. Answer once across Chat and Workflow. | A16, A21. Disconnect, reorder events and rebuild projections. Verify the same cursor, head and open question in both views. |
+| W13b · History and privacy | W13a | Reopen prior snapshots, filter, rerun with consent, preview redactions, export and remove eligible local evidence. | A22, A23. Archive the source workflow, revoke access, preview export and request removal of an active run. Verify no cross-project disclosure. |
+| W14a · Install and repair | W01a positive, W12a | A Windows user installs once, gets one contribution and can repair an interrupted registration without developer tools. | A01, A02, A24. Exercise clean, repeat and failed installs. Compare normal chat, sessions, update channel and pre-existing settings. |
+| W14b · Upgrade and remove | W14a, W13b | Upgrade either product independently, recover interrupted migration and remove only owned files while preserving user choices. | A24, A25. Prove rollback, unsupported pairing, saved reports, ordinary chat, active session and dirty project preservation. |
+| W15a · Release qualification | W09b, W13b, W14b | An authorized pilot user completes the entire journey on each claimed pairing. A maintainer can decide whether distribution is justified. | Review A01–A25 and the authorized pilot. Publish a compatibility verdict with evidence, limitations and rollback steps. Distribution requires separate approval. |
+
+**Where to begin.** W02a is the first independent implementation spec. W01a and W01b extend existing research. W02b can proceed independently using the supplied template. Do not start by creating an empty tree of controllers, handlers or repositories. The [build instructions](implementation/build.md) show the exact files and decisions for the first slice and the order of subsequent adapters.
