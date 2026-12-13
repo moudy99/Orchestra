@@ -13,6 +13,9 @@ export function output(key, value) {
   appendFileSync(process.env.GITHUB_OUTPUT, key + "=" + value + "\n");
 }
 
+const retryable = (status) => status === 429 || status >= 500;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function api(
   path,
   payload,
@@ -20,20 +23,29 @@ export async function api(
   token = process.env.GITHUB_TOKEN,
 ) {
   const env = process.env;
-  const response = await fetch(
-    env.GITHUB_API_URL + "/repos/" + env.GITHUB_REPOSITORY + "/" + path,
-    {
-      method,
-      headers: {
-        Authorization: "Bearer " + token,
-        Accept: "application/vnd.github+json",
-      },
-      body: payload ? JSON.stringify(payload) : undefined,
-    },
-  );
-  if (!response.ok)
-    throw Error("GitHub returned " + response.status + " for " + method + " " + path.split("/")[0]);
-  return response.json();
+  const attempts = method === "POST" ? 1 : 5;
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt >= attempts;
+    let response;
+    try {
+      response = await fetch(env.GITHUB_API_URL + "/repos/" + env.GITHUB_REPOSITORY + "/" + path, {
+        method,
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/vnd.github+json",
+        },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+    } catch (error) {
+      if (last) throw error;
+    }
+    if (response?.ok) return response.json();
+    if (response && (last || !retryable(response.status)))
+      throw Error(
+        "GitHub returned " + response.status + " for " + method + " " + path.split("/")[0],
+      );
+    await pause(Number(env.GITHUB_RETRY_MS ?? 2000) * 2 ** (attempt - 1));
+  }
 }
 
 export async function checksPassed(requireReview = false) {
