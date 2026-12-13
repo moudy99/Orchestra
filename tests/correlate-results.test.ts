@@ -276,3 +276,19 @@ test("an unattributed delivery is not recorded and can be attributed once its di
     "current",
   );
 });
+
+test("an invalid report without a matching dispatch is not recorded", () => {
+  const { tx, records } = fixture();
+  for (const [source, ref] of [
+    ["unknown", "T2"],
+    ["S1", "unknown"],
+  ]) {
+    const result = classifyResult(
+      tx,
+      "P1",
+      delivery(event({ ...report(), extra: 1 }, source, "E7", ref)),
+    );
+    assert.deepEqual(result.disposition, { kind: "invalid", path: "$" });
+  }
+  assert.equal(records.size, 0);
+});
