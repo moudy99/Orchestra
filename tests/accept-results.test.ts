@@ -139,8 +139,6 @@ function fixture(options: { stage?: Staged | Error; interruptAfterCommit?: boole
               : undefined,
           barrierOpen: () => draft.barrierOpen,
           head: () => draft.head,
-          quarantine: (s) =>
-            draft.settlements.set(key(s.projectId, s.sourceId, s.sourceEventId), s),
           commit: (change) => {
             const s = change.settlement;
             draft.settlements.set(key(s.projectId, s.sourceId, s.sourceEventId), s);
@@ -222,18 +220,25 @@ test("A08 a missing evidence file opens no next work", async () => {
   const result = await receiveResult(deps, "P1", delivery());
   assert.equal(result.kind, "quarantined");
   assert.ok(result.kind === "quarantined");
-  assert.equal(result.settlement.reason, "missing-evidence");
+  assert.equal(result.reason, "missing-evidence");
+  assert.equal(world().settlements.size, 0);
   assert.equal(world().events.length, 0);
   assert.equal(world().operation.status, "acknowledged");
   assert.deepEqual(world().links, []);
 });
 
-test("a staging failure is quarantined instead of thrown", async () => {
-  const { deps, world } = fixture({ stage: new Error("disk") });
+test("REV-001 a transient staging failure is reported as such and a redelivery settles", async () => {
+  const options: { stage?: Staged | Error } = { stage: new Error("disk") };
+  const { deps, world } = fixture(options);
   const result = await receiveResult(deps, "P1", delivery());
-  assert.ok(result.kind === "quarantined");
-  assert.equal(result.settlement.reason, "missing-evidence");
+  assert.deepEqual(result, { kind: "quarantined", reason: "stage-failed" });
+  assert.equal(world().settlements.size, 0);
   assert.equal(world().events.length, 0);
+  delete options.stage;
+  const retried = await receiveResult(deps, "P1", delivery());
+  assert.ok(retried.kind === "settled" && !retried.replayed);
+  assert.deepEqual(world().links, ["art-1"]);
+  assert.equal(world().events.length, 2);
 });
 
 test("cancellation winning while evidence is staged leaves the staged evidence recoverable", async () => {
@@ -248,13 +253,19 @@ test("cancellation winning while evidence is staged leaves the staged evidence r
     },
   };
   const result = await receiveResult(raced, "P1", delivery());
-  assert.ok(result.kind === "quarantined");
-  assert.equal(result.settlement.reason, "cancelled");
+  assert.deepEqual(result, { kind: "quarantined", reason: "cancelled" });
   assert.deepEqual(world().staged, ["art-1"]);
   assert.deepEqual(world().links, []);
   assert.equal(world().events.length, 0);
-  const again = await receiveResult(raced, "P1", delivery());
-  assert.ok(again.kind === "quarantined" && again.replayed);
+  assert.equal(world().settlements.size, 0);
+  assert.deepEqual(await receiveResult(deps, "P1", delivery()), {
+    kind: "quarantined",
+    reason: "cancelled",
+  });
+  set({ barrierOpen: true });
+  const resumed = await receiveResult(deps, "P1", delivery());
+  assert.ok(resumed.kind === "settled", "staged evidence is recoverable after the barrier reopens");
+  assert.deepEqual(world().links, ["art-1"]);
 });
 
 test("eligibility is re-evaluated from trusted state, never the report", async () => {
@@ -262,19 +273,19 @@ test("eligibility is re-evaluated from trusted state, never the report", async (
   stale.set({ head: "H3" });
   const moved = await receiveResult(stale.deps, "P1", delivery());
   assert.ok(moved.kind === "quarantined");
-  assert.equal(moved.settlement.reason, "stale-head");
+  assert.equal(moved.reason, "stale-head");
 
   const pending = fixture();
   pending.set({ operation: { ...pending.world().operation, status: "sending" } });
   const early = await receiveResult(pending.deps, "P1", delivery());
   assert.ok(early.kind === "quarantined");
-  assert.equal(early.settlement.reason, "attempt-mismatch");
+  assert.equal(early.reason, "attempt-mismatch");
 
   const elsewhere = fixture();
   elsewhere.set({ state: { ...elsewhere.world().state, cursor: "review" } });
   const unrouted = await receiveResult(elsewhere.deps, "P1", delivery());
   assert.ok(unrouted.kind === "quarantined");
-  assert.equal(unrouted.settlement.reason, "no-route");
+  assert.equal(unrouted.reason, "no-route");
   assert.equal(elsewhere.world().events.length, 0);
 });
 

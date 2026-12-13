@@ -148,16 +148,14 @@ export type Settlement = Readonly<{
   eventDigest: string;
   expectedVersion: number;
   artifactIds: readonly string[];
-  outcome: "settled" | "quarantined";
-  reason?: Exclude<Verdict, { ok: true }>["reason"];
 }>;
+export type QuarantineReason = Exclude<Verdict, { ok: true }>["reason"];
 export type SettleTransaction = ClassifyTransaction & {
   settlement(projectId: string, sourceId: string, eventId: string): Settlement | undefined;
   state(projectId: string, runId: string): RunState | undefined;
   operation(projectId: string, runId: string, attemptId: string): Operation | undefined;
   barrierOpen(projectId: string, runId: string): boolean;
   head(projectId: string, runId: string): string | undefined;
-  quarantine(settlement: Settlement): void;
   commit(
     change: Readonly<{
       settlement: Settlement;
@@ -176,14 +174,10 @@ export type SettleDeps = Readonly<{
   ) => Readonly<{ to: string; intents: readonly Intent[] }> | undefined;
 }>;
 export type Settled =
-  | Readonly<{ kind: "settled" | "quarantined"; settlement: Settlement; replayed: boolean }>
+  | Readonly<{ kind: "settled"; settlement: Settlement; replayed: boolean }>
+  | Readonly<{ kind: "quarantined"; reason: QuarantineReason }>
   | Readonly<{ kind: "refused"; status: Verdict9["status"]; disposition: Verdict9["disposition"] }>
   | Readonly<{ kind: "conflict" }>;
-
-export function replaySettlement(prior: Settlement, digest: string): Settled {
-  if (prior.eventDigest !== digest) return { kind: "conflict" };
-  return { kind: prior.outcome, settlement: prior, replayed: true };
-}
 
 export function settleResult(
   deps: SettleDeps,
@@ -193,11 +187,21 @@ export function settleResult(
 ): Promise<Settled> {
   return deps.transact(async (tx): Promise<Settled> => {
     const prior = tx.settlement(projectId, delivery.sourceId, delivery.eventId);
-    if (prior) return replaySettlement(prior, delivery.digest);
+    if (prior)
+      return prior.eventDigest === delivery.digest
+        ? { kind: "settled", settlement: prior, replayed: true }
+        : { kind: "conflict" };
     const classified = classifyResult(tx, projectId, delivery);
-    if (!classified.proposal)
+    const retry =
+      classified.status === "duplicate" &&
+      classified.disposition.kind === "current" &&
+      delivery.report.ok;
+    if (!classified.proposal && !retry)
       return { kind: "refused", status: classified.status, disposition: classified.disposition };
-    const { subject, report } = classified.proposal;
+    if (classified.disposition.kind !== "current" || !delivery.report.ok)
+      return { kind: "refused", status: classified.status, disposition: classified.disposition };
+    const subject = classified.disposition.subject;
+    const report = delivery.report.report;
     const state = tx.state(projectId, subject.runId);
     const operation = tx.operation(projectId, subject.runId, subject.attemptId);
     const verdict = evaluateSettlement({
@@ -209,30 +213,22 @@ export function settleResult(
       staged,
       route: state && deps.route(state.cursor, report.kind),
     });
-    const base = {
-      projectId,
-      runId: subject.runId,
-      operationKey: operation?.operationKey ?? "",
-      attemptId: subject.attemptId,
-      sourceId: delivery.sourceId,
-      sourceEventId: delivery.eventId,
-      eventDigest: delivery.digest,
-      expectedVersion: state?.version ?? -1,
-    };
-    if (!verdict.ok || !state || !operation || !staged?.ok) {
-      const reason = verdict.ok ? "not-found" : verdict.reason;
-      const settlement: Settlement = { ...base, artifactIds: [], outcome: "quarantined", reason };
-      tx.quarantine(settlement);
-      return { kind: "quarantined", settlement, replayed: false };
-    }
+    if (!verdict.ok) return { kind: "quarantined", reason: verdict.reason };
+    if (!state || !operation || !staged?.ok) return { kind: "quarantined", reason: "not-found" };
     const { next, events } = prepare(state, [
       { type: "settled", intentId: operation.operationKey },
       { type: "advanced", to: verdict.to, intents: verdict.intents },
     ]);
     const settlement: Settlement = {
-      ...base,
+      projectId,
+      runId: subject.runId,
+      operationKey: operation.operationKey,
+      attemptId: subject.attemptId,
+      sourceId: delivery.sourceId,
+      sourceEventId: delivery.eventId,
+      eventDigest: delivery.digest,
+      expectedVersion: state.version,
       artifactIds: [staged.artifactId],
-      outcome: "settled",
     };
     tx.commit({
       settlement,
