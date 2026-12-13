@@ -36,3 +36,5 @@
 Offline tests with fakes, 10 control tests.
 
 **Review round 2** — REV-001 MEDIUM: `settleBarrier` in `src/application/control.ts` re-reads the stored barrier, reconciles it and retries when a concurrent commit wins. `controlRun` and `reconcileBarrier` return only the persisted barrier and request stops for its keys. REV-002 LOW: a replay settles the barrier too, so a replayed cancel requests stops again and reports any that fail. 12 control tests.
+
+**Review round 3** — REV-001 HIGH: `decideControl` refuses a resume from pausing only while the current snapshot still has unsettled writers, so the owner can resume once they settle without a recovery pass. REV-002 LOW kept: a new request matching the current mode is idempotent and is still checked against the expected version first. 13 control tests.

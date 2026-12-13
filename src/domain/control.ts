@@ -50,7 +50,8 @@ export function decideControl(
   if (produces[control.action].includes(barrier.mode)) return { ok: true, barrier, replayed: true };
   if (control.action !== "cancel" && produces.cancel.includes(barrier.mode))
     return refuse("cancelled");
-  if (control.action === "resume" && barrier.mode === "pausing") return refuse("unsettled");
+  if (control.action === "resume" && barrier.mode === "pausing" && unsettledKeys.length > 0)
+    return refuse("unsettled");
   const base = {
     runId: barrier.runId,
     version: barrier.version + 1,
