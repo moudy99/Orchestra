@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { link, mkdir, open, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Artifact, Blobs } from "../../application/save-artifact.ts";
 
@@ -41,34 +41,49 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
     directory,
     async open(a) {
       const dir = directory(a);
-      if (!existsSync(dir)) return { status: "missing" };
       const structured = await read(join(dir, reportFile));
       const markdown = await read(join(dir, a.filename));
-      if (structured === undefined || markdown === undefined) return { status: "conflict" };
-      if (sha256(structured) !== a.structuredDigest || sha256(markdown) !== a.digest)
+      if (
+        (structured !== undefined && sha256(structured) !== a.structuredDigest) ||
+        (markdown !== undefined && sha256(markdown) !== a.digest)
+      )
         return { status: "conflict" };
+      if (structured === undefined || markdown === undefined) return { status: "missing" };
       return { status: "match", structured, markdown };
     },
     async save(a, files) {
       const dir = directory(a);
-      const staging = dir + ".staging";
-      await rm(staging, { recursive: true, force: true });
-      await mkdir(dirname(dir), { recursive: true });
-      await mkdir(staging);
-      for (const [name, text] of [
-        [reportFile, files.structured],
-        [a.filename, files.markdown],
-      ]) {
-        const handle = await open(join(staging, name), "wx");
-        try {
-          await handle.writeFile(text, "utf8");
-          await handle.sync();
-        } finally {
-          await handle.close();
+      const entries = [
+        [reportFile, files.structured, a.structuredDigest],
+        [a.filename, files.markdown, a.digest],
+      ] as const;
+      if (entries.some(([, text, digest]) => sha256(text) !== digest)) return false;
+      const staging = dir + ".staging-" + randomUUID();
+      await mkdir(staging, { recursive: true });
+      try {
+        for (const [name, text] of entries) {
+          const handle = await open(join(staging, name), "wx");
+          try {
+            await handle.writeFile(text, "utf8");
+            await handle.sync();
+          } finally {
+            await handle.close();
+          }
         }
+        for (const [name, , digest] of entries)
+          if (sha256(await readFile(join(staging, name), "utf8")) !== digest) return false;
+        await mkdir(dir, { recursive: true });
+        for (const [name] of entries) {
+          try {
+            await link(join(staging, name), join(dir, name));
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          }
+        }
+        return true;
+      } finally {
+        await rm(staging, { recursive: true, force: true });
       }
-      if (existsSync(dir)) return void (await rm(staging, { recursive: true, force: true }));
-      await rename(staging, dir);
     },
   };
 }
