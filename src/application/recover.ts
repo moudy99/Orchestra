@@ -1,4 +1,4 @@
-import { move, settle } from "./dispatch.ts";
+import { move, released, settle } from "./dispatch.ts";
 import type { Dispatcher, Operation, OperationStore } from "./ports/dispatch.ts";
 
 export type Recovery =
@@ -36,8 +36,7 @@ export async function recover(
 }
 
 async function release(store: OperationStore, operation: Operation): Promise<Recovery> {
-  const { attemptId, claimToken, claimExpiresAt, ...rest } = operation;
-  const pending: Operation = { ...rest, status: "pending" };
+  const pending = released(operation);
   return (await move(store, operation, pending))
     ? { outcome: "released", operation: pending }
     : { outcome: "lost" };

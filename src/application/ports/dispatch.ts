@@ -12,7 +12,9 @@ export type Operation = Readonly<{
   claimExpiresAt?: number;
   externalId?: string;
   rejection?: string;
+  priorAttempts?: readonly PriorAttempt[];
 }>;
+export type PriorAttempt = Readonly<{ attemptId: string; status: AttemptStatus }>;
 export type DispatchRequest = Readonly<{
   effectKey: string;
   runId: string;
@@ -25,8 +27,9 @@ export type DispatchOutcome = Readonly<
   | { kind: "result"; externalId: string }
   | { kind: "rejected"; reason: string }
   | { kind: "uncertain" }
+  | { kind: "unsent" }
 >;
-export type Lookup = DispatchOutcome | Readonly<{ kind: "not-found" }>;
+export type Lookup = Exclude<DispatchOutcome, { kind: "unsent" }> | Readonly<{ kind: "not-found" }>;
 export type Dispatcher = {
   send(request: DispatchRequest): Promise<DispatchOutcome>;
   lookup(effectKey: string): Promise<Lookup>;

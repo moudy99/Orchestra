@@ -47,3 +47,13 @@
 | REV-002 | The status table no longer lets uncertain work return to pending. Tested. |
 | REV-003 | A missing lease expiry is treated as expired by `send` and `recover`. Tested. |
 | REV-004 | The suite now has 14 claim tests. The 124-test figure refers to the first push. |
+
+## PR 14 review 4
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | A dispatcher can report `unsent` when it fails before submitting. That work returns to pending in one write. A thrown error stays uncertain, because a transport failure does not prove nothing was sent. Tested. |
+| REV-002 | Every resend uses the operation key as its effect key, so the provider can deduplicate. A lease that expires during dispatch is tested end to end: the late original loses its write, and the replacement sends under the same key. |
+| REV-003 | A release keeps each prior attempt's id and status in `priorAttempts`. Tested. |
+| REV-004 | `move` refuses a change of project or operation key. Tested. |
+| REV-005 | A rejected lookup settles without resending. Tested. |
