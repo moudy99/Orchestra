@@ -433,3 +433,23 @@ test("a handoff from another project records none of its identifiers", async () 
     f.cleanup();
   }
 });
+
+test("denials record only trusted identifiers, never strings from the manifest", async () => {
+  const f = await fixture();
+  try {
+    const forged = {
+      ...f.handoff(),
+      grantId: "G1",
+      assignmentId: "attacker-text",
+      artifactIds: ["req", "ghost-<script>"],
+    };
+    await readHandoff(f.deps, "P1", forged, "fallback");
+    await readHandoff(f.deps, "P1", { ...forged, destination: "primary" }, "primary");
+    const stored = JSON.stringify(f.entries);
+    assert.ok(!stored.includes("attacker-text"));
+    assert.ok(!stored.includes("ghost"));
+    assert.ok(f.entries.every((e) => e.artifactIds.length === 0 && e.grantId === "G1"));
+  } finally {
+    f.cleanup();
+  }
+});
