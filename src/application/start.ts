@@ -122,10 +122,12 @@ export function startRun(
 export function readStart(deps: Pick<StartDeps, "transact">, ctx: StartContext, requestId: string) {
   return deps.transact(async (tx) => {
     const receipt = tx.receipt(ctx.projectId, ctx.actorId, requestId);
-    const run = receipt && tx.run(ctx.projectId, receipt.runId);
-    if (!receipt || !run) return undefined;
+    if (!receipt) return { status: "not-found" } as const;
+    const run = tx.run(ctx.projectId, receipt.runId);
+    if (!run) return { status: "missing-run", runId: receipt.runId } as const;
     const { workflowId, revision, head, snapshotDigest } = run;
-    return { requestId, runId: run.runId, workflowId, revision, head, snapshotDigest };
+    const subject = { requestId, runId: run.runId, workflowId, revision, head, snapshotDigest };
+    return { status: "found", ...subject } as const;
   });
 }
 

@@ -23,12 +23,15 @@ export function runStore() {
       if (attempt === 5) throw new Error("transaction contention");
       const base = state.version;
       const draft: State = structuredClone(state);
+      draft.runs.forEach(deepFreeze);
+      let wrote = false;
       const tx: StartTransaction = {
         receipt: (p, a, r) =>
           draft.receipts.find((x) => x.projectId === p && x.actorId === a && x.requestId === r),
         run: (p, id) => draft.runs.find((x) => x.projectId === p && x.runId === id),
         commit: (receipt, run, event, intent) => {
           if (failCommit) throw new Error("storage failure");
+          wrote = true;
           draft.receipts.push(receipt);
           draft.runs.push(run);
           draft.events.push(event);
@@ -36,10 +39,10 @@ export function runStore() {
         },
       };
       const result = await work(tx);
+      if (!wrote) return result;
       await Promise.resolve();
       if (state.version !== base) continue;
       draft.version = base + 1;
-      draft.runs.forEach(deepFreeze);
       state = draft;
       return result;
     }

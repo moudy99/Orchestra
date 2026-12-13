@@ -29,3 +29,5 @@
 - REV-001 fixed. The fake re-freezes every stored run after each commit, so a snapshot read back after later transactions is still immutable (test extended).
 - REV-002 fixed. The run ID is generated once before the transaction, so retries do not use up IDs. The fake allows at most five attempts and then raises a contention error (test added). Revision, head and verification are reads, and rereading them on retry is intended.
 - REV-003 fixed. A receipt whose run record is missing returns `missing-run`, separate from key-conflict (test added).
+
+**Second review** — REV-001 fixed. The fake commits and adds one to its version only when the transaction wrote, so reads and replays never invalidate a writer and a refresh writes nothing (asserted). Copied runs are frozen when cloned. REV-002 fixed. `readStart` returns found, not-found or missing-run. REV-003 fixed. US2 now asserts the whole state, version included, is unchanged, and refusals leave the version at 0.
