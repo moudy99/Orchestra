@@ -9,4 +9,6 @@
 - [x] CHK005 Exclusions are explicit. No removal of user files, termination of unrelated sessions or forced lease transfer.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 
+- [x] CHK007 FR-005 has an explicit test for stop takes precedence in US3 and SC-004.
+
 These checks cover the written specification only. Implementation tasks remain open.

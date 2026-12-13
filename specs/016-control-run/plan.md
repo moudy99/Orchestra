@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/control.ts` — Commit the barrier before requesting external stops. Collect acknowledgements by key. Revalidate lease, grants, budget, pending questions and head before resuming the verified cursor.
 3. `src/application/recover.ts` — Reconstruct unsettled operations after restart. Preserve late evidence without advancing cancelled runs. Keep an uncertain writer visible until its effect is accounted for.
 
+## Integration checkpoint
+
+Race pause, resume and cancel with the same version. Reopen while stopping and prove no post-barrier dispatch and no premature lease transfer.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/storage.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/control-run.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Barrier.mode](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that no new work is scheduled and cancellation completes only after effects are reconciled. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
