@@ -20,6 +20,12 @@ Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../
 2. `src/application/start.ts` — Resolve revision, bindings, skill and prompt digests, consent, budgets, workspace and trusted actor. Use one fake transaction for receipt, immutable snapshot, initial event and interview intent.
 3. `tests/support/run-store.ts` — Implement an isolated transactional fake with compare-and-set and rollback. Race two starts and mutate the latest template after commit. Compare original receipt before recalculating preflight.
 
+## Integration checkpoint
+
+Publish revision 4 after revision 3 was accepted. Retry the original and separately submit a new request. Assert two distinct run IDs and no third interview.
+
+For the detailed local design run `git show docs/orchestra-product-plan:docs/implementation/storage.md` from this checkout. The proposed paths are relative to the repository. Keep the public acceptance boundary in `tests/start-run.test.ts`.
+
 ## Failure and recovery
 
 Protect the identity and constraints in [Start.requestId](data-model.md). Reproduce US2 before wiring the final boundary. Compare before and after evidence and verify that the original run stays unchanged and a conflict explains why a new key is needed. Keep unexpected exceptions distinct from expected refusal. Surface a safe reason without printing raw model output or secrets.
