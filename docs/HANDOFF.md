@@ -29,4 +29,4 @@
 
 **004-workflow-guide** · The offline walkthrough illustrates decisions with synthetic data. Keep its score threshold, roles and route in sync with the Full Team template. Test keyboard operation, mobile width and both sides of each gate.
 
-**006-review-gate** · [Progress](../specs/006-review-gate/progress.md) records the live blocked review. Verify publication after both builds and scope, then remove the pin after rebase. Keep Neon disabled pending an authorized trial. See the [operator guide](PR_REVIEW.md).
+**006-review-gate** · [PR 6](https://github.com/moudy99/Orchestra/pull/6) merged after all four required checks passed. The bootstrap pin was removed and automatic rebase enabled. Verify the first normal post-bootstrap review on the next eligible PR. Keep Neon disabled pending an authorized trial. See [progress and follow-ups](../specs/006-review-gate/progress.md).
