@@ -122,12 +122,34 @@ test("a known result is adopted from the provider by the original key", async ()
   assert.equal(f.requests.length, 1);
 });
 
-test("a send that the provider never received is released back to pending", async () => {
+test("REV-002 an uncertain send that the provider cannot find stays paused, never resent", async () => {
   const f = fixture(async () => ({ kind: "uncertain" }));
   await claimAndSend(f, "w1");
   f.setLookup({ kind: "not-found" });
-  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "released");
-  assert.equal(f.rows.get("O1")?.status, "pending");
+  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "paused");
+  assert.equal(f.rows.get("O1")?.status, "uncertain");
+  assert.deepEqual(await claim(f.store, f.guards, "P", "O1", f.lease("w2", 5000)), {
+    ok: false,
+    reason: "not-pending",
+  });
+  assert.equal(f.requests.length, 1);
+});
+
+test("REV-001 recovery holds an in-flight send whose lease is still valid", async () => {
+  for (const status of ["sending", "uncertain"] as const) {
+    const f = fixture();
+    f.rows.set("O1", {
+      ...f.rows.get("O1")!,
+      status,
+      attemptId: "att-w1",
+      claimToken: "w1",
+      claimExpiresAt: 1000,
+    });
+    f.setLookup({ kind: "not-found" });
+    assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 500)).outcome, "held");
+    assert.equal(f.rows.get("O1")?.status, status);
+    assert.equal(f.requests.length, 0);
+  }
 });
 
 test("US3 a replaced claim cannot send and its replacement sends exactly once", async () => {

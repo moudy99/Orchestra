@@ -30,3 +30,11 @@
 | --- | --- |
 | REV-001 | A send also checks the lease. A worker whose lease expired is refused as superseded, even before recovery runs. Tested. |
 | REV-002 | Recovery from an interrupted send is tested for not-found, a known result and an unknown outcome. It releases, adopts or stays paused, with zero resends. |
+
+## PR 14 review 2
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | Recovery holds any claimed, sending or uncertain operation until its lease expires, so it cannot race a worker still inside the send. Tested for sending and uncertain. |
+| REV-002 | An uncertain operation the provider cannot find stays paused instead of returning to pending. Only an expired sending operation that the provider cannot find is released. Tested with zero resends. |
+| REV-003 | Covered by the REV-001 test, which uses a valid lease. |

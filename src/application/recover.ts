@@ -14,18 +14,16 @@ export async function recover(
 ): Promise<Recovery> {
   const operation = await store.get(projectId, operationKey);
   if (!operation) return { outcome: "not-found" };
-  if (operation.status === "claimed") {
-    if ((operation.claimExpiresAt ?? Infinity) > now) return { outcome: "held" };
-    return release(store, operation);
-  }
-  if (operation.status !== "sending" && operation.status !== "uncertain")
-    return { outcome: "nothing-to-recover" };
+  const active = ["claimed", "sending", "uncertain"].includes(operation.status);
+  if (!active) return { outcome: "nothing-to-recover" };
+  if ((operation.claimExpiresAt ?? Infinity) > now) return { outcome: "held" };
+  if (operation.status === "claimed") return release(store, operation);
   const found = await dispatcher.lookup(operationKey);
   if (found.kind === "not-found") {
+    if (operation.status === "uncertain") return { outcome: "paused", operation };
     const uncertain: Operation = { ...operation, status: "uncertain" };
-    if (operation.status === "sending" && !(await move(store, operation, uncertain)))
-      return { outcome: "lost" };
-    return release(store, operation.status === "sending" ? uncertain : operation);
+    if (!(await move(store, operation, uncertain))) return { outcome: "lost" };
+    return release(store, uncertain);
   }
   const next = settle(operation, found);
   if (next.status === "uncertain") {
