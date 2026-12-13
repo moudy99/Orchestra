@@ -1,0 +1,103 @@
+import type {
+  AttemptStatus,
+  DispatchOutcome,
+  Dispatcher,
+  Operation,
+  OperationStore,
+} from "./ports/dispatch.ts";
+
+const forward: Readonly<Record<AttemptStatus, readonly AttemptStatus[]>> = {
+  pending: ["claimed"],
+  claimed: ["sending", "pending"],
+  sending: ["acknowledged", "uncertain", "settled"],
+  acknowledged: ["settled"],
+  uncertain: ["acknowledged", "settled", "pending"],
+  settled: [],
+};
+
+export type Guards = Readonly<{
+  open: (operation: Operation) => boolean;
+  granted: (operation: Operation) => boolean;
+}>;
+export type Moved =
+  | Readonly<{ ok: true; operation: Operation }>
+  | Readonly<{
+      ok: false;
+      reason: "not-found" | "not-pending" | "paused" | "denied" | "lost" | "superseded";
+    }>;
+
+export async function move(
+  store: OperationStore,
+  current: Operation,
+  next: Operation,
+): Promise<boolean> {
+  if (!forward[current.status].includes(next.status)) throw new Error("Backward attempt status");
+  const { projectId, operationKey, status, claimToken } = current;
+  return store.compareAndSet({ projectId, operationKey, status, claimToken }, next);
+}
+
+export async function claim(
+  store: OperationStore,
+  guards: Guards,
+  projectId: string,
+  operationKey: string,
+  lease: Readonly<{ token: string; attemptId: string; now: number; durationMs: number }>,
+): Promise<Moved> {
+  const operation = await store.get(projectId, operationKey);
+  if (!operation) return { ok: false, reason: "not-found" };
+  if (operation.status !== "pending") return { ok: false, reason: "not-pending" };
+  if (!guards.open(operation)) return { ok: false, reason: "paused" };
+  if (!guards.granted(operation)) return { ok: false, reason: "denied" };
+  const next: Operation = {
+    ...operation,
+    status: "claimed",
+    attemptId: lease.attemptId,
+    claimToken: lease.token,
+    claimExpiresAt: lease.now + lease.durationMs,
+  };
+  return (await move(store, operation, next)) ? { ok: true, operation: next } : lost();
+}
+
+export async function send(
+  store: OperationStore,
+  dispatcher: Dispatcher,
+  guards: Guards,
+  projectId: string,
+  operationKey: string,
+  token: string,
+): Promise<Moved> {
+  const operation = await store.get(projectId, operationKey);
+  if (!operation) return { ok: false, reason: "not-found" };
+  if (operation.status !== "claimed" || operation.claimToken !== token || !operation.attemptId)
+    return { ok: false, reason: "superseded" };
+  if (!guards.open(operation)) return { ok: false, reason: "paused" };
+  if (!guards.granted(operation)) return { ok: false, reason: "denied" };
+  const sending: Operation = { ...operation, status: "sending" };
+  if (!(await move(store, operation, sending))) return { ok: false, reason: "superseded" };
+  let outcome: DispatchOutcome;
+  try {
+    outcome = await dispatcher.send({
+      effectKey: operationKey,
+      runId: operation.runId,
+      visitId: operation.visitId,
+      assignmentId: operation.assignmentId,
+      attemptId: operation.attemptId,
+    });
+  } catch {
+    outcome = { kind: "uncertain" };
+  }
+  const next = settle(sending, outcome);
+  return (await move(store, sending, next)) ? { ok: true, operation: next } : lost();
+}
+
+export function settle(operation: Operation, outcome: DispatchOutcome): Operation {
+  if (outcome.kind === "accepted" || outcome.kind === "result")
+    return { ...operation, status: "acknowledged", externalId: outcome.externalId };
+  if (outcome.kind === "rejected")
+    return { ...operation, status: "settled", rejection: outcome.reason };
+  return { ...operation, status: "uncertain" };
+}
+
+function lost(): Moved {
+  return { ok: false, reason: "lost" };
+}

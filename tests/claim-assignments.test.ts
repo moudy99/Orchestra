@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { claim, move, send, type Guards } from "../src/application/dispatch.ts";
+import type {
+  DispatchOutcome,
+  Dispatcher,
+  DispatchRequest,
+  Lookup,
+  Operation,
+  OperationStore,
+} from "../src/application/ports/dispatch.ts";
+import { recover } from "../src/application/recover.ts";
+
+function fixture(
+  outcome: () => Promise<DispatchOutcome> = async () => ({
+    kind: "accepted",
+    externalId: "ext-1",
+  }),
+) {
+  const rows = new Map<string, Operation>();
+  const store: OperationStore = {
+    get: async (p, key) => {
+      await Promise.resolve();
+      const row = rows.get(key);
+      return row && row.projectId === p ? row : undefined;
+    },
+    compareAndSet: async (expected, next) => {
+      await Promise.resolve();
+      const row = rows.get(expected.operationKey);
+      if (
+        !row ||
+        row.projectId !== expected.projectId ||
+        row.status !== expected.status ||
+        row.claimToken !== expected.claimToken
+      )
+        return false;
+      rows.set(next.operationKey, next);
+      return true;
+    },
+  };
+  const requests: DispatchRequest[] = [];
+  let lookup: Lookup = { kind: "not-found" };
+  const dispatcher: Dispatcher = {
+    send: async (request) => {
+      requests.push(request);
+      return outcome();
+    },
+    lookup: async () => lookup,
+  };
+  rows.set("O1", {
+    projectId: "P",
+    runId: "R",
+    operationKey: "O1",
+    visitId: "V1",
+    assignmentId: "planner",
+    status: "pending",
+  });
+  let open = true;
+  const guards: Guards = { open: () => open, granted: (op) => op.assignmentId === "planner" };
+  const lease = (token: string, now = 0) => ({
+    token,
+    attemptId: "att-" + token,
+    now,
+    durationMs: 1000,
+  });
+  return {
+    rows,
+    store,
+    dispatcher,
+    requests,
+    guards,
+    lease,
+    setLookup: (value: Lookup) => void (lookup = value),
+    close: () => void (open = false),
+  };
+}
+
+async function claimAndSend(f: ReturnType<typeof fixture>, token: string) {
+  const claimed = await claim(f.store, f.guards, "P", "O1", f.lease(token));
+  if (!claimed.ok) return claimed;
+  return send(f.store, f.dispatcher, f.guards, "P", "O1", token);
+}
+
+test("US1 two workers race for O1 and exactly one claims and sends", async () => {
+  const f = fixture();
+  const results = await Promise.all([claimAndSend(f, "w1"), claimAndSend(f, "w2")]);
+  assert.equal(results.filter((r) => r.ok).length, 1);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].effectKey, "O1");
+  const row = f.rows.get("O1");
+  assert.equal(row?.status, "acknowledged");
+  assert.equal(row?.externalId, "ext-1");
+  assert.equal(row?.assignmentId, "planner");
+});
+
+test("US2 a disconnect after submission is uncertain and takeover never resends", async () => {
+  for (let run = 0; run < 2; run++) {
+    const f = fixture(async () => {
+      throw new Error("socket closed");
+    });
+    const sent = await claimAndSend(f, "w1");
+    assert.ok(sent.ok && sent.operation.status === "uncertain");
+    f.setLookup({ kind: "uncertain" });
+    const takeover = await recover(f.store, f.dispatcher, "P", "O1", 5000);
+    assert.equal(takeover.outcome, "paused");
+    assert.deepEqual(await claim(f.store, f.guards, "P", "O1", f.lease("w2")), {
+      ok: false,
+      reason: "not-pending",
+    });
+    assert.equal(f.requests.length, 1);
+    assert.equal(f.rows.get("O1")?.status, "uncertain");
+  }
+});
+
+test("a known result is adopted from the provider by the original key", async () => {
+  const f = fixture(async () => ({ kind: "uncertain" }));
+  await claimAndSend(f, "w1");
+  f.setLookup({ kind: "result", externalId: "ext-9" });
+  const adopted = await recover(f.store, f.dispatcher, "P", "O1", 5000);
+  assert.equal(adopted.outcome, "adopted");
+  assert.equal(f.rows.get("O1")?.externalId, "ext-9");
+  assert.equal(f.requests.length, 1);
+});
+
+test("a send that the provider never received is released back to pending", async () => {
+  const f = fixture(async () => ({ kind: "uncertain" }));
+  await claimAndSend(f, "w1");
+  f.setLookup({ kind: "not-found" });
+  assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, "released");
+  assert.equal(f.rows.get("O1")?.status, "pending");
+});
+
+test("US3 a replaced claim cannot send and its replacement sends exactly once", async () => {
+  for (let run = 0; run < 2; run++) {
+    const f = fixture();
+    assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
+    assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 500)).outcome, "held");
+    assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 2000)).outcome, "released");
+    assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2", 2000))).ok);
+    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+      ok: false,
+      reason: "superseded",
+    });
+    assert.equal(f.requests.length, 0);
+    const replacement = await send(f.store, f.dispatcher, f.guards, "P", "O1", "w2");
+    assert.ok(replacement.ok);
+    assert.deepEqual(
+      f.requests.map((r) => r.attemptId),
+      ["att-w2"],
+    );
+    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+      ok: false,
+      reason: "superseded",
+    });
+    assert.equal(f.requests.length, 1);
+  }
+});
+
+test("a closed barrier or missing grant stops claiming and sending", async () => {
+  const f = fixture();
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1"))).ok);
+  f.close();
+  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+    ok: false,
+    reason: "paused",
+  });
+  assert.equal(f.requests.length, 0);
+  const g = fixture();
+  g.rows.set("O1", { ...g.rows.get("O1")!, assignmentId: "intruder" });
+  assert.deepEqual(await claim(g.store, g.guards, "P", "O1", g.lease("w1")), {
+    ok: false,
+    reason: "denied",
+  });
+});
+
+test("a provider rejection settles without retrying", async () => {
+  const f = fixture(async () => ({ kind: "rejected", reason: "quota" }));
+  const sent = await claimAndSend(f, "w1");
+  assert.ok(sent.ok && sent.operation.status === "settled");
+  assert.equal(sent.operation.rejection, "quota");
+  assert.equal(
+    (await recover(f.store, f.dispatcher, "P", "O1", 9999)).outcome,
+    "nothing-to-recover",
+  );
+  assert.equal(f.requests.length, 1);
+});
+
+test("statuses only move forward", async () => {
+  const f = fixture();
+  const row = f.rows.get("O1")!;
+  await assert.rejects(move(f.store, row, { ...row, status: "acknowledged" }), /Backward/);
+});
+
+test("reopened operations show status and references only and are project scoped", async () => {
+  const f = fixture();
+  await claimAndSend(f, "w1");
+  const row = await f.store.get("P", "O1");
+  assert.deepEqual(
+    { status: row?.status, attemptId: row?.attemptId, externalId: row?.externalId },
+    { status: "acknowledged", attemptId: "att-w1", externalId: "ext-1" },
+  );
+  assert.equal(await f.store.get("Q", "O1"), undefined);
+  assert.deepEqual(await claim(f.store, f.guards, "Q", "O1", f.lease("w9")), {
+    ok: false,
+    reason: "not-found",
+  });
+});

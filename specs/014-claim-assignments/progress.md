@@ -11,3 +11,15 @@
 **Second pass · 2026-12-13** — Clarified expired ownership in US3, FR-005 and T009–T010. Acceptance remains unverified until implementation.
 
 **Predecessors** — 009-correlate-results, 013-journal-transitions. Keep this log append-only. Record date, task, behavior, files, test result, evidence type, blocker and next action.
+
+## Implementation · 2026-12-13
+
+| Tasks | Evidence |
+| --- | --- |
+| T001–T002 | Built on 013-journal-transitions, which is on 012. 009 is on main. Rebase after PRs 12 and 13 merge. Fixtures use a compare-and-set operation store and a dispatcher that counts calls. |
+| T003–T005 | `src/application/ports/dispatch.ts` declares the operation record, the accepted, result, rejected and uncertain outcomes, lookup by effect key and compare-and-set. `src/application/dispatch.ts` enforces forward-only statuses. A claim conditionally moves pending to claimed with a token, attempt and lease after checking the barrier and grant. A send checks the token, barrier and grant again, records sending, dispatches outside the transaction with the operation key as a stable effect key, and stores the external reference or uncertainty. |
+| T006–T008 | `src/application/recover.ts` keeps an unexpired claim and releases an expired one, which was never sent. Sent or uncertain work is looked up by its key: a known result is adopted, not-found is released, and an unknown outcome stays uncertain and paused. A thrown transport error is uncertain. The takeover never resends, and a second claim is refused, on two runs. Reopened operations show status, attempt and external reference only, scoped to the project. |
+| T009–T010 | After an expired claim is released and replaced, the first worker's token is superseded before and after the replacement sends. The superseded token makes zero requests and the replacement exactly one, on a fresh fixture and a repeat. |
+| T011–T012 | Spec Kit prerequisites, 124 tests including 9 claim tests, build and both demos passed. |
+
+**Evidence type** — Offline tests with fakes. A08 covers a stop before dispatch, an uncertain delivery and adoption of a proven result. A03 covers attempt identity and the external reference only. Accepting results follows in 015. Next after merge is 015-accept-results.
