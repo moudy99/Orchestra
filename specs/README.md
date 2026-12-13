@@ -30,4 +30,6 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 
 - [014-claim-assignments](014-claim-assignments/spec.md) · Claim and dispatch one assignment · W04b · [Offline dispatch](014-claim-assignments/progress.md)
 
+- [015-accept-results](015-accept-results/spec.md) · Settle verified work once · W04b · implementation pending
+
 - [017-score-reviews](017-score-reviews/spec.md) · Route reviewed findings · W05a · [Offline scoring](017-score-reviews/progress.md)
