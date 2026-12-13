@@ -23,3 +23,10 @@
 | T011–T012 | Spec Kit prerequisites, 104 tests including 7 handoff tests, build and both demos passed. A mutation that ignored symbolic links failed the junction test. |
 
 **Evidence type** — Offline tests on a temporary folder. Grants and the ledger are in-memory doubles. A06 covers the required and advisory split, A16 covers substitution, removal and escape, and A17 covers a revoked destination, injected text kept as quoted evidence and a credential kept out of records. Provider dispatch remains out of scope. Next after merge is 012-start-run.
+
+## PR 11 review
+
+- REV-001 fixed. The reader opens each file first, checks the path chain for links while the handle is open, and requires the open file's device and inode to equal the current path's. A swap between the check and the read is therefore caught. The race cannot be reproduced deterministically offline, so this is source inspection plus the existing junction test.
+- REV-002 fixed. Unexpected read errors become a recorded `read-failed` denial naming the artifact, without the error text.
+- REV-003 fixed. The store throws a typed `UnsafeLocation`, and only that maps to `outside`. Other errors propagate to `read-failed`.
+- REV-004 fixed. A manifest listing one artifact twice is refused as not-granted.

@@ -321,3 +321,39 @@ test("reopened records hold IDs and outcomes only and stay project scoped", asyn
     f.cleanup();
   }
 });
+
+test("REV-002 unexpected read errors are recorded as read-failed", async () => {
+  const f = await fixture();
+  try {
+    const failing: HandoffDeps = {
+      ...f.deps,
+      read: async () => {
+        throw Object.assign(new Error("EACCES: private path"), { code: "EACCES" });
+      },
+    };
+    const result = await readHandoff(failing, "P1", f.handoff(), "primary");
+    assert.deepEqual(result, { ok: false, outcome: "read-failed", brokenId: "req" });
+    assert.equal(f.entries.at(-1)?.outcome, "read-failed");
+    assert.ok(!JSON.stringify(f.entries).includes("private path"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("REV-004 a manifest listing one artifact twice is refused", async () => {
+  const f = await fixture();
+  try {
+    const handoff = f.handoff();
+    const doubled = {
+      ...handoff,
+      artifactIds: ["req", "req"],
+      parentDigests: [handoff.parentDigests[0], handoff.parentDigests[0]],
+    };
+    assert.deepEqual(await readHandoff(f.deps, "P1", doubled, "primary"), {
+      ok: false,
+      outcome: "not-granted",
+    });
+  } finally {
+    f.cleanup();
+  }
+});

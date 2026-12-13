@@ -8,6 +8,12 @@ const id = /^[A-Za-z0-9_-]{1,128}$/;
 const filename = /^[a-z]{1,32}\.md$/;
 export const reportFile = "report.json";
 
+export class UnsafeLocation extends Error {
+  constructor() {
+    super("Unsafe artifact location");
+  }
+}
+
 function blocked(error: unknown): boolean {
   return ["EEXIST", "EISDIR", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
 }
@@ -26,9 +32,9 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
   function directory(a: Artifact): string {
     const parts = [a.projectId, a.runId, a.visitId, a.artifactId];
     if (!parts.every((part) => id.test(part)) || !filename.test(a.filename))
-      throw new Error("Unsafe artifact location");
+      throw new UnsafeLocation();
     const dir = resolve(base, ...parts);
-    if (!dir.startsWith(base + sep)) throw new Error("Unsafe artifact location");
+    if (!dir.startsWith(base + sep)) throw new UnsafeLocation();
     return dir;
   }
 
