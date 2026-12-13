@@ -5,6 +5,7 @@ import type {
   StartReceipt,
   StartTransaction,
 } from "../../src/application/start.ts";
+import { deepFreeze } from "../../src/application/start.ts";
 
 type State = {
   version: number;
@@ -18,7 +19,8 @@ export function runStore() {
   let state: State = { version: 0, receipts: [], runs: [], events: [], intents: [] };
   let failCommit = false;
   async function transact<T>(work: (tx: StartTransaction) => Promise<T>): Promise<T> {
-    for (;;) {
+    for (let attempt = 0; ; attempt++) {
+      if (attempt === 5) throw new Error("transaction contention");
       const base = state.version;
       const draft: State = structuredClone(state);
       const tx: StartTransaction = {
@@ -37,6 +39,7 @@ export function runStore() {
       await Promise.resolve();
       if (state.version !== base) continue;
       draft.version = base + 1;
+      draft.runs.forEach(deepFreeze);
       state = draft;
       return result;
     }

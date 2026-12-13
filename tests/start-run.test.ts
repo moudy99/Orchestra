@@ -111,6 +111,10 @@ test("the frozen snapshot does not follow later template changes", async () => {
   assert.ok(again.ok);
   assert.deepEqual(again.run.snapshot, { steps: ["interview", "plan"] });
   assert.throws(() => (started.run.snapshot as { steps: string[] }).steps.push("x"));
+  await f.start(request({ requestId: "K2" }));
+  const reread = await f.start(request());
+  assert.ok(reread.ok && reread.replayed);
+  assert.throws(() => (reread.run.snapshot as { steps: string[] }).steps.push("x"));
 });
 
 test("preflight refusals write nothing", async () => {
@@ -162,4 +166,25 @@ test("reopened start records show subject only and stay scoped to the actor", as
   });
   assert.equal(await readStart(f.deps, { ...ctx, actorId: "other" }, "K1"), undefined);
   assert.equal(await readStart(f.deps, { ...ctx, projectId: "Q" }, "K1"), undefined);
+});
+
+test("a receipt without its run is reported as missing-run, not as a key conflict", async () => {
+  const f = fixture();
+  await f.start(request());
+  f.store.state().runs.length = 0;
+  const result = await f.start(request());
+  assert.ok(!result.ok && result.reason === "missing-run");
+});
+
+test("sustained contention stops after a bounded number of attempts", async () => {
+  const store = runStore();
+  let calls = 0;
+  await assert.rejects(
+    store.transact(async () => {
+      calls++;
+      await store.transact(async () => undefined);
+    }),
+    /transaction contention/,
+  );
+  assert.equal(calls, 5);
 });

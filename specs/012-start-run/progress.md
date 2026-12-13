@@ -23,3 +23,9 @@
 | T011–T012 | Spec Kit prerequisites, 106 tests including 9 start tests, build and both demos passed. A mutation that skipped the digest comparison failed the conflict test. |
 
 **Evidence type** — Offline tests with a transactional fake. The real run store, consent, budgets and skill bindings are covered only through the revision digest and snapshot. A07 covers duplicate submission, lost reply, a changed request and a deliberate second run. A18 covers immutable historical runs only. Next after merge is 013-journal-transitions.
+
+## PR 12 review
+
+- REV-001 fixed. The fake re-freezes every stored run after each commit, so a snapshot read back after later transactions is still immutable (test extended).
+- REV-002 fixed. The run ID is generated once before the transaction, so retries do not use up IDs. The fake allows at most five attempts and then raises a contention error (test added). Revision, head and verification are reads, and rereading them on retry is intended.
+- REV-003 fixed. A receipt whose run record is missing returns `missing-run`, separate from key-conflict (test added).
