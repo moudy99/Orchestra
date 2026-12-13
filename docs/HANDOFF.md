@@ -1,12 +1,19 @@
 # Project handoff
 
-**Baseline · 2026-12-12** · Project setup and offline Full Team reference. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
+**Current state · 2026-12-13** · Specs 007 to 014 and 017 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
-| Work | Branch | Next action |
+| Work | Branch | State and next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
-| Role library | `002-full-team` | Role library checked offline. Next verify host prompt support through spec 001 |
-| Next feature | [Spec register](../specs/README.md) | Check open PRs before allocating the next number |
+| Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
+| Settle verified work | `015-accept-results` | [PR 16](https://github.com/moudy99/Orchestra/pull/16) in automated review. Fix findings until it merges |
+| Run control | `016-control-run` | Implemented and pushed, no PR. Rebuild on main after 015 merges, then open its PR |
+| Tester join | `018-join-testers` | Implemented and pushed, no PR. Needs 016. Rebuild on main, then open its PR |
+| Defect decisions | `019-validate-defects` | Implemented and pushed, no PR. Needs 018 |
+| Correction limits | `020-bound-corrections` | Implemented and pushed, no PR. Needs 016, 017 and 019 |
+| Later specs | [Spec register](../specs/README.md) | 021 to 056 are specified on their own branches, implementation pending. Check open PRs first |
+
+The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
 
 ## Resume
 

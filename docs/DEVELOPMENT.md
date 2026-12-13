@@ -41,6 +41,15 @@ The script saves a local pointer in ignored `.specify/feature.json`. Set `SPECIF
 
 Also available in both are `speckit-checklist`, `speckit-converge` and `speckit-constitution`. For small fixes within an existing requirement, use the existing spec, add a regression test and update its tasks. Avoid rerunning generators over a reviewed plan. Skills are instructions, not autonomous product agents. Start the assistant in the repository root and restart it after changing discovery paths.
 
+## Stacked branches and review limits
+
+- When a spec needs an unmerged predecessor, build it on the predecessor's branch and open its PR only after the predecessor merges.
+- To move a spec onto main, create a branch from `origin/main` and cherry-pick only that spec's own commits. Resolve code conflicts by keeping both sides' intent, then run `npm run check`. Confirm that no `<<<<<<<` markers remain in any commit.
+- `docs/HANDOFF.md` and `specs/README.md` conflict on almost every rebase. Rebuild them from main's version plus the spec's own entry instead of merging markers.
+- Do not run Prettier over those two files or other existing docs. Main keeps compact Markdown tables, and reformatting them adds unrelated churn.
+- The automated reviewer reads about 60,000 characters of patch. A larger PR gets a partial review that cannot pass. Before pushing, keep the diff under that size, for example by condensing review logs in `progress.md`. The reviewer reviews each head commit only once, so a new commit is needed after a partial result.
+- Merge requirements cannot be bypassed. Fix every MEDIUM or higher finding, or explain a disagreement on the PR and change the code if the reviewer repeats it.
+
 ## Tooling maintenance
 
 Spec Kit **1.5.0** was initialized with PowerShell scripts, Codex as default and Claude as an additional integration. A global `specify` may be much older. With `uv` installed, inspect the pinned CLI without changing the global version.
