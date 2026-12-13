@@ -163,6 +163,26 @@ test("US3 boundaries: 0, 5 and 10 accepted, -1, 11 and non-numbers rejected, no 
   }
 });
 
+test("REV-001 unvalidated out-of-range scores pause without routing or recording", () => {
+  for (const bad of [Number.NaN, -1, 11, Number.POSITIVE_INFINITY]) {
+    const f = fixture();
+    const evaluation = {
+      reviewId: "REV",
+      head: "H1",
+      scores: [
+        { id: "R1", score: bad, reason: "r", evidence: "e" },
+        { id: "R2", score: 6, reason: "r", evidence: "e" },
+        { id: "R3", score: 7, reason: "r", evidence: "e" },
+      ],
+    };
+    assert.deepEqual(recordScores(f.deps, "P", "run", evaluation), {
+      kind: "pause",
+      reason: "out-of-range",
+    });
+    assert.equal(f.records.length, 0);
+  }
+});
+
 test("an explicitly empty review clears and an absent review pauses", () => {
   const empty = fixture({ reviewId: "REV", head: "H1", findingIds: [], reportDigest: D });
   assert.deepEqual(recordScores(empty.deps, "P", "run", scores([])), {

@@ -23,3 +23,10 @@
 | T011–T012 | Spec Kit prerequisites, 122 tests including 7 scoring tests, build and both demos passed. A mutation that changed the comparison to greater-or-equal failed the tests. |
 
 **Evidence type** — Offline tests. A06 and A09 are covered for routing. The correction plan and the transition owner follow in 020. Next after merge is 018-join-testers.
+
+## PR 15 review 1
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | Unvalidated NaN, -1, 11 and infinite scores passed straight to `recordScores` pause as out-of-range and record nothing. Tested. |
+| REV-002 | `recordScores` checks for an absent review before routing, so the later check is gone. |
