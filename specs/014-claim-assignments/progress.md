@@ -23,3 +23,10 @@
 | T011–T012 | Spec Kit prerequisites, 124 tests including 9 claim tests, build and both demos passed. |
 
 **Evidence type** — Offline tests with fakes. A08 covers a stop before dispatch, an uncertain delivery and adoption of a proven result. A03 covers attempt identity and the external reference only. Accepting results follows in 015. Next after merge is 015-accept-results.
+
+## PR 14 review 1
+
+| Finding | Resolution |
+| --- | --- |
+| REV-001 | A send also checks the lease. A worker whose lease expired is refused as superseded, even before recovery runs. Tested. |
+| REV-002 | Recovery from an interrupted send is tested for not-found, a known result and an unknown outcome. It releases, adopts or stays paused, with zero resends. |

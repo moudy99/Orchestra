@@ -78,7 +78,7 @@ function fixture(
 async function claimAndSend(f: ReturnType<typeof fixture>, token: string) {
   const claimed = await claim(f.store, f.guards, "P", "O1", f.lease(token));
   if (!claimed.ok) return claimed;
-  return send(f.store, f.dispatcher, f.guards, "P", "O1", token);
+  return send(f.store, f.dispatcher, f.guards, "P", "O1", token, 0);
 }
 
 test("US1 two workers race for O1 and exactly one claims and sends", async () => {
@@ -137,18 +137,18 @@ test("US3 a replaced claim cannot send and its replacement sends exactly once", 
     assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 500)).outcome, "held");
     assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 2000)).outcome, "released");
     assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w2", 2000))).ok);
-    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 2000), {
       ok: false,
       reason: "superseded",
     });
     assert.equal(f.requests.length, 0);
-    const replacement = await send(f.store, f.dispatcher, f.guards, "P", "O1", "w2");
+    const replacement = await send(f.store, f.dispatcher, f.guards, "P", "O1", "w2", 2000);
     assert.ok(replacement.ok);
     assert.deepEqual(
       f.requests.map((r) => r.attemptId),
       ["att-w2"],
     );
-    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+    assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 2000), {
       ok: false,
       reason: "superseded",
     });
@@ -156,11 +156,44 @@ test("US3 a replaced claim cannot send and its replacement sends exactly once", 
   }
 });
 
+test("REV-001 a worker whose lease expired cannot send before recovery runs", async () => {
+  const f = fixture();
+  assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1", 0))).ok);
+  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 1000), {
+    ok: false,
+    reason: "superseded",
+  });
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.rows.get("O1")?.status, "claimed");
+});
+
+test("REV-002 recovery from an interrupted send releases, adopts or pauses without resending", async () => {
+  const lookups: [Lookup, string, string][] = [
+    [{ kind: "not-found" }, "released", "pending"],
+    [{ kind: "result", externalId: "ext-9" }, "adopted", "acknowledged"],
+    [{ kind: "uncertain" }, "paused", "uncertain"],
+  ];
+  for (const [lookup, outcome, status] of lookups) {
+    const f = fixture();
+    f.rows.set("O1", {
+      ...f.rows.get("O1")!,
+      status: "sending",
+      attemptId: "att-w1",
+      claimToken: "w1",
+      claimExpiresAt: 1000,
+    });
+    f.setLookup(lookup);
+    assert.equal((await recover(f.store, f.dispatcher, "P", "O1", 5000)).outcome, outcome);
+    assert.equal(f.rows.get("O1")?.status, status);
+    assert.equal(f.requests.length, 0);
+  }
+});
+
 test("a closed barrier or missing grant stops claiming and sending", async () => {
   const f = fixture();
   assert.ok((await claim(f.store, f.guards, "P", "O1", f.lease("w1"))).ok);
   f.close();
-  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1"), {
+  assert.deepEqual(await send(f.store, f.dispatcher, f.guards, "P", "O1", "w1", 0), {
     ok: false,
     reason: "paused",
   });
