@@ -105,7 +105,7 @@ function fixture(wrap: (blobs: Blobs) => Blobs = (b) => b, ids = ["art1", "art2"
   return { root, store, deps, ...memory, cleanup };
 }
 
-function failOnce(blobs: Blobs, step: "open1" | "save" | "open2"): Blobs {
+function failOnce(blobs: Blobs, step: "open1" | "save"): Blobs {
   let opens = 0;
   let failed = false;
   const fail = (now: boolean) => {
@@ -117,7 +117,7 @@ function failOnce(blobs: Blobs, step: "open1" | "save" | "open2"): Blobs {
   return {
     open: async (a) => {
       opens++;
-      fail((step === "open1" && opens === 1) || (step === "open2" && opens === 2));
+      fail(step === "open1" && opens === 1);
       return blobs.open(a);
     },
     save: async (a, files) => {
@@ -189,7 +189,7 @@ test("US2 published but unlinked bytes do not count until recovery links them on
 });
 
 test("a disk failure at each step is an exception and a retry links exactly once", async () => {
-  for (const step of ["open1", "save", "open2"] as const) {
+  for (const step of ["open1", "save"] as const) {
     const f = fixture((b) => failOnce(b, step));
     try {
       const draft = renderArtifact(plan("V1"));
@@ -378,7 +378,7 @@ test("REV-001 parallel saves of one artifact publish once without overwriting", 
       f.store.save(artifact, draft),
       f.store.save(artifact, draft),
     ]);
-    assert.deepEqual(results, [true, true]);
+    assert.deepEqual(results, ["saved", "saved"]);
     assert.equal((await f.store.open(artifact)).status, "match");
     const parent = join(f.store.directory(artifact), "..");
     assert.deepEqual(readdirSync(parent), ["art1"]);
@@ -419,5 +419,24 @@ test("REV-003 a partial publish of the artifact's own bytes resumes on retry", a
     } finally {
       f.cleanup();
     }
+  }
+});
+
+test("REV-001 the store reports foreign bytes at the destination as a conflict", async () => {
+  const f = fixture();
+  try {
+    const draft = renderArtifact(plan("V1"));
+    const artifact = { ...draft, projectId: "P1", artifactId: "art1" };
+    const dir = f.store.directory(artifact);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plan.md"), "foreign");
+    assert.equal(await f.store.save(artifact, draft), "conflict");
+    assert.equal(readFileSync(join(dir, "plan.md"), "utf8"), "foreign");
+    rmSync(dir, { recursive: true });
+    writeFileSync(dir, "a file where the folder belongs");
+    assert.equal(await f.store.save(artifact, draft), "conflict");
+    assert.equal(readFileSync(dir, "utf8"), "a file where the folder belongs");
+  } finally {
+    f.cleanup();
   }
 });

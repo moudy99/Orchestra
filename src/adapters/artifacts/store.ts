@@ -57,7 +57,7 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
         [reportFile, files.structured, a.structuredDigest],
         [a.filename, files.markdown, a.digest],
       ] as const;
-      if (entries.some(([, text, digest]) => sha256(text) !== digest)) return false;
+      if (entries.some(([, text, digest]) => sha256(text) !== digest)) return "integrity";
       const staging = dir + ".staging-" + randomUUID();
       await mkdir(staging, { recursive: true });
       try {
@@ -71,16 +71,23 @@ export function artifactStore(root: string): Blobs & { directory(artifact: Artif
           }
         }
         for (const [name, , digest] of entries)
-          if (sha256(await readFile(join(staging, name), "utf8")) !== digest) return false;
-        await mkdir(dir, { recursive: true });
-        for (const [name] of entries) {
+          if (sha256(await readFile(join(staging, name), "utf8")) !== digest) return "integrity";
+        try {
+          await mkdir(dir, { recursive: true });
+        } catch (error) {
+          if (["EEXIST", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? ""))
+            return "conflict";
+          throw error;
+        }
+        for (const [name, , digest] of entries) {
           try {
             await link(join(staging, name), join(dir, name));
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+            if (sha256((await read(join(dir, name))) ?? "") !== digest) return "conflict";
           }
         }
-        return true;
+        return "saved";
       } finally {
         await rm(staging, { recursive: true, force: true });
       }

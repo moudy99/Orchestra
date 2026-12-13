@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type { Draft } from "../../application/save-artifact.ts";
 import type { Report } from "../../domain/evidence.ts";
 import { sha256 } from "./store.ts";
