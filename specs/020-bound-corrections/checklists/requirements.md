@@ -9,4 +9,6 @@
 - [x] CHK005 Exclusions are explicit. Elapsed-time and step accounting use a separate decision. Product budgets do not apply to GitHub review jobs.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 
+- [x] CHK007 FR-005 has an explicit test for shared exhaustion in US3 and SC-004.
+
 These checks cover the written specification only. Implementation tasks remain open.
