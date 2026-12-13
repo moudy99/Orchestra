@@ -1,13 +1,12 @@
 # Project handoff
 
-**Current state · 2026-12-13** · Specs 007 to 014 and 017 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
+**Current state · 2026-12-13** · Specs 007 to 015 and 017 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
 | Work | Branch | State and next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
-| Settle verified work | `015-accept-results` | [PR 16](https://github.com/moudy99/Orchestra/pull/16) in automated review. Fix findings until it merges |
-| Run control | `016-control-run` | Implemented and pushed, no PR. Rebuild on main after 015 merges, then open its PR |
+| Run control | `016-control-run` | Rebuilt on main, PR in automated review. Fix findings until it merges |
 | Tester join | `018-join-testers` | Implemented and pushed, no PR. Needs 016. Rebuild on main, then open its PR |
 | Defect decisions | `019-validate-defects` | Implemented and pushed, no PR. Needs 018 |
 | Correction limits | `020-bound-corrections` | Implemented and pushed, no PR. Needs 016, 017 and 019 |
@@ -46,7 +45,7 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 
 **014-claim-assignments** · [Contract](../specs/014-claim-assignments/contracts/behavior.md) and [offline evidence](../specs/014-claim-assignments/progress.md). One worker claims a pending operation with a token and lease, and sends outside the transaction under a stable effect key. Recovery releases only proven unsent work, adopts known results and leaves unknown outcomes uncertain without resending. A replaced token cannot send. After merge, use `015-accept-results`.
 
-**015-accept-results** · [Contract](../specs/015-accept-results/contracts/behavior.md) and [offline evidence](../specs/015-accept-results/progress.md). Evidence is staged outside the transaction. Eligibility is checked again against the barrier, acknowledged attempt, head and trusted route. One transaction settles the attempt, records the settlement, links the artifact and appends the next intents. Duplicates and replays return the recorded outcome. After merge, rebuild the pushed `016-control-run` branch on main as the table above describes.
+**015-accept-results** · [Contract](../specs/015-accept-results/contracts/behavior.md) and [offline evidence](../specs/015-accept-results/progress.md). Evidence is staged outside the transaction. Eligibility is checked again against the barrier, acknowledged attempt, head and trusted route. One transaction settles the attempt, records the settlement, links the artifact and appends the next intents. Duplicates and replays return the recorded outcome. After merge, use `016-control-run`.
 
 **016-control-run** · [Contract](../specs/016-control-run/contracts/behavior.md) and [offline evidence](../specs/016-control-run/progress.md). The owner pauses, resumes or cancels at an expected version. The barrier commits before stops are requested, and cancel dominates. Resume waits for unsettled writers and revalidation. Recovery rebuilds unsettled keys and keeps uncertain writers visible. After merge, use `018-join-testers`.
 
