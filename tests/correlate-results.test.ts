@@ -292,3 +292,14 @@ test("an invalid report without a matching dispatch is not recorded", () => {
   }
   assert.equal(records.size, 0);
 });
+
+test("numbers that serialize alike in JSON still produce different digests", () => {
+  const digest = (text: string) => delivery(JSON.parse(text)).digest;
+  const wire = (value: string) =>
+    '{"protocol":1,"type":"result","sourceId":"S1","eventId":"E7","externalRef":"T2","payload":{"n":' +
+    value +
+    "}}";
+  assert.notEqual(digest(wire("1e999")), digest(wire("null")));
+  assert.notEqual(digest(wire("-0")), digest(wire("0")));
+  assert.equal(digest(wire("1e2")), digest(wire("100")));
+});

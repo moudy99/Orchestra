@@ -27,10 +27,12 @@
 ## PR 9 review
 
 - REV-001 fixed. The payload digest now uses a canonical serialization with sorted keys. Reordered keys are a duplicate and a changed value is a conflict. Numbers that parse to the same value, such as 1e2 and 100, are the same reply.
-- REV-002 fixed. A delivery with no matching dispatch is not recorded, so it can be attributed after the dispatch is registered. A delivery that contradicts an existing dispatch is still recorded as unattributed.
+- REV-002 fixed. A delivery with no matching dispatch is not recorded, so it can be attributed after the dispatch is registered. At that revision a delivery contradicting an existing dispatch was still recorded. The second review changed this so no unattributed delivery is recorded.
 - REV-003 disputed. `src/classify.ts` follows the documented composition-root pattern of `src/answer.ts` and `src/simulate.ts` in docs/ARCHITECTURE.md. tests/architecture.test.ts forbids `node:` imports in adapters, so the hash stays injected from the root.
 - REV-004 deferred (LOW). The invalid marker stays on Delivery until a second consumer needs a different shape.
 
+**Fourth review** — Numbers are now encoded exactly in the payload digest. Infinity, -0 and undefined each get a distinct token, so 1e999 compared with null and -0 compared with 0 are conflicts.
+
 **Third review** — Invalid reports are recorded only when a trusted dispatch matches the source and external reference, so untrusted input cannot create records.
 
-**Second review** — REV-001 fixed: unattributed deliveries are never recorded, so a later or corrected dispatch can attribute them. REV-002 fixed: data-model.md and the contract inputs now match the implemented Delivery, Dispatch and disposition record. REV-003 (LOW) does not apply to JSON wire input, which cannot contain undefined or NaN. REV-004 (LOW): that test registers a dispatch on purpose, so the immutability snapshot does not apply.
+**Second review** — REV-001 fixed: unattributed deliveries are never recorded, so a later or corrected dispatch can attribute them. REV-002 fixed: data-model.md and the contract inputs now match the implemented Delivery, Dispatch and disposition record. REV-003 (LOW) was later found to apply, because JSON.parse turns 1e999 into Infinity. See the fourth review. REV-004 (LOW): that test registers a dispatch on purpose, so the immutability snapshot does not apply.
