@@ -264,3 +264,17 @@ test("PR 35 review 9 a deleted folder is recreated and the run's branch elsewher
   assert.equal(f.owned.size, 1);
   assert.equal(await worktrees(f.root), 2);
 });
+
+test("PR 35 review 10 an ignored file keeps the workspace and a file at the path is occupied", async () => {
+  const f = await fixture();
+  writeFileSync(join(f.root, ".git", "info", "exclude"), "*.local\n");
+  const opened = await prepare(f);
+  assert.ok(opened.ok);
+  writeFileSync(join(opened.lease.workspace, "secret.local"), "keep\n");
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "dirty");
+  assert.equal(readFileSync(join(opened.lease.workspace, "secret.local"), "utf8"), "keep\n");
+  writeFileSync(join(f.base, "work", "file"), "user\n");
+  const file = f.request("R2", join(f.base, "work", "file"));
+  assert.deepEqual(await prepare(f, file), { ok: false, reason: "occupied" });
+  assert.equal(f.owned.size, 1);
+});
