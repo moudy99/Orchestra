@@ -4,7 +4,7 @@
 
 | Work | Branch | State and next action |
 | --- | --- | --- |
-| Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
+| Integration feasibility | `001-t3-integration` | Decided for T3 Code 0.1.16: Labs workflows own execution, the button needs a locally built custom frontend. Recheck on each new T3 Code version. T004 and T007 are partly open, T009 is open for a real version mismatch |
 | Live extension | `033-ship-live-extension` | Workflow, entry instructions, Orchestra button build and installer implemented and observed on T3 Code 0.1.16. Open: T019, the owner presses the button after trusting the built interface, and T022, publish release 1 |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
 | Review gate | `main` | Automated reviewer paused since 2026-12-14. Run a local review subagent before every push. With authorization, merge by rebase after Validation passes. See [the PR review guide](PR_REVIEW.md#current-status-automated-review-paused) |
@@ -27,7 +27,7 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 
 **006-review-gate** · [PR 6](https://github.com/moudy99/Orchestra/pull/6) merged after the published review passed. The bootstrap pin was removed. Keep Neon disabled pending an authorized trial. See the [operator guide](PR_REVIEW.md).
 
-**007-approve-scope** · [Why 007 can proceed before 001](SCOPE_APPROVAL.md) · [Offline evidence](../specs/007-approve-scope/progress.md). After merge, select the existing `008-decode-reports` branch. Continue [001 T003](../specs/001-t3-integration/tasks.md) independently. Live integration remains unverified.
+**007-approve-scope** · [Why 007 can proceed before 001](SCOPE_APPROVAL.md) · [Offline evidence](../specs/007-approve-scope/progress.md). After merge, select the existing `008-decode-reports` branch. [001](../specs/001-t3-integration/tasks.md) has since decided the pilot route for T3 Code 0.1.16.
 
 **008-decode-reports** · [Report decoder](../specs/008-decode-reports/contracts/behavior.md) and [offline evidence](../specs/008-decode-reports/progress.md). Diagnostics now follow declared schema fields only. A decoded report is still untrusted. After merge, use `009-correlate-results` to bind each delivery to a trusted attempt, head and source before accepting it.
 

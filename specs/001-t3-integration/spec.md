@@ -1,6 +1,6 @@
 # 001 · T3 integration feasibility
 
-**Status** · Specified. Source inspection is partial. Desktop behavior remains unverified.
+**Status** · Decided for T3 Code 0.1.16 on 2026-12-14. The stock composer button is unsupported on that version. The owner chose a locally built custom frontend with T3 Labs Workflows as the execution owner. See [research](research.md).
 
 ## User stories
 

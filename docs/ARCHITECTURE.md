@@ -39,8 +39,10 @@ One owner per run holds the journal and retries. [`select-owner.ts`](../src/appl
 
 | Owner | Verdict on 2026-12-14 | Evidence | Missing |
 | --- | --- | --- | --- |
-| T3 workflow store | Inconclusive | None yet. Needs 001 on a matching host and server build | Every capability |
+| T3 workflow store | Inconclusive by the rule above. Chosen for the 033 pilot on T3 Code 0.1.16 | [Observed runs](../specs/033-ship-live-extension/progress.md): typed agent results, questions to the user, parallel agents, same-key starts returning one run, cancellation | `restart` is unproved: a T3 restart during a run and a T3 update were not observed |
 | Local SQLite journal | Inconclusive | [Conformance tests](../tests/journal-conformance.test.ts) prove transactions, conditional writes, ordered scans, restart and contention offline | Cross-run lease, actor identity, dispatch lookup and cancellation |
+
+**Decision on 2026-12-14** · The owner chose T3 Labs Workflows as the execution owner for the Windows pilot, as a pilot exception while `restart` is unproved. [`full-team.ts`](../src/adapters/t3/full-team.ts) registers one workflow. T3's engine journals every agent result, answer and Git lookup, and replays the body after a restart. Each step's result becomes one event for `decide` in [`decisions.ts`](../src/domain/decisions.ts), so the route and the correction limits stay in the domain. The workflow file in T3's folder only passes T3's injected globals, the team template and the host operations (request reader, Git lookups and clock) to that module. The entry point is an Orchestra button added by a custom frontend that the user builds locally and trusts in T3 Code, because 0.1.16 has no composer extension point and no call that starts a run from the interface. The evidence and the alternatives are in [001 research](../specs/001-t3-integration/research.md). The application layer's journal, artifact store and views are not part of the pilot.
 
 The [journal adapter](../src/adapters/journal/index.ts) uses built-in `node:sqlite`. It migrates in one transaction, refuses a newer schema read-only and never replaces data it cannot decode.
 
@@ -48,5 +50,5 @@ The [journal adapter](../src/adapters/journal/index.ts) uses built-in `node:sqli
 
 - Prefer focused functions, meaningful names, strict TypeScript and explicit event variants. Generalize only when a repeated rule or an external boundary is visible.
 - Fail closed on ambiguous evidence. Pass time and IDs as data. Keep provider credentials out of domain values, traces and templates.
-- [Architecture tests](../tests/architecture.test.ts) inspect source imports for all three layers. They also check type-only imports, exports and literal dynamic module calls. Adapters currently allow Zod and template JSON. Update the permitted dependencies narrowly when adding a real adapter.
+- [Architecture tests](../tests/architecture.test.ts) inspect source imports for all three layers. They also check type-only imports, exports and literal dynamic module calls. Adapters currently allow Zod and template JSON. Only `src/adapters/git` may start a process. Update the permitted dependencies narrowly when adding a real adapter.
 - Run `npm run format` and `npm run check`. A green dependency check cannot prove good design. Inspect whether the rule lives at the correct level and whether a new developer can trace it.
