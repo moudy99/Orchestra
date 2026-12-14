@@ -35,7 +35,7 @@ export type FinalizeDeps = Readonly<{
 export type Finalized =
   | Readonly<{ kind: "completed"; terminal: Terminal; replay: boolean }>
   | Readonly<{ kind: "paused"; missing: readonly string[] }>
-  | Readonly<{ kind: "held"; reason: "not-requested" | "stale-head" | "save-failed" }>
+  | Readonly<{ kind: "held"; reason: "not-requested" | "save-failed" }>
   | Readonly<{ kind: "conflict" | "not-found" }>;
 export type Reopened =
   | Readonly<{ kind: "completed"; terminal: Terminal; unavailable: readonly string[] }>
@@ -56,8 +56,7 @@ function commit(deps: FinalizeDeps, projectId: string, terminal: Terminal): Prom
   return deps.transact(async (tx): Promise<Finalized> => {
     const prior = tx.terminal(projectId, terminal.runId);
     if (prior) return replay(prior, terminal.claim);
-    if (tx.journey(projectId, terminal.runId)?.finalRequest !== terminal.head)
-      return { kind: "held", reason: "stale-head" };
+    if (!tx.journey(projectId, terminal.runId)) return { kind: "not-found" };
     tx.saveTerminal(projectId, terminal);
     tx.enqueue(projectId, { id: terminal.key, kind: "complete" });
     return { kind: "completed", terminal, replay: false };
