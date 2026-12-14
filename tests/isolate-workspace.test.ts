@@ -170,3 +170,20 @@ test("PR 35 review 2 a failed removal keeps the lease and a foreign create is oc
   assert.deepEqual(result, { ok: false, reason: "occupied" });
   assert.equal(f.owned.size, 0);
 });
+
+test("PR 35 review 3 a released run reopens its kept branch and case is exact off Windows", async () => {
+  const f = await fixture();
+  assert.ok((await prepare(f)).ok);
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+  const reopened = await prepare(f);
+  assert.ok(reopened.ok);
+  const workspace = reopened.lease.workspace;
+  writeFileSync(join(workspace, "c.txt"), "kept\n");
+  await git(workspace, ["add", "c.txt"]);
+  await git(workspace, [...identity, "commit", "-q", "-m", "kept"]);
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+  assert.deepEqual(await prepare(f), { ok: false, reason: "moved" });
+  assert.equal(readFileSync(join(workspace, "c.txt"), "utf8").trim(), "kept");
+  const upper = await prepare(f, f.request("R2", join(f.base, "REPO")));
+  assert.equal(upper.ok, process.platform !== "win32");
+});

@@ -29,7 +29,14 @@ export const gitWorktrees: Worktrees = {
   commitId,
   list,
   async create(top, path, branch, base) {
-    await git(top, ["worktree", "add", "-b", branch, "--end-of-options", path, base]);
+    const kept = await git(top, ["show-ref", "--verify", "--quiet", "refs/heads/" + branch]).then(
+      () => true,
+      () => false,
+    );
+    const args = kept
+      ? ["--end-of-options", path, branch]
+      : ["-b", branch, "--end-of-options", path, base];
+    await git(top, ["worktree", "add", ...args]);
   },
   async clean(path) {
     return (await git(path, ["status", "--porcelain", "--untracked-files=all"])).trim() === "";
