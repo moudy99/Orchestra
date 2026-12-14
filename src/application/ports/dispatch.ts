@@ -1,3 +1,4 @@
+import type { Binding, Failure, Route } from "../../domain/binding.ts";
 export type AttemptStatus =
   "pending" | "claimed" | "sending" | "acknowledged" | "uncertain" | "settled";
 export type Operation = Readonly<{
@@ -12,11 +13,21 @@ export type Operation = Readonly<{
   claimExpiresAt?: number;
   externalId?: string;
   rejection?: string;
+  route?: Route;
+  failure?: Failure;
   priorAttempts?: readonly PriorAttempt[];
 }>;
-export type PriorAttempt = Readonly<{ attemptId: string; status: AttemptStatus }>;
+export type PriorAttempt = Readonly<{
+  attemptId: string;
+  status: AttemptStatus;
+  binding?: Binding;
+  failure?: Failure;
+}>;
 export type DispatchRequest = Readonly<{
   effectKey: string;
+  binding?: Binding;
+  inputDigests?: readonly string[];
+  newThread?: true;
   runId: string;
   visitId: string;
   assignmentId: string;
@@ -26,13 +37,16 @@ export type DispatchOutcome = Readonly<
   | { kind: "accepted"; externalId: string }
   | { kind: "result"; externalId: string }
   | { kind: "rejected"; reason: string }
+  | { kind: "refused"; failure: Failure }
   | { kind: "uncertain" }
   | { kind: "unsent" }
 >;
-export type Lookup = Exclude<DispatchOutcome, { kind: "unsent" }> | Readonly<{ kind: "not-found" }>;
+export type Lookup =
+  | (Exclude<DispatchOutcome, { kind: "unsent" }> & { readonly attemptId?: string })
+  | Readonly<{ kind: "not-found" }>;
 export type Dispatcher = {
   send(request: DispatchRequest): Promise<DispatchOutcome>;
-  lookup(effectKey: string): Promise<Lookup>;
+  lookup(effectKey: string, attemptId?: string): Promise<Lookup>;
 };
 export type OperationStore = {
   get(projectId: string, operationKey: string): Promise<Operation | undefined>;

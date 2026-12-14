@@ -21,10 +21,4 @@
 | Field rule | Binding.skillDigests | T012 and T013 | T011 and T014 |
 | Field rule | Fallback.reason | T020 and T021 | T019 and T022 |
 
-**Second review** — Added independent tests for a precise boundary (US3), step isolation (US6) and exhausted alternatives (US9).
-
-**Scope and boundary review** — Exclusions match the spec. Run time is a union of active intervals. Tool isolation needs host evidence, not prompt text. A fallback reaches only an approved binding within the remaining budget, so it follows both earlier groups.
-
-**Coverage** — Thirteen requirements have task and verification links. Compare A03, A12, A13, A14, A17 to [quickstart](quickstart.md). An upstream acceptance case can span several PRs. No implementation, host or release outcome is certified by this review.
-
-**Residual risk** — The next action would start visit 101 or time is exhausted. The host cannot deliver the system prompt or a skill requests a forbidden tool. The primary was denied a tool or its write is uncertain. Reassess US2, US5 and US8 after rebasing and before implementation.
+US3, US6 and US9 cover boundary, isolation and exhaustion. [Verification](quickstart.md) scopes the parent cases.

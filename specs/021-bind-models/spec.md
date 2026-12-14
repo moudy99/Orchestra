@@ -1,6 +1,6 @@
 # 021 · Budget work and bind roles to models
 
-**Feature branch** `021-bind-models` · W05c, W06a, W06b · A03, A12, A13, A14, A17 · 2026-12-14 · Draft for implementation
+**Feature branch** `021-bind-models` · W05c, W06a, W06b · A03, A12, A13, A14, A17 · 2026-12-14 · Offline implementation
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md) · [Decisions](research.md) · [Requirements review](checklists/requirements.md)
 
@@ -8,47 +8,13 @@ As a run owner and workflow author, I want remaining work allowances that hold a
 
 ## User scenarios and testing
 
-### US1 · Account for visits and active time (P1)
+[Behavior table](contracts/behavior.md) and [task mapping](analysis.md) give the fixtures and expected observations.
 
-**Why first** — The visit counts once and overlapping active time is counted once for the run. This is the minimum useful outcome.
-
-**Independent test** — Given three testers overlap during one test visit, when the run pauses for a human and later resumes, verify that the visit counts once and overlapping active time is counted once for the run.
-
-### US2 · Stop at an exhausted allowance (P1)
-
-**Independent test** — Given the next action would start visit 101 or time is exhausted, when a dispatch or fallback is requested, verify that no further work starts and the exhausted allowance is displayed.
-
-### US3 · A precise boundary (P2)
-
-**Independent test** — Use fake time one millisecond before, exactly at and after 30 active step minutes and 240 active run minutes. Include simultaneous tester activity and a human wait.
-
-### US4 · Resolve role permissions and prompts (P1)
-
-**Why** — Each assignment displays its own effective model, prompt source and allowed tools before any data is sent.
-
-**Independent test** — Given Staff has different assignments for scoring and validation, when the owner selects separate models and ordered skills, verify that each assignment displays its own effective model, prompt source and allowed tools.
-
-### US5 · Refuse an unmet role capability (P1)
-
-**Independent test** — Given the host cannot deliver the system prompt or a skill requests a forbidden tool, when the role is checked, verify that the unmet capability is visible and no project context is sent.
-
-### US6 · Step isolation (P2)
-
-**Independent test** — Reorder validation skills and compare the effective role digests. Require the scoring digest to stay fixed and reject a missing system channel.
-
-### US7 · Switch models on proven capacity loss (P1)
-
-**Why last** — A fallback needs the remaining allowance from US1–US3 and the approved bindings from US4–US6.
-
-**Independent test** — Given the primary is out of quota and the first alternate resolves to the same binding, when a second distinct authorized model is available, verify that one new attempt receives the same approved input digests and the change is attributed.
-
-### US8 · Refuse an unsafe fallback (P1)
-
-**Independent test** — Given the primary was denied a tool or its write is uncertain, when a fallback is considered, verify that no alternate receives data and the run shows the precise recovery action.
-
-### US9 · Exhausted alternatives (P2)
-
-**Independent test** — Simulate A, duplicate A, denied B and usable C. On confirmed refusal of C assert two distinct attempts and no send to B or a prior pair.
+| Priority | Primary story | Refusal | Boundary |
+| --- | --- | --- | --- |
+| P1 with P2 boundaries | US1 Count overlapping testers once | US2 Stop at exhaustion | US3 Check exact time limits |
+| P1 with P2 boundaries | US4 Inspect Staff assignments | US5 Block missing capabilities | US6 Isolate overrides |
+| P1 with P2 boundaries | US7 Continue on capacity loss | US8 Stop unsafe retry | US9 Exhaust distinct alternatives |
 
 ## Functional requirements
 
@@ -70,16 +36,7 @@ As a run owner and workflow author, I want remaining work allowances that hold a
 
 Each check is made independently of the initiating action.
 
-- **SC-001** · One controlled US1 run meets every part of FR-002.
-- **SC-002** · Two US2 runs from the same start both meet FR-003 with zero unintended effects.
-- **SC-003** · The US3 check meets FR-004 on a fresh fixture and a repeat.
-- **SC-004** · One controlled US4 run meets every part of FR-006.
-- **SC-005** · Two US5 runs from the same start both meet FR-007 with zero unintended effects.
-- **SC-006** · The US6 check meets FR-008 on a fresh fixture and a repeat.
-- **SC-007** · One controlled US7 run meets every part of FR-010.
-- **SC-008** · Two US8 runs from the same start both meet FR-011 with zero unintended effects.
-- **SC-009** · The US9 check meets FR-012 on a fresh fixture and a repeat.
-- **SC-010** · Original and reopened outcomes for US1, US2, US4, US5, US7 and US8 agree on subject and disposition. No credential or unrelated project content appears.
+SC-001 through SC-009 correspond to US1 through US9 in order. Run US1, US4 and US7 once. Test all refusals and boundaries twice from independent starts. For SC-010, reopen evidence and compare subjects and dispositions without a second send or disclosure of unrelated project content.
 
 ## Assumptions and boundaries
 

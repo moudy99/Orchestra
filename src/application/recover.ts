@@ -1,6 +1,8 @@
 import { settleBarrier, type ControlDeps, type SettledBarrier } from "./control.ts";
 import { move, released, settle } from "./dispatch.ts";
 import type { Dispatcher, Lookup, Operation, OperationStore } from "./ports/dispatch.ts";
+import type { Budget, Visit } from "../domain/budget.ts";
+import { admitWork } from "./admit-work.ts";
 
 export type Recovery =
   | Readonly<{ outcome: "released" | "adopted" | "paused"; operation: Operation }>
@@ -19,26 +21,31 @@ export async function recover(
   if (!active) return { outcome: "nothing-to-recover" };
   if ((operation.claimExpiresAt ?? 0) > now) return { outcome: "held" };
   if (operation.status === "claimed") return release(store, operation);
-  let found: Lookup;
-  try {
-    found = await dispatcher.lookup(operationKey);
-  } catch {
-    found = { kind: "uncertain" };
-  }
-  if (found.kind === "not-found") {
-    if (operation.status === "uncertain") return { outcome: "paused", operation };
-    return release(store, operation);
-  }
+  const found = await lookup(dispatcher, operation);
+  if (found.kind === "not-found") return release(store, operation);
   const next = settle(operation, found);
-  if (next.status === "uncertain") {
-    if (operation.status === "uncertain") return { outcome: "paused", operation };
-    return (await move(store, operation, next))
-      ? { outcome: "paused", operation: next }
-      : { outcome: "lost" };
+  if (next.status === "uncertain" && operation.status === "uncertain")
+    return { outcome: "paused", operation };
+  if (!(await move(store, operation, next))) return { outcome: "lost" };
+  return { outcome: next.status === "uncertain" ? "paused" : "adopted", operation: next };
+}
+
+async function lookup(dispatcher: Dispatcher, operation: Operation): Promise<Lookup> {
+  try {
+    const result = await dispatcher.lookup(operation.operationKey, operation.attemptId);
+    if (
+      operation.route &&
+      (result.kind === "not-found" ||
+        !operation.attemptId ||
+        result.attemptId !== operation.attemptId)
+    )
+      return { kind: "uncertain" };
+    if (result.kind === "not-found" && operation.status === "uncertain")
+      return { kind: "uncertain" };
+    return result;
+  } catch {
+    return { kind: "uncertain" };
   }
-  return (await move(store, operation, next))
-    ? { outcome: "adopted", operation: next }
-    : { outcome: "lost" };
 }
 
 async function release(store: OperationStore, operation: Operation): Promise<Recovery> {
@@ -58,4 +65,11 @@ export async function reconcileBarrier(
 ): Promise<BarrierRecovery> {
   const settled = await settleBarrier(deps, projectId, runId);
   return settled ? { ok: true, ...settled } : { ok: false, reason: "not-found" };
+}
+
+export function recoverBudget(saved: Budget, subject: Visit, now: number) {
+  const view = admitWork(saved, subject, now, "dispatch");
+  if (saved.activeIntervals.some((span) => span.end === undefined))
+    return { ...view, reason: "reconcile-time" } as const;
+  return view;
 }

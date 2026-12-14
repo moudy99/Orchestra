@@ -1,3 +1,5 @@
+import { alternate, type Failure } from "../domain/binding.ts";
+import { admitWork, reserve, type LiveWork } from "./admit-work.ts";
 import type {
   AttemptStatus,
   DispatchOutcome,
@@ -16,6 +18,7 @@ const forward: Readonly<Record<AttemptStatus, readonly AttemptStatus[]>> = {
 };
 
 export type Guards = Readonly<{
+  work?: (operation: Operation) => LiveWork | undefined;
   open: (operation: Operation) => boolean;
   granted: (operation: Operation) => boolean;
 }>;
@@ -23,7 +26,17 @@ export type Moved =
   | Readonly<{ ok: true; operation: Operation }>
   | Readonly<{
       ok: false;
-      reason: "not-found" | "not-pending" | "paused" | "denied" | "lost" | "superseded";
+      reason:
+        | "not-found"
+        | "not-pending"
+        | "paused"
+        | "denied"
+        | "lost"
+        | "superseded"
+        | Failure
+        | "capacity-exhausted"
+        | "reconcile"
+        | NonNullable<ReturnType<typeof admitWork>["reason"]>;
     }>;
 
 export async function move(
@@ -34,8 +47,26 @@ export async function move(
   if (!forward[current.status].includes(next.status)) throw new Error("Backward attempt status");
   if (next.projectId !== current.projectId || next.operationKey !== current.operationKey)
     throw new Error("Operation identity changed");
+  return replace(store, current, next);
+}
+function replace(store: OperationStore, current: Operation, next: Operation) {
   const { projectId, operationKey, status, claimToken, attemptId } = current;
   return store.compareAndSet({ projectId, operationKey, status, claimToken, attemptId }, next);
+}
+
+function retry(op: Operation, guards: Guards): Moved {
+  const { route, failure, attemptId, priorAttempts = [], ...rest } = op;
+  if (!route || op.status !== "settled" || !failure || !attemptId)
+    return { ok: false, reason: "not-pending" };
+  if (failure !== "quota" && failure !== "rate-limit") return { ok: false, reason: failure };
+  const history = [
+    ...priorAttempts,
+    { attemptId, status: op.status, binding: route.current, failure },
+  ];
+  const used = history.flatMap((item) => (item.binding ? [item.binding] : []));
+  const next = alternate(route, used, (candidate) => guards.granted({ ...op, route: candidate }));
+  if (!next) return { ok: false, reason: "capacity-exhausted" };
+  return { ok: true, operation: { ...rest, route: next, priorAttempts: history } };
 }
 
 export async function claim(
@@ -47,17 +78,27 @@ export async function claim(
 ): Promise<Moved> {
   const operation = await store.get(projectId, operationKey);
   if (!operation) return { ok: false, reason: "not-found" };
-  if (operation.status !== "pending") return { ok: false, reason: "not-pending" };
-  if (!guards.open(operation)) return { ok: false, reason: "paused" };
-  if (!guards.granted(operation)) return { ok: false, reason: "denied" };
+  if (operation.route && operation.status === "uncertain")
+    return { ok: false, reason: "reconcile" };
+  const candidate =
+    operation.status === "pending" ? ({ ok: true, operation } as const) : retry(operation, guards);
+  if (!candidate.ok) return candidate;
+  if (
+    operation.route &&
+    (!lease.attemptId ||
+      candidate.operation.priorAttempts?.some((p) => p.attemptId === lease.attemptId))
+  )
+    return { ok: false, reason: "superseded" };
+  const reason = checkAccess(guards, candidate.operation);
+  if (reason) return { ok: false, reason };
   const next: Operation = {
-    ...operation,
+    ...candidate.operation,
     status: "claimed",
     attemptId: lease.attemptId,
     claimToken: lease.token,
     claimExpiresAt: lease.now + lease.durationMs,
   };
-  return (await move(store, operation, next)) ? { ok: true, operation: next } : lost();
+  return (await replace(store, operation, next)) ? { ok: true, operation: next } : lost();
 }
 
 export type SendDeps = Readonly<{
@@ -67,9 +108,24 @@ export type SendDeps = Readonly<{
 }>;
 export type Holder = Readonly<{ token: string; now: number }>;
 
-function blockedBy(guards: Guards, operation: Operation): "paused" | "denied" | undefined {
+function checkAccess(guards: Guards, operation: Operation, reserveAttempt = false) {
   if (!guards.open(operation)) return "paused";
   if (!guards.granted(operation)) return "denied";
+  if (operation.route) {
+    const binding = operation.route.current;
+    if (
+      binding.projectId !== operation.projectId ||
+      binding.assignmentId !== operation.assignmentId
+    )
+      return "denied";
+    const work = guards.work?.(operation);
+    if (!work) return "paused";
+    const { reason } = admitWork(work.budget, operation, work.now, "dispatch");
+    if (reason) return reason;
+    if (reserveAttempt && work.now >= (operation.claimExpiresAt ?? 0)) return "superseded";
+    if (reserveAttempt && operation.attemptId && !reserve(work, operation, operation.attemptId))
+      return "lost";
+  }
   return undefined;
 }
 
@@ -88,11 +144,11 @@ export async function send(
     (operation.claimExpiresAt ?? 0) <= now
   )
     return { ok: false, reason: "superseded" };
-  const refused = blockedBy(guards, operation);
+  const refused = checkAccess(guards, operation);
   if (refused) return { ok: false, reason: refused };
   const sending: Operation = { ...operation, status: "sending" };
   if (!(await move(store, operation, sending))) return { ok: false, reason: "superseded" };
-  const blocked = blockedBy(guards, sending);
+  const blocked = checkAccess(guards, sending, true);
   if (blocked)
     return (await move(store, sending, released(sending)))
       ? { ok: false, reason: blocked }
@@ -100,6 +156,11 @@ export async function send(
   let outcome: DispatchOutcome;
   try {
     outcome = await dispatcher.send({
+      ...(operation.route && {
+        binding: operation.route.current,
+        inputDigests: operation.route.inputDigests,
+        newThread: true,
+      }),
       effectKey: operationKey,
       runId: operation.runId,
       visitId: operation.visitId,
@@ -116,6 +177,10 @@ export async function send(
 export function settle(operation: Operation, outcome: DispatchOutcome): Operation {
   if (outcome.kind === "accepted" || outcome.kind === "result")
     return { ...operation, status: "acknowledged", externalId: outcome.externalId };
+  if (outcome.kind === "refused")
+    return { ...operation, status: "settled", failure: outcome.failure };
+  if (operation.route && outcome.kind === "rejected")
+    return { ...operation, status: "settled", failure: "unknown" };
   if (outcome.kind === "rejected")
     return { ...operation, status: "settled", rejection: outcome.reason };
   if (outcome.kind === "unsent") return released(operation);
