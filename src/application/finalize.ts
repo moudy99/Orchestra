@@ -1,3 +1,4 @@
+import { canonical } from "../domain/canonical.ts";
 import {
   checkCompletion,
   requiredProofs,
@@ -41,7 +42,7 @@ export type Reopened =
   | Readonly<{ kind: "not-found" }>;
 
 function replay(prior: Terminal, claim: Claim): Finalized {
-  return JSON.stringify(prior.claim) === JSON.stringify(claim)
+  return canonical(prior.claim) === canonical(claim)
     ? { kind: "completed", terminal: prior, replay: true }
     : { kind: "conflict" };
 }
