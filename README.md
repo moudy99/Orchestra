@@ -18,7 +18,7 @@ Describe a feature once. A requirements analyst asks the missing questions. You 
 
 Orchestra is designed to coordinate that team **inside the coding application you already use**. Each specialist can have a name, instructions, skills, a primary model and backup models. Each handoff includes evidence the next agent can inspect.
 
-> **Windows pilot** · Release 1 runs the Full Team on real projects inside T3 Code 0.1.16 through T3's Labs workflows. It is unsigned and supports only that T3 Code version. The team designer, history views and other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
+> **Windows pilot** · Orchestra runs the Full Team on real projects inside T3 Code 0.1.16 through T3's Labs workflows. Install it with `npx @moudy99/orchestra@latest` once 1.1.0 is on npm. Until then use the 1.0.0 executable on [Releases](https://github.com/moudy99/Orchestra/releases). It supports only that T3 Code version. The team designer, history views and other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
 
 ## The Full Team workflow
 
@@ -94,12 +94,12 @@ This illustrates the path in the [synthetic demo](scripts/example.ts). It does n
 
 ## Install on Windows (pilot)
 
-Release 1 needs Windows, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
+Orchestra needs Windows x64, Node.js 24.12 or newer, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
 
-1. Download `Orchestra-Setup-1.0.0-x64.exe` from [Releases](https://github.com/moudy99/Orchestra/releases) and compare its SHA-256 with the release notes. The pilot is not code-signed, so Windows asks before running it.
-2. Run it once. It copies its files to `%LOCALAPPDATA%\Orchestra` and adds one workflow file to T3 Code's workflows folder. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and Node.js and takes about ten minutes. Without them Orchestra is still installed, and `--build-interface` adds the button later. `--no-interface` skips it. The installer never edits T3 Code settings.
+1. Run `npx @moudy99/orchestra@latest`. It checks your machine, copies its files to `%LOCALAPPDATA%\Orchestra` and adds one workflow file to T3 Code's workflows folder. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and takes about ten minutes. Choose **Workflow only** or add `--no-interface` to skip the button, and run `npx @moudy99/orchestra build-interface` to add it later. The installer never edits T3 Code settings. `npx @moudy99/orchestra doctor` checks your machine without changing anything.
+2. Running the same command again installs a newer release over the older one. Release 1.0.0 was a Windows executable on [Releases](https://github.com/moudy99/Orchestra/releases). Installing from npm replaces it.
 3. In T3 Code turn on **Settings → Labs → Workflows**.
-4. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. Run `--build-interface` again after a T3 Code update that a new Orchestra release supports.
+4. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. Run `npx @moudy99/orchestra build-interface` again after a T3 Code update that a new Orchestra release supports.
 
 ### Use it
 
@@ -111,7 +111,7 @@ By default the team works in the project folder, which switches it to the run br
 
 ### Remove it
 
-Run `Orchestra-Setup-1.0.0-x64.exe --uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too, and `--stop-runs` to cancel runs that are still active. `--status` shows what is installed.
+Run `npx @moudy99/orchestra uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too, and `--stop-runs` to cancel runs that are still active. `npx @moudy99/orchestra status` shows what is installed.
 
 ### Limits of the pilot
 
