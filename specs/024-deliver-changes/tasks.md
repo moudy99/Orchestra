@@ -5,7 +5,7 @@
 ## Setup and prerequisites
 
 - [x] T001 Check the predecessors listed in `specs/024-deliver-changes/plan.md`. Record available evidence and baseline behavior in `specs/024-deliver-changes/progress.md`. Check the constitution and current branch before editing.
-- [ ] T002 Define the independent fixtures from `specs/024-deliver-changes/contracts/behavior.md` in `tests/isolate-workspace.test.ts`, `tests/verify-commit.test.ts` and `tests/review-revisions.test.ts` and exercise the existing public boundary first.
+- [x] T002 Define the independent fixtures from `specs/024-deliver-changes/contracts/behavior.md` in `tests/isolate-workspace.test.ts`, `tests/verify-commit.test.ts` and `tests/review-revisions.test.ts` and exercise the existing public boundary first.
 
 ## US1 · Prepare an isolated writable workspace
 
@@ -33,7 +33,7 @@
 ## US5 · Refuse an unverified commit
 
 - [x] T014 [US5] In `tests/verify-commit.test.ts` reproduce FR-007: a hook fails, an extra path is staged or another writer changes HEAD, and the operation reaches its final check. Assert that no unverified revision is accepted and all pending user changes remain available.
-- [ ] T015 [US5] In `src/application/reconcile-write.ts` complete FR-007 and FR-013 as in plan step 6. Pause ambiguous writes and invalidate every old clearance.
+- [x] T015 [US5] In `src/application/reconcile-write.ts` complete FR-007 and FR-013 as in plan step 6. Pause ambiguous writes and invalidate every old clearance.
 - [x] T016 [US5] Exercise repeated and reopened observations for US4 and US5 in `tests/verify-commit.test.ts`. Compare subject, disposition and effects against SC-004, SC-005 and SC-010. Check redaction and isolation.
 
 ## US6 · Changed tree proof
@@ -43,24 +43,24 @@
 
 ## US7 · Review and repair a changed revision
 
-- [ ] T019 [US7] Add a failing example in `tests/review-revisions.test.ts` for FR-009 and FR-010. Assert that one correction plan targets R1, R2 remains advisory and a fresh H2 review rechecks R1 before testing.
-- [ ] T020 [US7] In `src/domain/review-round.ts` implement FR-009 against `data-model.md` → `ReviewRound.rechecks` as in plan step 7. Reject a silent disappearance or foreign-head recheck.
-- [ ] T021 [US7] In `src/application/review-revision.ts` implement FR-010 and enforce `ReviewRound.rechecks` as in plan step 8. Allow only verified clear heads into testing.
+- [x] T019 [US7] Add a failing example in `tests/review-revisions.test.ts` for FR-009 and FR-010. Assert that one correction plan targets R1, R2 remains advisory and a fresh H2 review rechecks R1 before testing.
+- [x] T020 [US7] In `src/domain/review-round.ts` implement FR-009 against `data-model.md` → `ReviewRound.rechecks` as in plan step 7. Reject a silent disappearance or foreign-head recheck.
+- [x] T021 [US7] In `src/application/review-revision.ts` implement FR-010 and enforce `ReviewRound.rechecks` as in plan step 8. Allow only verified clear heads into testing.
 
 ## US8 · Hold testing without a recheck
 
-- [ ] T022 [US8] In `tests/review-revisions.test.ts` reproduce FR-011: the H2 reviewer omits the R1 recheck or replays H1 clearance, and the team requests testing. Assert that no test group starts and the missing recheck is named.
+- [x] T022 [US8] In `tests/review-revisions.test.ts` reproduce FR-011: the H2 reviewer omits the R1 recheck or replays H1 clearance, and the team requests testing. Assert that no test group starts and the missing recheck is named.
 - [ ] T023 [US8] In `tests/support/review-route.ts` complete FR-011 and FR-013 as in plan step 9. Compare correction count, required IDs, model attribution and next cursor before and after replay.
-- [ ] T024 [US8] Exercise repeated and reopened observations for US7 and US8 in `tests/review-revisions.test.ts`. Compare subject, disposition and effects against SC-007, SC-008 and SC-010. Check redaction and isolation.
+- [x] T024 [US8] Exercise repeated and reopened observations for US7 and US8 in `tests/review-revisions.test.ts`. Compare subject, disposition and effects against SC-007, SC-008 and SC-010. Check redaction and isolation.
 
 ## US9 · Earlier fix regression
 
-- [ ] T025 [US9] In `tests/review-revisions.test.ts` add the SC-009 regression. Reintroduce R1 on the next revision with a new title and the original reproduction. Verify the canonical identity and that no tests run before renewed review.
-- [ ] T026 [US9] Enforce FR-012 at the boundary of `tests/support/review-route.ts` and its owning operation in `src/application/review-revision.ts`.
+- [x] T025 [US9] In `tests/review-revisions.test.ts` add the SC-009 regression. Reintroduce R1 on the next revision with a new title and the original reproduction. Verify the canonical identity and that no tests run before renewed review.
+- [x] T026 [US9] Enforce FR-012 at the boundary of `tests/support/review-route.ts` and its owning operation in `src/application/review-revision.ts`.
 
 ## Verification and handoff
 
-- [ ] T027 Run `specs/024-deliver-changes/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A08, A09, A12, A13, A14, A15 in `specs/024-deliver-changes/progress.md`.
-- [ ] T028 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
+- [x] T027 Run `specs/024-deliver-changes/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A08, A09, A12, A13, A14, A15 in `specs/024-deliver-changes/progress.md`.
+- [x] T028 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
 
 **Order** — T001–T002 prepare all fixtures. Each group runs primary behavior, protection and integration, then its additional boundary: T003–T010 workspace, T011–T018 commit, T019–T026 review. The commit group needs the workspace and review needs the verified commit. T027–T028 require all nine stories. Keep tasks sequential within a group because they share fixtures and one acceptance boundary.
