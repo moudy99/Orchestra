@@ -26,6 +26,7 @@ export type Places = Readonly<{
   root: string;
   t3Home: string;
   hostVersion: string;
+  serverVersion: string;
   architecture: Architecture;
   cli: (args: readonly string[]) => string | undefined;
   stopRuns: boolean;
@@ -55,7 +56,7 @@ function entry(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
 }
 
-function unlinked(places: Places, path: string) {
+export function unlinked(places: Places, path: string) {
   let current = places.root;
   for (const part of ["", ...relative(places.root, path).split(sep)]) {
     current = join(current, part);
@@ -120,7 +121,7 @@ function snapshot(places: Places): HostSnapshot {
   const disk = statfsSync(dirname(places.root));
   return {
     desktop: places.hostVersion,
-    server: places.hostVersion,
+    server: places.serverVersion,
     architecture: places.architecture,
     freeBytes: Number(disk.bavail) * Number(disk.bsize),
     files,
@@ -155,7 +156,7 @@ function register(places: Places, registrationId: string, version: string) {
   if (foreignWorkflow(places)) throw new Error(path + " exists and was not written by Orchestra");
   mkdirSync(dirname(path), { recursive: true });
   mkdirSync(unlinked(places, join(places.root, "data", "requests")), { recursive: true });
-  const draft = join(installerFolder(places), workflowFile + ".new");
+  const draft = installerFile(places, workflowFile + ".new");
   writeFileSync(draft, shim(places, registrationId, version), "utf8");
   renameSync(draft, path);
 }
@@ -177,9 +178,13 @@ function installerFolder(places: Places) {
   return folder;
 }
 
+function installerFile(places: Places, ...parts: string[]) {
+  return unlinked(places, join(installerFolder(places), ...parts));
+}
+
 function journal(places: Places, entry: object) {
   const line = JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n";
-  appendFileSync(join(installerFolder(places), "journal.jsonl"), line, "utf8");
+  appendFileSync(installerFile(places, "journal.jsonl"), line, "utf8");
 }
 
 export function installDeps(places: Places): InstallDeps {
@@ -195,7 +200,7 @@ export function installDeps(places: Places): InstallDeps {
     activate: async () => undefined,
     selfTest: async (_manifest, stagedRoot) => selfTest(places, stagedRoot),
     remember: async (manifest) => {
-      const path = join(installerFolder(places), "manifests", manifest.version + ".json");
+      const path = installerFile(places, "manifests", manifest.version + ".json");
       writeFileSync(path, JSON.stringify(manifest, null, 2), "utf8");
     },
     record: async (registrationId, step) => journal(places, { registrationId, step }),
@@ -268,13 +273,29 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
 }
 
 export function lockFile(places: Places) {
-  return join(installerFolder(places), "lock");
+  return installerFile(places, "lock");
+}
+
+function alive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: string }).code === "EPERM";
+  }
+}
+
+function abandoned(path: string) {
+  const owner = Number(readFileSync(path, "utf8").split(":")[1]);
+  return Number.isInteger(owner) && owner > 0 && !alive(owner);
 }
 
 function lock(places: Places, holder: string) {
-  const lease = holder + ":" + randomUUID();
+  const path = lockFile(places);
+  const lease = [holder, process.pid, randomUUID()].join(":");
   try {
-    writeFileSync(lockFile(places), lease, { flag: "wx" });
+    if (existsSync(path) && abandoned(path)) unlinkSync(path);
+    writeFileSync(path, lease, { flag: "wx" });
     return lease;
   } catch {
     return undefined;
@@ -311,6 +332,21 @@ export function uninstallDeps(places: Places): UninstallDeps {
     record: async (uninstall) => journal(places, { uninstall }),
     hash: digest,
   };
+}
+
+export function interfaceReady(places: Places, version: string) {
+  const folder = join(places.root, "interface", places.hostVersion);
+  try {
+    const note = JSON.parse(readFileSync(join(folder, interfaceMarker), "utf8")) as {
+      host?: string;
+      entry?: string;
+    };
+    const entry = join(places.root, "versions", version, "entry.md");
+    const current = note.host === places.hostVersion && note.entry === entry;
+    return current && existsSync(join(unlinked(places, folder), "index.html"));
+  } catch {
+    return false;
+  }
 }
 
 export function removeGenerated(places: Places) {

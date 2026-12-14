@@ -53,7 +53,7 @@ Tell the user:
 
 - the run id that `start.cmd` printed;
 - that T3 Code now asks them to approve the scope, with the choices approve, revise and stop, and that no work starts before they approve;
-- that they must answer in the T3 Code app, because Orchestra refuses an approval sent by a tool or an agent;
+- that they must answer in the T3 Code app, because Orchestra refuses an approval, a bug ruling or a retry sent by a tool or an agent;
 - that the team commits on a branch named `orchestra/` plus the start of the run id and never pushes;
 - that `t3 workflow show <run id>` shows progress, and that the run may ask them again when bug evidence is unclear or a step needs a retry.
 

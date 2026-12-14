@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Event, Run } from "../../domain/decisions.ts";
+import { coverage, type Event, type Run } from "../../domain/decisions.ts";
 import { nextModel } from "../../domain/team.ts";
 import { brief, list, type Bug, type Finding, type Memo, type schemas } from "./briefs.ts";
 import type {
@@ -46,6 +46,24 @@ function* descends(ctx: Ctx, name: string, ref: string): Flow<boolean> {
   const { rt, payload, host, memo } = ctx;
   const look = rt.Effect.sync(() => host.contains(payload.project, memo.base, ref));
   return (yield* rt.T3.step(name, { returns: rt.Schema.Boolean }, look)) === true;
+}
+
+export function* tick(ctx: Ctx, name: string, counted: boolean): Flow<number> {
+  const { rt, memo, host, run } = ctx;
+  const read = rt.Effect.sync(() => host.now());
+  const at = Number(yield* rt.T3.step(name, { returns: rt.Schema.Number }, read));
+  const minutes = counted ? Math.max(0, at - memo.clock) / 60_000 : 0;
+  memo.clock = at;
+  run.elapsed += minutes;
+  return minutes;
+}
+
+export function fromApp(answer: unknown) {
+  return Boolean((answer as Answer).value.answeredBySession);
+}
+
+export function runBranch(ctx: Ctx) {
+  return ctx.memo.branch || "orchestra/" + ctx.runId.slice(0, 12);
 }
 
 export function digest(text: string) {
@@ -148,7 +166,7 @@ export function* interview(ctx: Ctx): Flow<Produced> {
     const task = first
       ? "Draft the requirements for the request. You cannot talk to the user in this step, so list every decision only the user can make as an open question." +
         statusRule
-      : "Revise the requirements using the user's feedback. Keep unchanged criteria and their numbers stable." +
+      : "Revise the requirements using the user's feedback. Keep unchanged criteria and their numbers stable. Drop every open question the feedback answers, and keep one only when the work cannot start without that decision." +
         statusRule;
     const value = (yield* consult(ctx, "analyst", "interview", {
       task,
@@ -176,21 +194,30 @@ function scopeBody(memo: Memo) {
 export function* confirm(ctx: Ctx): Flow<Produced> {
   const { memo, rt } = ctx;
   const draft = digest(memo.requirements);
+  const open = memo.openQuestions.length > 0;
+  const approve = { value: "approve", description: "Plan and implement exactly this revision" };
+  const revise = open
+    ? "Answer the open questions for the analyst"
+    : "Send feedback to the analyst";
   const answer = yield* rt.T3.ask(label(ctx, "confirm") + "-" + draft.slice(0, 8), {
     kind: "scope",
-    title: "Approve Orchestra requirements " + draft.slice(0, 8) + "?",
+    title: open
+      ? "Orchestra requirements " + draft.slice(0, 8) + " need your decisions before approval"
+      : "Approve Orchestra requirements " + draft.slice(0, 8) + "?",
     choices: [
-      { value: "approve", description: "Plan and implement exactly this revision" },
-      { value: "revise", description: "Send feedback to the analyst", requireReason: true },
+      ...(open ? [] : [approve]),
+      { value: "revise", description: revise, requireReason: true },
       { value: "stop", description: "End this run without changes" },
     ],
     data: { body: scopeBody(memo), revision: draft },
   });
   if (rt.Option.isNone(answer)) return { hold: "confirmation timed out", final: true };
-  const { choice, reason, answeredBySession } = (answer as Answer).value;
+  const { choice, reason } = (answer as Answer).value;
   if (choice !== "approve" && choice !== "revise")
     return { hold: "stopped by the user", final: true };
-  if (choice === "approve" && !answeredBySession)
+  if (choice === "approve" && open)
+    return { hold: "the open questions must be answered before approval" };
+  if (choice === "approve" && !fromApp(answer))
     return { hold: "approval must be given by the user in the T3 Code app" };
   memo.feedback = reason ?? "";
   return { step: "confirm", minutes: 0, draft, decision: choice };
@@ -241,7 +268,7 @@ function* verified(ctx: Ctx, name: string, branch: string, head: string): Flow<s
 export function* implement(ctx: Ctx): Flow<Produced> {
   const { memo, payload, run } = ctx;
   const name = label(ctx, "implement");
-  const branch = memo.branch || "orchestra/" + ctx.runId.slice(0, 12);
+  const branch = runBranch(ctx);
   const worktree = payload.baseRef
     ? { workspace: { type: "worktree", baseRef: payload.baseRef } }
     : undefined;
@@ -364,6 +391,12 @@ export function* test(ctx: Ctx, testers: readonly string[]): Flow<Produced> {
   const blocked = testers.filter((_, i) => !results[i].passedCoverage);
   if (blocked.length)
     return { hold: "incomplete test coverage: " + blocked.join(", "), retry: true };
+  const repeated = testers.filter((_, i) => {
+    const ids = results[i].bugs.map((bug) => bug.id);
+    return new Set(ids).size !== ids.length;
+  });
+  if (repeated.length)
+    return { hold: "duplicate bug IDs from " + repeated.join(", "), retry: true };
   const known = new Set(memo.bugs.map((bug) => bug.id));
   const found = results.map((r, i) => r.bugs.map((bug) => owned(known, testers[i], bug)));
   const bugs = new Map<string, Bug>();
@@ -389,8 +422,10 @@ function evidenceBody(bugs: readonly Bug[]) {
   return parts.join("\n\n");
 }
 
-function* settleEvidence(ctx: Ctx, ids: readonly string[]): Flow<boolean | null> {
-  const answer = yield* ctx.rt.T3.ask(label(ctx, "validate") + "-evidence", {
+function* settleEvidence(ctx: Ctx, ids: readonly string[]): Flow<boolean | null | Produced> {
+  const name = label(ctx, "validate");
+  yield* tick(ctx, name + "-decided", true);
+  const answer = yield* ctx.rt.T3.ask(name + "-evidence", {
     kind: "evidence",
     title: "Bug evidence is inconclusive for " + ids.join(", ") + ". How should they be treated?",
     choices: [
@@ -400,9 +435,11 @@ function* settleEvidence(ctx: Ctx, ids: readonly string[]): Flow<boolean | null>
     ],
     data: { body: evidenceBody(ctx.memo.bugs.filter((bug) => ids.includes(bug.id))) },
   });
+  yield* tick(ctx, name + "-ruled", false);
   if (ctx.rt.Option.isNone(answer)) return null;
   const { choice } = (answer as Answer).value;
   if (choice !== "valid" && choice !== "invalid") return null;
+  if (!fromApp(answer)) return { hold: "the ruling must be given by the user in the T3 Code app" };
   return choice === "valid";
 }
 
@@ -420,10 +457,16 @@ export function* validate(ctx: Ctx): Flow<Produced> {
       ["Earlier decisions", memo.history.join("\n")],
     ],
   })) as { head: string; decisions: { id: string; verdict: string; rationale: string }[] };
-  if (value.head !== run.head) return { hold: "stale or incomplete decisions" };
+  const gaps = coverage(
+    run.pending,
+    value.decisions.map((d) => d.id),
+  );
+  const complete = gaps.missing.length + gaps.duplicate.length + gaps.unexpected.length === 0;
+  if (value.head !== run.head || !complete) return { hold: "stale or incomplete decisions" };
   const open = value.decisions.filter((d) => d.verdict === "inconclusive").map((d) => d.id);
   const ruling = open.length ? yield* settleEvidence(ctx, open) : false;
   if (ruling === null) return { hold: "bug evidence unresolved: " + open.join(", "), final: true };
+  if (typeof ruling === "object") return ruling;
   const ruled = ruling ? "valid" : "invalid";
   const decisions = value.decisions.map((d) => ({
     ...d,

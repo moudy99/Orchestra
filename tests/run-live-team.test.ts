@@ -13,6 +13,15 @@ import type { Fields, Flow, Op, Payload, Runtime } from "../src/adapters/t3/runt
 class Stopped extends Error {}
 const none = Symbol("none");
 type Script = Record<string, unknown>;
+type Tip = (head: string, calls: number) => string;
+type Extras = Readonly<{
+  tip?: Tip;
+  base?: string;
+  journal?: Map<string, unknown>;
+  minutesPerTick?: number;
+  waitMinutes?: number;
+  contains?: boolean;
+}>;
 type Call = { name: string; options: Fields };
 type Body = (payload: { ticket: string }, run: { id: string }) => Flow<unknown>;
 type Outcome = { branch: string; head: string; report: string; reviewCorrections: number };
@@ -41,7 +50,10 @@ function fakeSchema(): Runtime["Schema"] {
   };
 }
 
-function host(script: Script, answers: unknown[], journal = new Map<string, unknown>()) {
+function host(script: Script, answers: unknown[], extras: Extras) {
+  const { journal = new Map<string, unknown>(), waitMinutes = 0, minutesPerTick = 0 } = extras;
+  const clock = { at: 0 };
+  const now = () => (clock.at += minutesPerTick * 60_000);
   const calls: Call[] = [];
   const last = { head: "" };
   const asks: Call[] = [];
@@ -70,6 +82,7 @@ function host(script: Script, answers: unknown[], journal = new Map<string, unkn
     once(name, () => {
       asks.push({ name, options });
       if (!answers.length) throw Error("Unexpected question " + name);
+      clock.at += waitMinutes * 60_000;
       return answers.shift();
     });
   const stop = (reason: string) =>
@@ -93,17 +106,8 @@ function host(script: Script, answers: unknown[], journal = new Map<string, unkn
     Schema: fakeSchema(),
     Option: { isNone: (option) => option === none },
   };
-  return { rt, calls, asks, last, journal };
+  return { rt, calls, asks, last, journal, now };
 }
-
-type Tip = (head: string, calls: number) => string;
-type Extras = Readonly<{
-  tip?: Tip;
-  base?: string;
-  journal?: Map<string, unknown>;
-  minutesPerTick?: number;
-  contains?: boolean;
-}>;
 
 function start(
   script: Script,
@@ -111,16 +115,15 @@ function start(
   payload: Partial<Payload> = {},
   extras: Extras = {},
 ) {
-  const { tip = (head: string) => head, base = "b0", minutesPerTick = 0 } = extras;
-  const fake = host(script, answers, extras.journal);
+  const { tip = (head: string) => head, base = "b0" } = extras;
+  const fake = host(script, answers, extras);
   const input = { project: "p1", request: "Add a greeting", requirements: "R1 greet", ...payload };
   const read = (ticket: string) => ({ ...input, request: input.request + " " + ticket });
-  const count = { tips: 0, ticks: 0 };
+  const count = { tips: 0 };
   const commit = (_root: string, ref: string) =>
     ref.startsWith("refs/heads/") ? tip(fake.last.head, ++count.tips) : base;
   const contains = () => extras.contains ?? true;
-  const now = () => count.ticks++ * minutesPerTick * 60_000;
-  const flow = defineFullTeam(fake.rt, fullTeam, { read, commit, contains, now }) as {
+  const flow = defineFullTeam(fake.rt, fullTeam, { read, commit, contains, now: fake.now }) as {
     name: string;
     options: Fields;
     body: Body;
@@ -243,13 +246,22 @@ test("drafts requirements with the analyst when none are supplied", () => {
   const script = {
     ...clean(),
     "interview-1": { requirements: "A1 hello", openQuestions: ["tone?"] },
+    "interview-2": { requirements: "A1 hello, formal", openQuestions: [] },
   };
-  const run = start(script, [pick("approve")], { requirements: undefined });
+  const answers = [pick("revise", "formal"), pick("approve")];
+  const run = start(script, answers, { requirements: undefined });
   run.result();
   assert.equal(run.names()[0], "interview-1");
-  const data = run.asks[0].options.data as { body: string };
-  assert.equal(data.body, "A1 hello\n\n## Open questions\n\n- tone?");
-  assert.match(run.briefOf("plan-1"), /A1 hello/);
+  const [first, second] = run.asks.map((ask) => ask.options);
+  assert.equal((first.data as { body: string }).body, "A1 hello\n\n## Open questions\n\n- tone?");
+  assert.match(String(first.title), /need your decisions before approval/);
+  const offered = (options: Fields) =>
+    (options.choices as { value: string }[]).map((choice) => choice.value);
+  assert.deepEqual(offered(first), ["revise", "stop"]);
+  assert.deepEqual(offered(second), ["approve", "revise", "stop"]);
+  assert.match(run.briefOf("plan-1"), /A1 hello, formal/);
+  const forced = start(script, [pick("approve"), pick("stop")], { requirements: undefined });
+  assert.throws(forced.result, /open questions must be answered before approval/);
 });
 
 test("sends revision feedback to the analyst and asks again about the new revision", () => {
@@ -734,4 +746,62 @@ test("ends the run when the agents' working time passes the limit", () => {
   assert.deepEqual(run.names(), ["plan-1", "implement-1"]);
   const idle = start(clean(), [pick("approve")], { requirements: "R1 greet" });
   assert.equal(idle.result().head, "c1");
+});
+
+test("lets only the user in the T3 Code app retry a step or rule on bug evidence", () => {
+  const byTool = (choice: string) => ({ value: { choice } });
+  const failed = { ...clean(), "implement-1": Error("tool crashed") };
+  const retried = start(failed, [pick("approve"), byTool("retry")]);
+  assert.throws(retried.result, /Stopped at implement: implementer failed: tool crashed/);
+  assert.deepEqual(retried.names(), ["plan-1", "implement-1"]);
+  const unsure = {
+    ...build(1, "c1"),
+    ...tests(1, "c1", [bug]),
+    "validate-1": { head: "c1", decisions: both("inconclusive") },
+  };
+  const ruled = start(unsure, [pick("approve"), byTool("invalid"), pick("stop")]);
+  assert.throws(ruled.result, /the ruling must be given by the user in the T3 Code app/);
+  assert.ok(!ruled.names().includes("report-1"));
+});
+
+test("asks the user about bug evidence only for a complete decision list", () => {
+  const partial = { head: "c1", decisions: both("inconclusive").slice(0, 1) };
+  const script = {
+    ...build(1, "c1"),
+    ...tests(1, "c1", [bug]),
+    "validate-1": partial,
+    "validate-1-try2": partial,
+  };
+  const run = start(script, [pick("approve"), pick("stop")]);
+  assert.throws(run.result, /stale or incomplete decisions\. Undecided issues: functional:BUG-1/);
+  assert.deepEqual(
+    run.asks.map((ask) => ask.options.kind),
+    ["scope", "paused"],
+  );
+});
+
+test("rejects a tester that reuses one bug ID for two defects", () => {
+  const twice = tested("c1", [bug, { ...bug, title: "Other" }]);
+  const script = { ...clean(), "test-1-ux": twice, ...retest(2, tested("c1")) };
+  const run = start(script, [pick("approve")]);
+  assert.equal(run.result().head, "c1");
+  assert.match(run.briefOf("test-1-try2-ux"), /duplicate bug IDs from ux/);
+});
+
+test("does not count time spent waiting for the user as working time", () => {
+  const script = {
+    ...build(1, "c1"),
+    ...tests(1, "c1", [bug]),
+    "validate-1": { head: "c1", decisions: both("inconclusive") },
+    ...closing(),
+  };
+  const answers = [pick("approve"), pick("invalid")];
+  const run = start(script, answers, {}, { waitMinutes: 10_000 });
+  assert.equal(run.result().head, "c1");
+});
+
+test("names the run branch when the first implementation fails", () => {
+  const failed = { ...clean(), "implement-1": Error("tool crashed") };
+  const run = start(failed, [pick("approve"), pick("stop")]);
+  assert.throws(run.result, RegExp("implementer failed: tool crashed\\. Branch " + branch));
 });
