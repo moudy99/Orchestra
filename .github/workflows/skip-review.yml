@@ -1,0 +1,41 @@
+name: Skip review
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        required: true
+        type: number
+      reason:
+        description: Why the reviewer agent is skipped
+        required: true
+        type: string
+permissions: {}
+jobs:
+  skip:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: write
+      pull-requests: read
+    steps:
+      - name: Pass the review gate on the current head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.number }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" \
+            --jq '[.state, .base.ref, .head.repo.full_name, .head.sha] | join(" ")')
+          read -r state base head sha <<< "$pr"
+          if [[ "$state" != open || "$base" != main || "$head" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::Only an open same-repository PR into main can skip review."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f name="Orchestra / published review" -f head_sha="$sha" \
+            -f status=completed -f conclusion=success \
+            -f "output[title]=Reviewer agent skipped" \
+            -f "output[summary]=Skipped by $GITHUB_ACTOR: $REASON" --silent
+          echo "::notice::Review gate passed on $sha without a model review. Merge with gh pr merge $NUMBER --rebase."
