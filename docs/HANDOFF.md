@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
-| Later specs | [Spec register](../specs/README.md) | 021 to 056 are specified on their own branches, implementation pending. Check open PRs first |
+| Later specs | `021-own-runs` to `032-qualify-pilot` | 12 specs, each merged from three earlier ones, are specified on their own branches, implementation pending. The 36 originals are kept as `archive/NNN-name` tags. Check open PRs first |
 
 The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
 
