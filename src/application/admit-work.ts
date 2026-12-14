@@ -1,8 +1,8 @@
-import { usage, type Budget, type Visit } from "../domain/budget.ts";
+import { BudgetError, usage, type Budget, type Visit } from "../domain/budget.ts";
 
 export function admitWork(b: Budget, subject: Visit, now: number, action: "open" | "dispatch") {
   const { projectId, runId, visitId } = subject;
-  if (b.projectId !== projectId || b.runId !== runId) throw Error("Wrong budget scope");
+  if (b.projectId !== projectId || b.runId !== runId) throw new BudgetError("Wrong budget scope");
   const view = usage(b, visitId, now);
   const exists = b.visits.includes(visitId);
   const result = { projectId, runId, visitId, ...view };

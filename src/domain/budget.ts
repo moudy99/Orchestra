@@ -1,5 +1,7 @@
 import type { TeamPolicy } from "./team.ts";
 
+export class BudgetError extends Error {}
+
 export type Visit = Readonly<{ projectId: string; runId: string; visitId: string }>;
 type Interval = Readonly<{ visitId: string; attemptId: string; start: number; end?: number }>;
 export type Budget = Readonly<{
@@ -22,7 +24,7 @@ function elapsed(spans: readonly Interval[], now: number) {
       end < start ||
       end > now
     )
-      throw Error("Invalid clock interval");
+      throw new BudgetError("Invalid clock interval");
     total += Math.max(0, end - Math.max(through, start));
     through = Math.max(through, end);
   }
@@ -36,13 +38,13 @@ export function usage(b: Budget, visitId: string, now: number) {
     [maxSteps, stepMinutes, runMinutes].some((n) => !Number.isSafeInteger(n) || n <= 0) ||
     visits.size > maxSteps
   )
-    throw Error("Invalid work limits");
-  if (!Number.isSafeInteger(now) || now < 0) throw Error("Invalid clock");
+    throw new BudgetError("Invalid work limits");
+  if (!Number.isSafeInteger(now) || now < 0) throw new BudgetError("Invalid clock");
   if (
     visits.size !== b.visits.length ||
     b.activeIntervals.some((span) => !visits.has(span.visitId))
   )
-    throw Error("Invalid visit history");
+    throw new BudgetError("Invalid visit history");
   const runMs = elapsed(b.activeIntervals, now);
   const stepMs = elapsed(
     b.activeIntervals.filter((span) => span.visitId === visitId),

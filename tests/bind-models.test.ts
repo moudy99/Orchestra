@@ -365,3 +365,26 @@ test("recovery closes only a confirmed stop and cannot reopen it as a generic cl
   assert.equal(recoverBudget(f.guards.work().budget, subject, 2000000).stepMs, 40);
   await assert.rejects(move(f.store, saved, { ...saved, status: "claimed" }), /Backward/);
 });
+
+test("recovery holds a routed send without atomic settlement", async () => {
+  const f = fixture({ kind: "uncertain" });
+  await f.start("one");
+  await f.invoke("one");
+  delete f.store.finish;
+  f.dispatcher.lookup = async () => ({ kind: "result", externalId: "done", attemptId: "one" });
+  const before = f.read();
+  assert.equal((await recover(f.store, f.dispatcher, "P", "key", 125)).outcome, "paused");
+  assert.deepEqual(f.read(), before);
+});
+test("an invalid closing clock pauses both paths without committing a partial stop", async () => {
+  const f = fixture();
+  await f.start("one");
+  f.clock.now = 109;
+  assert.deepEqual(await f.invoke("one"), { ok: false, reason: "reconcile" });
+  f.dispatcher.lookup = async () => ({ kind: "refused", failure: "quota", attemptId: "one" });
+  assert.equal((await recover(f.store, f.dispatcher, "P", "key", 125)).outcome, "paused");
+  assert.equal(f.read().status, "sending");
+  f.clock.now = 130;
+  assert.equal((await recover(f.store, f.dispatcher, "P", "key", 130)).outcome, "adopted");
+  assert.equal(f.requests.length, 1);
+});
