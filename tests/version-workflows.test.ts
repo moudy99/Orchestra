@@ -204,7 +204,7 @@ test("US2: the decoder refuses executable conditions and keeps prompt bytes exac
   const outcome = edit(starter(), (d) => (node(d, "score").edges[0].outcome = "score>5"));
   const score = "/nodes/" + nodeIndex(expression, "score") + "/edges/0";
   for (const [input, path] of [
-    [expression, score + "/when"],
+    [expression, score],
     [outcome, score + "/outcome"],
   ] as const) {
     const decoded = decodeWorkflow(JSON.parse(JSON.stringify(input)));

@@ -69,7 +69,7 @@ export type Decoded =
   | Readonly<{ ok: true; document: WorkflowDocument }>
   | Readonly<{ ok: false; diagnostics: readonly Diagnostic[] }>;
 
-const safeKey = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+const namedKeys = new Set(["grants", "permissions", "tools", "credentials", "secrets"]);
 
 function pointer(root: z.core.$ZodType, path: readonly PropertyKey[]) {
   let at = "";
@@ -93,7 +93,7 @@ export function fieldDiagnostics(root: z.core.$ZodType, error: z.ZodError): Diag
   return error.issues.map((issue) => {
     const at = pointer(root, issue.path);
     const extra =
-      issue.code === "unrecognized_keys" ? issue.keys.find((k) => safeKey.test(k)) : undefined;
+      issue.code === "unrecognized_keys" ? issue.keys.find((k) => namedKeys.has(k)) : undefined;
     return {
       code: "invalid-field",
       path: extra && at.split("/").length === issue.path.length + 1 ? at + "/" + extra : at,

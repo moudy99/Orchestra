@@ -47,7 +47,12 @@ export type WorkflowDocument = Readonly<{
   layout: Readonly<Record<string, Readonly<{ x: number; y: number }>>>;
 }>;
 
-export type Diagnostic = Readonly<{ code: string; path: string; message: string }>;
+export type Diagnostic = Readonly<{
+  code: string;
+  path: string;
+  message: string;
+  outcome?: string;
+}>;
 
 export type FrozenRole = Readonly<{
   prompt: string;
@@ -119,6 +124,8 @@ const messages = {
   "unsupported-schema": "Only workflow schema 2 is supported.",
   "skill-exceeds-role": "This skill needs more access than its role allows.",
   "duplicate-binding": "This alternate uses the same provider and model as an earlier candidate.",
+  "prompt-exceeds-role": "This prompt needs more access than its role allows.",
+  "blank-asset": "Asset text cannot be blank.",
 } as const;
 
 export function issue(code: keyof typeof messages, path: string): Diagnostic {
@@ -150,18 +157,23 @@ function checkModel(doc: WorkflowDocument, model: ModelChoice, path: string) {
   return found;
 }
 
+function exceeds(asset: Asset, role: Role) {
+  return permissionRank[asset.requires ?? "read-only"] > permissionRank[role.permission];
+}
+
 function checkRoles(doc: WorkflowDocument) {
   const assets = new Map(doc.assets.map((asset) => [asset.id, asset]));
   return doc.roles.flatMap((role, r) => {
     const at = "/roles/" + r;
     const found = [...checkModel(doc, role.model, at + "/model")];
-    if (!assets.has(role.prompt)) found.push(issue("missing-asset", at + "/prompt"));
+    const prompt = assets.get(role.prompt);
+    if (!prompt) found.push(issue("missing-asset", at + "/prompt"));
+    else if (exceeds(prompt, role)) found.push(issue("prompt-exceeds-role", at + "/prompt"));
     found.push(...duplicates(role.skills, (i) => at + "/skills/" + i));
     role.skills.forEach((skill, i) => {
       const asset = assets.get(skill);
       if (!asset) found.push(issue("missing-asset", at + "/skills/" + i));
-      else if (permissionRank[asset.requires ?? "read-only"] > permissionRank[role.permission])
-        found.push(issue("skill-exceeds-role", at + "/skills/" + i));
+      else if (exceeds(asset, role)) found.push(issue("skill-exceeds-role", at + "/skills/" + i));
     });
     return found;
   });
@@ -230,7 +242,16 @@ function identityIssues(doc: WorkflowDocument) {
 
 export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
   if ((doc.schemaVersion as number) !== 2) return [issue("unsupported-schema", "/schemaVersion")];
-  return [...identityIssues(doc), ...checkPaths(doc), ...checkRoles(doc), ...checkAssignments(doc)];
+  const blank = doc.assets.flatMap((asset, i) =>
+    asset.text.trim() ? [] : [issue("blank-asset", "/assets/" + i + "/text")],
+  );
+  return [
+    ...identityIssues(doc),
+    ...checkPaths(doc),
+    ...blank,
+    ...checkRoles(doc),
+    ...checkAssignments(doc),
+  ];
 }
 
 function sortedRecord<T, V>(items: readonly T[], key: (item: T) => string, value: (item: T) => V) {

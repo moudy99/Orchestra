@@ -85,7 +85,7 @@ for (const round of [1, 2]) {
         preview.diagnostics.map((d) => [d.code, d.path]),
         [["skill-exceeds-role", "/roles/" + staff + "/skills/0"]],
       );
-      assert.deepEqual(locate(risky, preview.diagnostics[0].path), { role: "staff" });
+      assert.deepEqual(locate(risky, preview.diagnostics[0]), { role: "staff" });
       const refused = await publishRevision(library.deps, ctx, {
         workflowId,
         expectedParent: 1,
@@ -194,4 +194,65 @@ test("SC-010: the same edits reopen to the same preview without provider calls",
     apply(bound(), [{ type: "reset-override", assignment: "missing" }]).error,
     "unknown-element",
   );
+});
+
+function indexOf(document: WorkflowDocument, id: string) {
+  return document.assets.findIndex((asset) => asset.id === id);
+}
+
+test("Review: a blank prompt or a prompt above the role ceiling cannot publish", async () => {
+  const library = libraryStore();
+  const created = (await createWorkflow(library.deps, ctx, "Mine", bound())) as LibraryResult;
+  assert.ok(created.ok);
+  const before = library.snapshot(ctx.projectId);
+  const staff = bound().roles.findIndex((role) => role.id === "staff");
+  const blank = apply(bound(), [{ type: "set-prompt", role: "staff", text: "  \n " }]).document;
+  const elevated = edit(bound(), (d) => {
+    d.assets[indexOf(d, "staff/system")].requires = "edit-and-commit";
+  });
+  for (const [document, expected] of [
+    [blank, ["blank-asset", "/assets/" + indexOf(blank, "staff/system") + "/text"]],
+    [elevated, ["prompt-exceeds-role", "/roles/" + staff + "/prompt"]],
+  ] as const) {
+    const preview = previewAssignments(document, hash);
+    assert.deepEqual(
+      [preview.publishable, preview.diagnostics.map((d) => [d.code, d.path])],
+      [false, [expected]],
+    );
+    const result = await publishRevision(library.deps, ctx, {
+      workflowId: created.entry.workflowId,
+      expectedParent: 1,
+      document,
+    });
+    assert.equal(result.ok ? "published" : result.reason, "invalid");
+  }
+  assert.equal(library.snapshot(ctx.projectId), before);
+});
+
+test("Review: editing a shared prompt changes only the edited role", () => {
+  const shared = edit(bound(), (d) => {
+    d.roles.find((role) => role.id === "reviewer")!.prompt = "staff/system";
+    d.assets.splice(indexOf(d, "reviewer/system"), 1);
+  });
+  const reviewer = previewOf(shared, "review-reviewer").instructions;
+  const state = apply(shared, [{ type: "set-prompt", role: "staff", text: "Score strictly." }]);
+  assert.equal(previewOf(state.document, "review-reviewer").instructions, reviewer);
+  assert.ok(previewOf(state.document, "score-staff").instructions.startsWith("Score strictly."));
+  assert.ok(previewAssignments(state.document, hash).publishable);
+  const again = reduce(state, { type: "set-prompt", role: "staff", text: "Score again." });
+  assert.equal(again.document.assets.length, state.document.assets.length);
+});
+
+test("Review: an edit that changes nothing keeps redo, and IDs never read as errors", () => {
+  const renamed = apply(bound(), [{ type: "rename-role", role: "staff", name: "Lead" }]);
+  const undone = reduce(renamed, { type: "undo" });
+  const noop = reduce(undone, { type: "reset-override", assignment: "score-staff" });
+  assert.equal(noop.future.length, 1);
+  assert.equal(staffOf(reduce(noop, { type: "redo" }).document).name, "Lead");
+  const step = reduce(openEditor(bound()), {
+    type: "add-step",
+    node: { id: "invalid-move", label: "Odd", kind: "summarize", assignments: [], edges: [] },
+    at: { x: 0, y: 0 },
+  });
+  assert.deepEqual([step.error, step.selected, step.past.length], [undefined, "invalid-move", 1]);
 });
