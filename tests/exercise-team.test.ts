@@ -266,3 +266,19 @@ test("US2 a restart after settling replays the same correction and finalization 
   assert.deepEqual(await settle(), { kind: "finalize", head: "H3", replay: true });
   assert.deepEqual(trace(s).finalize, ["finalize:H3"]);
 });
+
+test("US2 a commit landing during admission holds the visit as stale without opening a group", async () => {
+  const s = await setup(["T1"]);
+  const reviews = {
+    transact: async <T>(work: Parameters<typeof s.journey.reviews.transact<T>>[0]) => {
+      const result = await s.journey.reviews.transact(work);
+      assert.ok(await recordHead(s.journey.journeys, "P1", "run", "H3"));
+      return result;
+    },
+  };
+  const visit = await openVisit({ journeys: s.journey.journeys, reviews }, "P1", "run", "v1");
+  assert.deepEqual(visit, { kind: "held", reason: "stale-head", ids: ["H2"] });
+  assert.deepEqual(s.journey.rows().groups, {});
+  assert.deepEqual(s.journey.rows().journey?.groupIds, []);
+  assert.ok(!s.journey.rows().intents.some((i) => i.id.startsWith("dispatch:")));
+});

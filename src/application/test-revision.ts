@@ -71,7 +71,9 @@ export async function openVisit(
   if (admission.kind === "held" || admission.kind === "not-found") return admission;
   return deps.journeys.transact(async (tx): Promise<Visit | Readonly<{ kind: "not-found" }>> => {
     const journey = tx.journey(projectId, runId);
-    if (!journey || journey.commitChain.at(-1) !== head) return { kind: "not-found" };
+    if (!journey) return { kind: "not-found" };
+    if (journey.commitChain.at(-1) !== head)
+      return { kind: "held", reason: "stale-head", ids: [head] };
     const groupId = runId + ":" + visitId;
     const prior = tx.group(projectId, groupId);
     if (prior) return { kind: "replay", group: prior };
