@@ -52,3 +52,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [028-start-runs](028-start-runs/spec.md) · Recover drafts and start runs from the composer · W11b–W12a · [Implemented offline, composer views wait for 001](028-start-runs/progress.md)
 - [029-follow-runs](029-follow-runs/spec.md) · Follow live runs and configure project defaults · W11a, W12b–W13a · [Implemented offline, run views wait for 001](029-follow-runs/progress.md)
 - [030-inspect-history](030-inspect-history/spec.md) · Inspect and rerun run history · W13a–W13b · [Implemented offline, views wait for 001](030-inspect-history/progress.md)
+- [031-records-and-install](031-records-and-install/spec.md) · Export and remove run records and install Orchestra · W13b, W14a · implementation pending
