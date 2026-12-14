@@ -16,6 +16,7 @@ Orchestra coordinates a Full Team of agents for one change. An analyst interview
 | `src/*.ts` | Composition roots that wire adapters to use cases |
 | `tests/` | One `node --test` file per spec, fakes in `tests/support/`, and `architecture.test.ts` enforcing the boundaries |
 | `templates/` | The runtime Full Team template and role library |
+| `installer/windows/` | The separately packaged Windows installer: manifest checks, compatibility report and per-user registration. Imports only its own modules |
 | `specs/NNN-name/` | One feature: spec, plan, tasks, contract, data model and `progress.md` evidence |
 | `docs/` | Plan, architecture, handoff and operator guides. Start at [the index](docs/README.md) |
 | `.agents/skills`, `.claude/skills` | Contributor skills. Edit the first and run `npm run skills:sync` |

@@ -72,3 +72,18 @@ for (const [layer, permitted] of Object.entries(allowed)) {
     }
   });
 }
+
+test("installer imports only its own modules", () => {
+  const folder = resolve("installer");
+  for (const file of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    if (!/\.ts$/.test(file)) continue;
+    const path = join(folder, file);
+    for (const dependency of dependencies(path)) {
+      const target = relative(folder, resolve(dirname(path), dependency));
+      assert.ok(
+        dependency.startsWith(".") && target.split(sep)[0] !== "..",
+        path + " must not import " + dependency,
+      );
+    }
+  }
+});
