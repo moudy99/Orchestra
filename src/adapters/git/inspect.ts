@@ -27,7 +27,8 @@ export async function canonical(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || dirname(path) === path) throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    if ((code !== "ENOENT" && code !== "ENOTDIR") || dirname(path) === path) throw error;
     return join(await canonical(dirname(path)), basename(path));
   }
 }

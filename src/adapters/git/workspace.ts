@@ -1,4 +1,5 @@
-import { access, readdir } from "node:fs/promises";
+import { access, readdir, stat } from "node:fs/promises";
+import { dirname } from "node:path";
 import type { Worktree, Worktrees } from "../../application/prepare-workspace.ts";
 import { canonical, commitId, git, GitRefused, inspect } from "./inspect.ts";
 
@@ -25,18 +26,23 @@ async function list(top: string): Promise<Worktree[]> {
   return entries;
 }
 
+async function occupied(path: string, leaf = true): Promise<boolean> {
+  const found = await stat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  if (!found) return dirname(path) !== path && occupied(dirname(path), false);
+  if (!found.isDirectory()) return true;
+  return leaf && (await readdir(path)).length > 0;
+}
+
 export const gitWorktrees: Worktrees = {
   inspect,
   canonical,
   commitId,
   list,
   async create(top, path, branch, base) {
-    const entries = await readdir(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return [];
-      if (error.code === "ENOTDIR") return [path];
-      throw error;
-    });
-    if (entries.length) return false;
+    if (await occupied(path)) return false;
     const kept = await git(top, ["show-ref", "--verify", "--quiet", "refs/heads/" + branch]).then(
       () => true,
       () => false,
