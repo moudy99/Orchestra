@@ -43,3 +43,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [020-bound-corrections](020-bound-corrections/spec.md) · Bound correction rounds · W05c · [Offline correction limits](020-bound-corrections/progress.md)
 
 - [021-bind-models](021-bind-models/spec.md) · Budget work and bind roles to models · W05c, W06a, W06b · [Offline checks](021-bind-models/progress.md)
+- [022-own-runs](022-own-runs/spec.md) · Own and persist each run durably · W04b · implementation pending
