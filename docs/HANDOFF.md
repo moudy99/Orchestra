@@ -7,7 +7,7 @@
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
 | Review gate | `main` | Automated reviewer paused since 2026-12-14. Run a local review subagent before every push. With authorization, merge by rebase after Validation passes. See [the PR review guide](PR_REVIEW.md#current-status-automated-review-paused) |
-| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. 024 merged in three PRs. 025 lands the same way: journey, completion, then views. Check open PRs first |
+| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. 024 merged in three PRs. 025 landed in three PRs: journey, completion, then views. Check open PRs first |
 
 The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
 
@@ -58,4 +58,4 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 **022-own-runs** · [Scope](../specs/022-own-runs/spec.md) · [Offline checks](../specs/022-own-runs/progress.md). No owner is proven, so live writes stay disabled. The local bridge tasks wait for 001.
 **023-connect-and-plan** · [Scope](../specs/023-connect-and-plan/spec.md) · [Offline checks](../specs/023-connect-and-plan/progress.md). Drafts and plans are checked. The T3 connection waits for 001.
 **024-deliver-changes** · [Scope](../specs/024-deliver-changes/spec.md) · [Progress](../specs/024-deliver-changes/progress.md). Workspace merged in PR 35 and the commit in PR 37. Review merged in PR 38. T023 stays open: model attribution and quota fallback need the live binding.
-**025-complete-runs** · [Scope](../specs/025-complete-runs/spec.md) · [Progress](../specs/025-complete-runs/progress.md). The journey (T001–T009) and completion (T010–T016) are merged. Next the views from T017 on a new branch.
+**025-complete-runs** · [Scope](../specs/025-complete-runs/spec.md) · [Progress](../specs/025-complete-runs/progress.md). The journey (T001–T009) and completion (T010–T016) are merged. The views (T017–T026) are in review on `025-run-views`. Live acceptance (A03, A10–A12, A14–A17, A21) waits for 001. After merge run `git switch 026-define-teams` and read T001.

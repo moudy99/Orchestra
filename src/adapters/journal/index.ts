@@ -39,7 +39,7 @@ const change = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("settled"), intentId: z.string() }),
 ]);
 const count = z.int().nonnegative();
-const eventSchema = z.strictObject({
+export const eventSchema = z.strictObject({
   runId: z.string(),
   sequence: count,
   from: z.string(),

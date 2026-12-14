@@ -43,24 +43,24 @@ Test tasks for US1–US3 work in `tests/exercise-team.test.ts`, for US4–US6 in
 
 ## US7 · Rebuild one consistent run view
 
-- [ ] T017 [US7] Add a failing example for FR-009 and FR-010.
-- [ ] T018 [US7] In `src/application/views.ts` implement FR-009 against `data-model.md` → `ViewCursor.sequence` (step 7).
-- [ ] T019 [US7] In `src/application/subscribe.ts` implement FR-010 and enforce `ViewCursor.sequence` (step 8).
+- [x] T017 [US7] Add a failing example for FR-009 and FR-010.
+- [x] T018 [US7] In `src/application/views.ts` implement FR-009 against `data-model.md` → `ViewCursor.sequence` (step 7).
+- [x] T019 [US7] In `src/application/subscribe.ts` implement FR-010 and enforce `ViewCursor.sequence` (step 8).
 
 ## US8 · Hold an inconsistent view
 
-- [ ] T020 [US8] Reproduce FR-011 from the US8 precondition.
-- [ ] T021 [US8] In `src/adapters/t3/subscriptions.ts` complete FR-011 and FR-013 for the run view (step 9).
+- [x] T020 [US8] Reproduce FR-011 from the US8 precondition.
+- [x] T021 [US8] In `src/adapters/t3/subscriptions.ts` complete FR-011 and FR-013 for the run view (step 9).
 
 ## US9 · Cursor expiration
 
-- [ ] T022 [US9] Add the SC-009 regression from the US9 check.
-- [ ] T023 [US9] Enforce FR-012 at the boundary of `subscriptions.ts` and its owning operation in `src/application/subscribe.ts`.
+- [x] T022 [US9] Add the SC-009 regression from the US9 check.
+- [x] T023 [US9] Enforce FR-012 at the boundary of `subscriptions.ts` and its owning operation in `src/application/subscribe.ts`.
 
 ## Verification and handoff
 
-- [ ] T024 Exercise repeated and reopened observations for US1, US2, US4, US5, US7 and US8. Compare subject, disposition and effects against SC-001, SC-002, SC-004, SC-005, SC-007, SC-008 and SC-010. Check redaction and isolation.
-- [ ] T025 Run `specs/025-complete-runs/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A03, A10–A12, A14–A17, A21 in `specs/025-complete-runs/progress.md`.
-- [ ] T026 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
+- [x] T024 Exercise repeated and reopened observations for US1, US2, US4, US5, US7 and US8. Compare subject, disposition and effects against SC-001, SC-002, SC-004, SC-005, SC-007, SC-008 and SC-010. Check redaction and isolation.
+- [x] T025 Run `specs/025-complete-runs/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A03, A10–A12, A14–A17, A21 in `specs/025-complete-runs/progress.md`.
+- [x] T026 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
 
 **Order** — Sequential, sharing one fixture set: T001–T002, the journey (T003–T009), the final report (T010–T016), the run view (T017–T023), then T024–T026 after all nine stories.
