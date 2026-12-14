@@ -19,6 +19,7 @@ async function list(top: string): Promise<Worktree[]> {
       path: real,
       head: fields.get("HEAD") ?? "",
       branch: fields.get("branch") ?? "",
+      missing: fields.has("prunable"),
     });
   }
   return entries;

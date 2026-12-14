@@ -1,4 +1,4 @@
-export type Worktree = Readonly<{ path: string; head: string; branch: string }>;
+export type Worktree = Readonly<{ path: string; head: string; branch: string; missing: boolean }>;
 export type Worktrees = {
   inspect(root: string): Promise<Readonly<{ top: string; key: string }>>;
   canonical(path: string): Promise<string>;
@@ -40,6 +40,21 @@ function inside(path: string, top: string): boolean {
   return path === top || path.startsWith(top + "/") || path.startsWith(top + "\\");
 }
 
+async function current(
+  git: Worktrees,
+  top: string,
+  workspace: string,
+  runId: string,
+): Promise<Worktree | "occupied" | undefined> {
+  const listed = await git.list(top);
+  const here = listed.find((w) => w.path === workspace);
+  if (listed.some((w) => w.branch === refOf(runId) && w.path !== workspace)) return "occupied";
+  if (here && here.branch !== refOf(runId)) return "occupied";
+  if (!here?.missing) return here;
+  await git.remove(top, workspace);
+  return undefined;
+}
+
 async function blocked(
   git: Worktrees,
   leases: Leases,
@@ -78,8 +93,8 @@ export async function prepareWorkspace(
     await leases.release(held);
     return { ok: false, reason } as const;
   };
-  const existing = await find();
-  if (existing && existing.branch !== refOf(lease.runId)) return abandon("occupied");
+  const existing = await current(git, top, workspace, runId);
+  if (existing === "occupied") return abandon("occupied");
   if (!existing && (await blocked(git, leases, top, held, find))) return abandon("occupied");
   const opened = await find();
   if (!opened || opened.branch !== refOf(lease.runId)) return abandon("occupied");

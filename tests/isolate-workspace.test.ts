@@ -251,3 +251,16 @@ test("T008 repeated and reopened workspace observations agree and stay redacted"
   }
   assert.equal(outcomes[0], outcomes[1]);
 });
+
+test("PR 35 review 9 a deleted folder is recreated and the run's branch elsewhere is occupied", async () => {
+  const f = await fixture();
+  const opened = await prepare(f);
+  assert.ok(opened.ok);
+  rmSync(opened.lease.workspace, { recursive: true, force: true });
+  assert.deepEqual(await prepare(f), { ...opened, adopted: false });
+  assert.equal((await git(opened.lease.workspace, ["rev-parse", "HEAD"])).trim(), f.head);
+  const elsewhere = f.request("R1", join(f.base, "work", "ws2"));
+  assert.deepEqual(await prepare(f, elsewhere), { ok: false, reason: "occupied" });
+  assert.equal(f.owned.size, 1);
+  assert.equal(await worktrees(f.root), 2);
+});
