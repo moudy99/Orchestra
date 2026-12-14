@@ -786,6 +786,11 @@ test("rejects a tester that reuses one bug ID for two defects", () => {
   const run = start(script, [pick("approve")]);
   assert.equal(run.result().head, "c1");
   assert.match(run.briefOf("test-1-try2-ux"), /duplicate bug IDs from ux/);
+  const mixed = tested("c1", [bug, { ...bug, id: "ux:BUG-1", title: "Other" }]);
+  const prefixed = { ...clean(), "test-1-ux": mixed, ...retest(2, tested("c1")) };
+  const again = start(prefixed, [pick("approve")]);
+  again.result();
+  assert.match(again.briefOf("test-1-try2-ux"), /duplicate bug IDs from ux/);
 });
 
 test("does not count time spent waiting for the user as working time", () => {

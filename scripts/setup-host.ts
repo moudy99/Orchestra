@@ -13,6 +13,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { InstallDeps } from "../installer/windows/install.ts";
@@ -272,39 +274,31 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
   return removable.map((item) => item.evidenceId);
 }
 
-export function lockFile(places: Places) {
-  return installerFile(places, "lock");
-}
-
-function alive(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as { code?: string }).code === "EPERM";
-  }
-}
-
-function abandoned(path: string) {
-  const owner = Number(readFileSync(path, "utf8").split(":")[1]);
-  return Number.isInteger(owner) && owner > 0 && !alive(owner);
-}
+const leases = new Map<string, Server>();
 
 function lock(places: Places, holder: string) {
-  const path = lockFile(places);
-  const lease = [holder, process.pid, randomUUID()].join(":");
-  try {
-    if (existsSync(path) && abandoned(path)) unlinkSync(path);
-    writeFileSync(path, lease, { flag: "wx" });
-    return lease;
-  } catch {
-    return undefined;
-  }
+  const name = "orchestra-setup-" + createHash("sha256").update(places.root).digest("hex");
+  const address =
+    process.platform === "win32" ? "\\\\.\\pipe\\" + name : join(tmpdir(), name + ".sock");
+  const lease = holder + ":" + randomUUID();
+  return new Promise<string | undefined>((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(undefined));
+    server.listen(address, () => {
+      server.unref();
+      leases.set(lease, server);
+      resolve(lease);
+    });
+  });
 }
 
-function unlock(places: Places, lease: string) {
-  const path = lockFile(places);
-  if (existsSync(path) && readFileSync(path, "utf8") === lease) unlinkSync(path);
+function unlock(lease: string) {
+  return new Promise<void>((resolve) => {
+    const server = leases.get(lease);
+    leases.delete(lease);
+    if (server) server.close(() => resolve());
+    else resolve();
+  });
 }
 
 function manifests(places: Places) {
@@ -316,8 +310,8 @@ function manifests(places: Places) {
 
 export function uninstallDeps(places: Places): UninstallDeps {
   return {
-    lock: async (holder) => lock(places, holder),
-    unlock: async (lease) => unlock(places, lease),
+    lock: (holder) => lock(places, holder),
+    unlock,
     workers: async () => workers(places),
     stop: async (workerId) => {
       if (places.stopRuns && runName.test(workerId)) places.cli(["workflow", "cancel", workerId]);
@@ -341,9 +335,9 @@ export function interfaceReady(places: Places, version: string) {
       host?: string;
       entry?: string;
     };
-    const entry = join(places.root, "versions", version, "entry.md");
-    const current = note.host === places.hostVersion && note.entry === entry;
-    return current && existsSync(join(unlinked(places, folder), "index.html"));
+    const expected = join(places.root, "versions", version, "entry.md");
+    const current = note.host === places.hostVersion && note.entry === expected;
+    return current && entry(join(unlinked(places, folder), "index.html"))?.isFile() === true;
   } catch {
     return false;
   }
