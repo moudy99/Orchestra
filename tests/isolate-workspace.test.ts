@@ -209,3 +209,14 @@ test("PR 35 review 5 a project path is refused before its base and Git failures 
     return cause.code === 128 && /not a git repository/i.test(cause.stderr);
   });
 });
+
+test("PR 35 review 6 a deleted workspace folder still releases and keeps its branch", async () => {
+  const f = await fixture();
+  const opened = await prepare(f);
+  assert.ok(opened.ok);
+  rmSync(opened.lease.workspace, { recursive: true, force: true });
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+  assert.equal(f.owned.size, 0);
+  assert.equal(await worktrees(f.root), 1);
+  assert.match(await git(f.root, ["branch", "--list", "orchestra/R1"]), /orchestra\/R1/);
+});
