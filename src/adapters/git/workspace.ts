@@ -33,6 +33,7 @@ export const gitWorktrees: Worktrees = {
   async create(top, path, branch, base) {
     const entries = await readdir(path).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];
+      if (error.code === "ENOTDIR") return [path];
       throw error;
     });
     if (entries.length) return false;
@@ -52,7 +53,10 @@ export const gitWorktrees: Worktrees = {
       (error: NodeJS.ErrnoException) => error.code === "ENOENT",
     );
     if (missing) return true;
-    return (await git(path, ["status", "--porcelain", "--untracked-files=all"])).trim() === "";
+    return (
+      (await git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"])).trim() ===
+      ""
+    );
   },
   async remove(top, path) {
     await git(top, ["worktree", "remove", "--end-of-options", path]);
