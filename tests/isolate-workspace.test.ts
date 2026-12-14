@@ -32,7 +32,9 @@ async function fixture() {
   const head = (await git(root, ["rev-parse", "HEAD"])).trim();
   const user = () => [readFileSync(join(root, "a.txt")), readFileSync(join(root, "notes.txt"))];
   const owned = new Map<string, Lease>();
+  const lost = { release: false };
   const leases: Leases = {
+    holder: async (repositoryKey, workspace) => owned.get(repositoryKey + "|" + workspace),
     async claim(lease) {
       const key = lease.repositoryKey + "|" + lease.workspace;
       const held = owned.get(key) ?? lease;
@@ -40,7 +42,9 @@ async function fixture() {
       return held;
     },
     async release(lease) {
-      return owned.delete(lease.repositoryKey + "|" + lease.workspace);
+      const key = lease.repositoryKey + "|" + lease.workspace;
+      if (lost.release || owned.get(key)?.leaseToken !== lease.leaseToken) return false;
+      return owned.delete(key);
     },
   };
   const request = (runId = "R1", path = join(base, "work", "ws")): WorkspaceRequest => ({
@@ -50,7 +54,7 @@ async function fixture() {
     leaseToken: "token-" + runId,
     base: head,
   });
-  return { base, root, head, user, leases, request };
+  return { base, root, head, user, leases, request, owned, lost };
 }
 
 const prepare = (f: Awaited<ReturnType<typeof fixture>>, request = f.request()) =>
@@ -111,7 +115,17 @@ test("US3 an alternate path is the same workspace and rollback keeps user work",
     assert.ok(opened.ok);
     const alias = f.request("R2", join(f.base, "alias", "ws"));
     assert.deepEqual(await prepare(f, alias), { ok: false, reason: "held" });
+    symlinkSync(opened.lease.workspace, join(f.base, "work", "link"), "junction");
+    const link = f.request("R2", join(f.base, "work", "link"));
+    assert.deepEqual(await prepare(f, link), { ok: false, reason: "held" });
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, alias), "held");
+    const never = f.request("R5", join(f.base, "work", "never"));
+    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, never), "held");
+    assert.equal(f.owned.size, 1);
+    f.lost.release = true;
+    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "held");
+    assert.equal(await worktrees(f.root), 2);
+    f.lost.release = false;
     writeFileSync(join(opened.lease.workspace, "draft.txt"), "unsaved\n");
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "dirty");
     assert.equal(readFileSync(join(opened.lease.workspace, "draft.txt"), "utf8"), "unsaved\n");
@@ -121,4 +135,17 @@ test("US3 an alternate path is the same workspace and rollback keeps user work",
     assert.deepEqual(f.user(), before);
     assert.ok((await prepare(f, alias)).ok);
   }
+});
+
+test("REV-001 a failed preparation leaves no lease on a path it never owned", async () => {
+  const f = await fixture();
+  const other = join(f.base, "work", "other");
+  await git(f.root, ["worktree", "add", "-q", "-b", "someone", other, f.head]);
+  assert.deepEqual(await prepare(f, f.request("R1", other)), { ok: false, reason: "occupied" });
+  mkdirSync(join(f.base, "work", "full"));
+  writeFileSync(join(f.base, "work", "full", "keep.txt"), "user\n");
+  await assert.rejects(prepare(f, f.request("R2", join(f.base, "work", "full"))));
+  assert.equal(f.owned.size, 0);
+  assert.equal(readFileSync(join(f.base, "work", "full", "keep.txt"), "utf8"), "user\n");
+  assert.ok((await prepare(f, f.request("R3", other.replace("other", "fresh")))).ok);
 });
