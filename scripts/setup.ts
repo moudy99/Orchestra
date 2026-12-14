@@ -14,7 +14,6 @@ import {
   installDeps,
   interfaceMarker,
   interfaceReady,
-  lockFile,
   removeGenerated,
   sweep,
   tidy,
@@ -38,9 +37,11 @@ function bundle(): Bundle {
 function runningServer(t3Home: string, fallback: string) {
   try {
     const state = join(t3Home, "userdata", "server-runtime.json");
-    const { serverVersion } = JSON.parse(readFileSync(state, "utf8")) as {
+    const { serverVersion, pid } = JSON.parse(readFileSync(state, "utf8")) as {
       serverVersion?: unknown;
+      pid?: unknown;
     };
+    process.kill(Number(pid), 0);
     return typeof serverVersion === "string" ? serverVersion : fallback;
   } catch {
     return fallback;
@@ -179,15 +180,14 @@ async function runStatus(places: Places) {
   return 0;
 }
 
-function busy(places: Places) {
-  return "Another Orchestra setup is running. If none is, delete " + lockFile(places) + ".";
-}
-
 async function alone(places: Places, work: () => Promise<number>, fresh = false) {
-  const code = await withLifecycle(uninstallDeps(places), "setup", work, undefined);
-  if (code === undefined) return say(busy(places)) ?? 1;
-  if (code !== 0 && fresh) sweep(places);
-  return code;
+  const tidied = async () => {
+    const code = await work();
+    if (code !== 0 && fresh) sweep(places);
+    return code;
+  };
+  const code = await withLifecycle(uninstallDeps(places), "setup", tidied, undefined);
+  return code ?? say("Another Orchestra setup is running. Wait for it to finish.") ?? 1;
 }
 
 async function main() {

@@ -391,14 +391,14 @@ export function* test(ctx: Ctx, testers: readonly string[]): Flow<Produced> {
   const blocked = testers.filter((_, i) => !results[i].passedCoverage);
   if (blocked.length)
     return { hold: "incomplete test coverage: " + blocked.join(", "), retry: true };
+  const known = new Set(memo.bugs.map((bug) => bug.id));
+  const found = results.map((r, i) => r.bugs.map((bug) => owned(known, testers[i], bug)));
   const repeated = testers.filter((_, i) => {
-    const ids = results[i].bugs.map((bug) => bug.id);
+    const ids = found[i].map((bug) => bug.id);
     return new Set(ids).size !== ids.length;
   });
   if (repeated.length)
     return { hold: "duplicate bug IDs from " + repeated.join(", "), retry: true };
-  const known = new Set(memo.bugs.map((bug) => bug.id));
-  const found = results.map((r, i) => r.bugs.map((bug) => owned(known, testers[i], bug)));
   const bugs = new Map<string, Bug>();
   for (const bug of found.flat()) if (!bugs.has(bug.id)) bugs.set(bug.id, bug);
   memo.bugs = [...bugs.values()];

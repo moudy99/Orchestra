@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -22,7 +21,6 @@ import {
   installDeps,
   interfaceMarker,
   interfaceReady,
-  lockFile,
   removeGenerated,
   tidy,
   uninstallDeps,
@@ -303,17 +301,23 @@ test("removes only interface builds that Orchestra generated", async () => {
   assert.ok(existsSync(join(theirs, "keep.txt")));
 });
 
-test("takes over a lock whose owner process is gone and keeps one that is alive", async () => {
+test("holds the lock outside the Orchestra folder so that complete removal keeps it", async () => {
   const { places } = await installed();
+  writeFileSync(join(places.root, "data", "requests", "orchestra-1.json"), "{}");
   const deps = uninstallDeps(places);
-  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
-  writeFileSync(lockFile(places), "setup:" + gone + ":x");
+  const held = { ...deps, lock: async () => "held", unlock: async () => undefined };
+  const confirmation = evidenceConfirmation(await deps.evidence(), digest);
+  const removing = async () => {
+    await uninstall(held, { holder: "t", dataChoice: { kind: "remove", confirmation } });
+    tidy(places, true);
+    return deps.lock("intruder");
+  };
+  assert.equal(await withLifecycle(deps, "outer", removing, "busy"), undefined);
+  assert.ok(!existsSync(places.root));
   const lease = await deps.lock("next");
   assert.ok(lease);
-  assert.equal(await deps.lock("other"), undefined);
   await deps.unlock(lease);
-  writeFileSync(lockFile(places), "unreadable");
-  assert.equal(await deps.lock("third"), undefined);
+  assert.ok(!existsSync(places.root));
 });
 
 test("reuses an interface build only for the same T3 Code version and entry file", async () => {
@@ -325,6 +329,9 @@ test("reuses an interface build only for the same T3 Code version and entry file
     writeFileSync(join(folder, interfaceMarker), JSON.stringify(value));
   note({ host: "0.1.16", entry });
   assert.equal(interfaceReady(places, "1.0.0"), false);
+  mkdirSync(join(folder, "index.html"));
+  assert.equal(interfaceReady(places, "1.0.0"), false);
+  rmSync(join(folder, "index.html"), { recursive: true });
   writeFileSync(join(folder, "index.html"), "<html></html>");
   assert.equal(interfaceReady(places, "1.0.0"), true);
   assert.equal(interfaceReady(places, "1.0.1"), false);
