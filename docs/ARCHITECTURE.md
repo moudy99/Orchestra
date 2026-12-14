@@ -33,7 +33,16 @@ Arrows show permitted source dependencies. A running application can call an ext
 
 Start with a single host operation and a fixture that implements it. Define an application-owned function input only where the application calls out, for example to start a step or save an event. A T3 adapter may translate a host message into a plain result. The entrypoint supplies the implementation. Avoid a base class, service registry, empty package or generic provider hierarchy for a second host that does not exist yet.
 
-The simulator has no persistent storage or background process. Select the durable authority in milestone 001. If T3 owns execution, use its checkpoints and derive Orchestra run views from recorded events. If that cannot preserve the required contracts, explicitly decide on a local service before implementing a second scheduler. Never let both own retries.
+## Execution owner
+
+One owner per run holds the journal and retries. [`select-owner.ts`](../src/application/select-owner.ts) prefers a supported T3 owner, then a supported local one. Otherwise live writes stay disabled. A 001 composer verdict grants nothing here. The journal refuses a commit or resume by another owner.
+
+| Owner | Verdict on 2026-12-14 | Evidence | Missing |
+| --- | --- | --- | --- |
+| T3 workflow store | Inconclusive | None yet. Needs 001 on a matching host and server build | Every capability |
+| Local SQLite journal | Inconclusive | [Conformance tests](../tests/journal-conformance.test.ts) prove transactions, conditional writes, ordered scans, restart and contention offline | Cross-run lease, actor identity, dispatch lookup and cancellation |
+
+The [journal adapter](../src/adapters/journal/index.ts) uses built-in `node:sqlite`. It migrates in one transaction, refuses a newer schema read-only and never replaces data it cannot decode.
 
 ## Quality checks
 

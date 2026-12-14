@@ -3,6 +3,8 @@ import { move, released, recordOutcome } from "./dispatch.ts";
 import type { Dispatcher, Lookup, Operation, OperationStore } from "./ports/dispatch.ts";
 import type { Budget, Visit } from "../domain/budget.ts";
 import { admitWork } from "./admit-work.ts";
+import type { Intent, OwnedJournal, RunState } from "./ports/journal.ts";
+import { fold, genesis } from "./run.ts";
 
 export type Recovery =
   | Readonly<{ outcome: "released" | "adopted" | "paused"; operation: Operation }>
@@ -77,4 +79,32 @@ export function recoverBudget(saved: Budget, subject: Visit, now: number) {
   if (saved.activeIntervals.some((span) => span.end === undefined))
     return { ...view, reason: "reconcile-time" } as const;
   return view;
+}
+
+export type Resumed =
+  | Readonly<{ ok: true; state: RunState; pending: readonly Intent[] }>
+  | Readonly<{ ok: false; reason: "not-found" | "other-owner" | "reconcile" }>;
+
+function projection(state: RunState): string {
+  const { sequence, cursor, question, counters, pending } = state;
+  const counts = Object.entries(counters).sort();
+  return JSON.stringify([sequence, cursor, question, counts, pending.map((i) => [i.id, i.kind])]);
+}
+
+export async function resumeRun(
+  journal: OwnedJournal,
+  ownerId: string,
+  projectId: string,
+  runId: string,
+): Promise<Resumed> {
+  const state = await journal.read(projectId, runId);
+  if (!state) return { ok: false, reason: "not-found" };
+  if ((await journal.owner(projectId, runId)) !== ownerId)
+    return { ok: false, reason: "other-owner" };
+  const events = (await journal.events(projectId, runId)).slice(0, state.sequence);
+  const ordered = events.every((e, i) => e.runId === runId && e.sequence === i + 1);
+  const rebuilt = fold(genesis(projectId, runId), events);
+  if (!ordered || events.length !== state.sequence || projection(rebuilt) !== projection(state))
+    return { ok: false, reason: "reconcile" };
+  return { ok: true, state, pending: state.pending };
 }
