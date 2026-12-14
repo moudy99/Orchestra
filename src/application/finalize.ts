@@ -56,7 +56,6 @@ function commit(deps: FinalizeDeps, projectId: string, terminal: Terminal): Prom
   return deps.transact(async (tx): Promise<Finalized> => {
     const prior = tx.terminal(projectId, terminal.runId);
     if (prior) return replay(prior, terminal.claim);
-    if (!tx.journey(projectId, terminal.runId)) return { kind: "not-found" };
     tx.saveTerminal(projectId, terminal);
     tx.enqueue(projectId, { id: terminal.key, kind: "complete" });
     return { kind: "completed", terminal, replay: false };
