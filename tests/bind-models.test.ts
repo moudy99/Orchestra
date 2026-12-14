@@ -388,3 +388,17 @@ test("an invalid closing clock pauses both paths without committing a partial st
   assert.equal((await recover(f.store, f.dispatcher, "P", "key", 130)).outcome, "adopted");
   assert.equal(f.requests.length, 1);
 });
+
+test("invalid budget at claim or either send guard requires reconciliation", async () => {
+  for (const stage of ["pending", "claimed", "sending"]) {
+    const f = fixture();
+    const read = f.guards.work;
+    f.guards.work = () => ({ ...read(), now: f.read().status === stage ? 109 : 110 });
+    const claim = await f.start("one");
+    const result = claim.ok ? await f.invoke("one") : claim;
+    assert.deepEqual(result, { ok: false, reason: "reconcile" });
+    assert.equal(f.read().status, stage === "sending" ? "pending" : stage);
+    assert.equal(f.requests.length, 0);
+    assert.deepEqual(read().budget, budget);
+  }
+});

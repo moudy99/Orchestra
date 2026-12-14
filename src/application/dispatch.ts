@@ -124,13 +124,11 @@ export type Holder = Readonly<{ token: string; now: number }>;
 function checkAccess(guards: Guards, operation: Operation, reserveAttempt = false) {
   if (!guards.open(operation)) return "paused";
   if (!guards.granted(operation)) return "denied";
-  if (operation.route) {
-    const binding = operation.route.current;
-    if (
-      binding.projectId !== operation.projectId ||
-      binding.assignmentId !== operation.assignmentId
-    )
-      return "denied";
+  if (!operation.route) return undefined;
+  const binding = operation.route.current;
+  if (binding.projectId !== operation.projectId || binding.assignmentId !== operation.assignmentId)
+    return "denied";
+  try {
     const work = guards.work?.(operation);
     if (!work) return "paused";
     const { reason } = admitWork(work.budget, operation, work.now, "dispatch");
@@ -138,6 +136,9 @@ function checkAccess(guards: Guards, operation: Operation, reserveAttempt = fals
     if (reserveAttempt && work.now >= (operation.claimExpiresAt ?? 0)) return "superseded";
     if (reserveAttempt && operation.attemptId && !reserve(work, operation, operation.attemptId))
       return "lost";
+  } catch (error) {
+    if (error instanceof BudgetError) return "reconcile";
+    throw error;
   }
   return undefined;
 }

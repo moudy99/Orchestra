@@ -18,4 +18,6 @@
 1. REV-001 closes confirmed stops atomically, leaving uncertain work open. REV-002 guards retry transitions. 14 focused and 228 total tests passed.
 2. REV-001 pauses recovery without atomic settlement. REV-002 reconciles invalid budget data without committing a partial stop. Both regressions reproduced before fixing. 16 focused and 230 total tests, lint, build and both demos passed.
 
+3. REV-001 reproduced a regressed clock. Claim and both send guards now reconcile without sending or charging. 17 focused and 231 total tests, lint, build and both demos passed.
+
 Reconcile open intervals before resuming live work. The owner closes spans for human waits. Live provider and desktop evidence still need 001. After review and merge start 022 T001 for persistence.
