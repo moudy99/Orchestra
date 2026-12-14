@@ -313,10 +313,62 @@ test("US4 concurrent finalization shares one report and records one terminal", a
       finalizeRun(f.deps, "P1", "run", reordered),
       finalizeRun(f.deps, "P1", "run", { ...claim, limitations: ["Linux too"] }),
     ]);
+    const winners = runs[2]!.kind === "completed" ? [2] : [0, 1];
+    runs.forEach((r, i) => assert.equal(r.kind, winners.includes(i) ? "completed" : "conflict"));
     const completed = runs.filter((r) => r.kind === "completed");
-    assert.deepEqual(completed.map((r) => r.replay).sort(), [false, true]);
-    assert.deepEqual(runs[2], { kind: "conflict" });
+    assert.equal(completed.filter((r) => !r.replay).length, 1);
     assert.equal(f.ledger.finals().length, 1);
+    assert.deepEqual(f.rows().intents, [{ id: "complete:H3", kind: "complete" }]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("US5 a held commit or a failed save records no terminal, and a crash before commit resumes", async () => {
+  const f = await fixture();
+  try {
+    const journey = f.rows().journey;
+    const moved = {
+      ...f.deps,
+      render: (index: Parameters<typeof renderFinal>[0]) => {
+        f.setJourney({ ...journey, finalRequest: "H4" });
+        return renderFinal(index);
+      },
+    };
+    assert.deepEqual(await finalizeRun(moved, "P1", "run", claim), {
+      kind: "held",
+      reason: "stale-head",
+    });
+    f.setJourney(journey);
+    const corrupt = {
+      ...f.deps,
+      render: (index: Parameters<typeof renderFinal>[0]) => ({
+        ...renderFinal({ ...index, head: "H3x" }),
+        digest: "sha256:" + "0".repeat(64),
+      }),
+    };
+    assert.deepEqual(await finalizeRun(corrupt, "P1", "run", claim), {
+      kind: "held",
+      reason: "save-failed",
+    });
+    assert.equal(f.rows().terminal, undefined);
+    assert.deepEqual(f.rows().intents, []);
+    let calls = 0;
+    const crashing = {
+      ...f.deps,
+      transact: <T>(work: Parameters<typeof f.deps.transact<T>>[0]) =>
+        ++calls === 2 ? Promise.reject(new Error("crash before commit")) : f.deps.transact(work),
+    };
+    await assert.rejects(finalizeRun(crashing, "P1", "run", claim));
+    assert.equal(f.rows().terminal, undefined);
+    const resumed = await finalizeRun(f.deps, "P1", "run", claim);
+    assert.equal(resumed.kind, "completed");
+    assert.equal(resumed.replay, false);
+    assert.deepEqual(
+      f.ledger.finals().map((a) => a.visitId),
+      ["final-H3"],
+    );
+    assert.equal(resumed.terminal.report.id, f.ledger.finals()[0]!.artifactId);
     assert.deepEqual(f.rows().intents, [{ id: "complete:H3", kind: "complete" }]);
   } finally {
     f.cleanup();
