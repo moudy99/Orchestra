@@ -14,9 +14,9 @@ export function encodeFrame(value: unknown): Buffer {
 export function frameDecoder() {
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let buffered = Buffer.alloc(0);
-  let failed = false;
+  let failed: string | undefined;
   const refuse = (reason: string): never => {
-    failed = true;
+    failed = reason;
     buffered = Buffer.alloc(0);
     throw new FrameRefused(reason);
   };
@@ -29,7 +29,7 @@ export function frameDecoder() {
   };
   return {
     push(chunk: Buffer): unknown[] {
-      if (failed) return refuse("Connection refused");
+      if (failed) return refuse(failed);
       buffered = Buffer.concat([buffered, chunk]);
       const frames: unknown[] = [];
       while (buffered.length >= 4) {
@@ -42,7 +42,7 @@ export function frameDecoder() {
       return frames;
     },
     end() {
-      if (failed) refuse("Connection refused");
+      if (failed) refuse(failed);
       if (buffered.length > 0) refuse("Truncated frame");
     },
   };

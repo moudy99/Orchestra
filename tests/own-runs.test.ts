@@ -234,8 +234,8 @@ test("US9 fragmented and combined frames decode exactly and oversize is refused 
   header.writeUInt32LE(maxFrameBytes + 1);
   const oversized = frameDecoder();
   assert.throws(() => oversized.push(header), FrameRefused);
-  assert.throws(() => oversized.push(one), FrameRefused);
-  assert.throws(() => oversized.end(), FrameRefused);
+  assert.throws(() => oversized.push(one), /Frame too large/);
+  assert.throws(() => oversized.end(), /Frame too large/);
   const malformed = Buffer.from([2, 0, 0, 0, 0xc3, 0x28]);
   assert.throws(() => frameDecoder().push(malformed), FrameRefused);
   const truncated = frameDecoder();
