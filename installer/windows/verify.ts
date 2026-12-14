@@ -24,6 +24,7 @@ export type StopReason =
   | "payload-mismatch"
   | "insufficient-disk"
   | "self-test-failed"
+  | "registration-mismatch"
   | "host-changed";
 export type CompatibilityReport = Readonly<{
   ok: boolean;
