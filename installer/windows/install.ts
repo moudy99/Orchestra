@@ -17,6 +17,7 @@ export type InstallDeps = Readonly<{
   register: (registrationId: string, version: string) => Promise<void>;
   activate: (registrationId: string) => Promise<void>;
   selfTest: (manifest: PackageManifest, stagedRoot: string) => Promise<boolean>;
+  remember: (manifest: PackageManifest) => Promise<void>;
   record: (registrationId: string, step: InstallStep) => Promise<void>;
   hash: (text: string) => string;
 }>;
@@ -72,6 +73,23 @@ export async function verifyStaged(
   return intact && (await deps.selfTest(manifest, stagedRoot(manifest.version)));
 }
 
+export function payloadIntact(manifest: PackageManifest, files: HostSnapshot["files"]) {
+  return Object.entries(manifest.payloadDigests).every(
+    ([path, digest]) => files[stagedPath(manifest.version, path)] === digest,
+  );
+}
+
+export function installedIntact(
+  manifest: PackageManifest,
+  host: HostSnapshot,
+  hash: (text: string) => string,
+) {
+  const mine = host.registrations.filter((r) => r.registrationId === manifest.registrationId);
+  const single = mine.length === 1 && mine[0].active && mine[0].version === manifest.version;
+  const pointed = host.files[currentPointer] === hash(manifest.version);
+  return single && pointed && payloadIntact(manifest, host.files);
+}
+
 export async function select(deps: InstallDeps, manifest: PackageManifest, host: HostSnapshot) {
   const { registrationId, version } = manifest;
   if (host.files[currentPointer] !== deps.hash(version)) await deps.write(currentPointer, version);
@@ -106,6 +124,7 @@ export async function install(
     for (const path of staged.created) await deps.remove(path);
     return stop(["self-test-failed"]);
   }
+  await deps.remember(manifest);
   const { after, single, reused } = await select(deps, manifest, before);
   if (!single) return stop(["registration-mismatch"]);
   const changes = hostChanges(before, after, manifest.registrationId);

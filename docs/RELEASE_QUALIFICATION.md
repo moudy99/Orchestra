@@ -23,9 +23,11 @@ Nothing may be distributed under this decision. A future decision must be record
 `decide` in [`scripts/qualify-release.ts`](../scripts/qualify-release.ts) evaluates a qualification record. It returns `qualified` only when all of these hold:
 
 - Each of A01 to A25 has exactly one result for the claimed pairing, with a `pass` verdict and `live` provenance.
-- Each result's evidence reference is in the record and its stored digest still matches.
+- Each result's evidence reference is in the record, and the trusted evidence store attests the same digest, case, pairing, live provenance and pass verdict. Labels in the submitted record cannot stand in for that attestation.
 - No result reports a destructive regression.
-- The owner is named, the access, spending, workspace and rollback approvals are granted, a rollback plan is linked and cleanup was verified.
+- The pairing identities and owner are present, all four approvals (access, spending, workspace and rollback) are explicitly granted, a rollback plan is linked and cleanup was verified.
+
+Returned limitations are redacted for credentials. A destructive regression names the recovery owner recorded on the destructive result.
 
 Any other outcome is `unqualified`, and the decision names each failing case and its recovery owner. A destructive regression is listed first. The decision is `incompatible` only when every failure is an `incompatible` verdict, so an incompatible build stays distinct from an untested one. Simulated results never count as live.
 
@@ -37,15 +39,15 @@ A qualifying run follows one authorized disposable project through install, both
 
 | Step | Owner | What must be observed |
 | --- | --- | --- |
-| Preflight | `preflight.ts` | Lifecycle lock held. Only owned workers stopped. An uncertain writer stops the operation and is named |
-| Upgrade | `upgrade.ts` | Stages from detected to verified are journaled. The backup opens with the expected digest. Each migration is applied once. There is one active registration, and every retained report opens with its original digest |
-| Reopen and repair | `repair.ts` | An incompatible host or an unfinished upgrade suspends new work without writing. Orchestra never downgrades T3 or changes its update channel |
-| Uninstall | `inventory.ts`, `uninstall.ts` | A redirected owned location stops the uninstall before any change. Only verified owned files and the exact registration are removed. Reports are kept unless removal is confirmed against the exact list shown |
-| Verify removal | `verify-removal.ts` | Chat, settings, sessions, updater and user files match the baseline. Leftovers and retained reports are listed |
+| Preflight | `preflight.ts` | An exclusive lifecycle lease is held for each call. Package compatibility and unsettled writers are checked before anything is recorded or staged. Only owned workers are stopped |
+| Upgrade | `upgrade.ts` | The journal is bound to the registration, manifest digest and migration plan. Stages from detected to verified are recorded. The backup is a consistent snapshot that also fixes the report inventory. Each migration returns an atomic receipt, so a crash after a commit is adopted rather than repeated. Compatibility is rechecked before activation. Success requires one active registration, the current pointer, an intact payload and every report digest |
+| Reopen and repair | `repair.ts` | An incompatible host, a damaged payload, or an unfinished upgrade or rollback suspends new work without writing. Orchestra never downgrades T3 or changes its update channel |
+| Uninstall | `inventory.ts`, `uninstall.ts` | Ownership comes from the installer's own manifest store, never from the caller. A redirected owned location, found before or after workers stop, stops the uninstall before any change. Unregistering and file removal are conditional on the registration version and the file digest, and never follow links. Only evidence that the spec 031 retention policy deems eligible can be removed, and only with a confirmation bound to its scope, identities and digests |
+| Verify removal | `verify-removal.ts` | Chat, settings, sessions, updater and user files match the baseline. A surviving owned file, a remaining registration or a changed retained report means the uninstall needs attention |
 
 ## Rollback
 
-Rolling back restores the pre-upgrade backup and reselects the previous payload. It is allowed only when no data was written after the upgrade's last own change. If newer evidence exists, rollback is refused and the upgrade must be repaired forward by rerunning it, so committed work is never erased. T3 itself is never downgraded.
+Rolling back restores the pre-upgrade backup and reselects the previous payload from the trusted manifest store. It is allowed only when no data was written after the upgrade's last own change. The restore itself compares the live data digest atomically. Rollback intent is journaled first, so an interrupted rollback stays suspended until it is finished. If newer evidence exists, rollback is refused and the upgrade must be repaired forward by rerunning it, so committed work is never erased. T3 itself is never downgraded.
 
 ## Limitations
 

@@ -4,7 +4,13 @@ import type { PackageManifest } from "../../installer/windows/manifest.ts";
 import type { LifecycleDeps, Worker } from "../../installer/windows/preflight.ts";
 import type { ReopenDeps } from "../../installer/windows/repair.ts";
 import type { Uninstall, UninstallDeps } from "../../installer/windows/uninstall.ts";
-import type { DataPort, Upgrade, UpgradeDeps } from "../../installer/windows/upgrade.ts";
+import type { EvidenceItem } from "../../installer/windows/verify-removal.ts";
+import type {
+  DataPort,
+  MigrationReceipt,
+  Upgrade,
+  UpgradeDeps,
+} from "../../installer/windows/upgrade.ts";
 import type { HostSnapshot, Payload } from "../../installer/windows/verify.ts";
 import { manifestFor } from "./records-fixtures.ts";
 
@@ -51,10 +57,14 @@ function hostState(): Mutable<HostSnapshot> {
   };
 }
 
+type Hook = (() => void) | null;
+
 function dataStore(host: Mutable<HostSnapshot>, effects: string[]) {
   let schema = 1;
-  let failAt: number | null = null;
+  const crash = { at: null as number | null, after: false };
+  let beforeRestore: Hook = null;
   const backups = new Map<string, { schema: number; files: Record<string, string> }>();
+  const receipts = new Map<number, MigrationReceipt>();
   const dataFiles = () =>
     Object.fromEntries(
       Object.entries(host.files)
@@ -63,42 +73,63 @@ function dataStore(host: Mutable<HostSnapshot>, effects: string[]) {
     );
   const digestOf = (s: number, files: Record<string, string>) =>
     sha256(JSON.stringify({ schema: s, files }));
+  const current = () => digestOf(schema, dataFiles());
+  const reportsOf = (files: Record<string, string>) =>
+    Object.entries(files)
+      .filter(([path]) => path.startsWith("Orchestra/data/reports/"))
+      .map(([reportId, digest]) => ({ reportId, digest }));
   const data: DataPort = {
     schemaVersion: async () => schema,
-    digest: async () => digestOf(schema, dataFiles()),
-    reports: async () =>
-      Object.entries(dataFiles())
-        .filter(([path]) => path.startsWith("Orchestra/data/reports/"))
-        .map(([reportId, digest]) => ({ reportId, digest })),
+    digest: async () => current(),
+    reports: async () => reportsOf(dataFiles()),
     backup: async () => {
-      const ref = "backup-" + (backups.size + 1);
-      backups.set(ref, { schema, files: dataFiles() });
+      const backupRef = "backup-" + (backups.size + 1);
+      const files = dataFiles();
+      backups.set(backupRef, { schema, files });
       effects.push("backup");
-      return ref;
+      return { backupRef, schemaVersion: schema, digest: current(), reports: reportsOf(files) };
     },
     openBackup: async (ref) => {
       const copy = backups.get(ref);
       return copy && { schemaVersion: copy.schema, digest: digestOf(copy.schema, copy.files) };
     },
-    restore: async (ref) => {
+    restore: async (ref, expected) => {
+      beforeRestore?.();
+      beforeRestore = null;
       const copy = backups.get(ref);
       if (!copy) throw new Error("missing backup");
+      if (current() !== expected) return "changed";
       const outside = Object.entries(host.files).filter(([p]) => !p.startsWith("Orchestra/data/"));
       host.files = { ...Object.fromEntries(outside), ...copy.files };
       schema = copy.schema;
       effects.push("restore");
+      return "restored";
     },
     migrate: async ({ from, to }) => {
       effects.push("migrate:" + from + "->" + to);
-      if (failAt === to) {
-        failAt = null;
+      const failing = crash.at === to;
+      if (failing && !crash.after) {
+        crash.at = null;
         throw new Error("migration interrupted");
       }
+      const before = current();
       host.files = { ...host.files, "Orchestra/data/schema": sha256(String(to)) };
       schema = to;
+      const receipt = { schemaVersion: to, before, digest: current() };
+      receipts.set(to, receipt);
+      if (failing) {
+        crash.at = null;
+        throw new Error("crashed after migration committed");
+      }
+      return receipt;
     },
+    receipt: async (to) => receipts.get(to),
   };
-  return { data, interruptMigrationTo: (to: number) => void (failAt = to) };
+  return {
+    data,
+    interruptMigrationTo: (to: number, after = false) => Object.assign(crash, { at: to, after }),
+    beforeRestore: (hook: () => void) => void (beforeRestore = hook),
+  };
 }
 
 function lifecycle(effects: string[]) {
@@ -106,18 +137,22 @@ function lifecycle(effects: string[]) {
     { workerId: "orchestra-worker", owned: true, state: "running" },
     { workerId: "t3-indexer", owned: false, state: "running" },
   ];
-  let holder: string | null = null;
+  let held: string | null = null;
+  let leases = 0;
   let stubborn = false;
+  let onStop: Hook = null;
   const deps: LifecycleDeps = {
-    lock: async (who) => {
-      if (holder !== null && holder !== who) return false;
-      holder = who;
-      return true;
+    lock: async () => {
+      if (held !== null) return undefined;
+      held = "lease-" + ++leases;
+      return held;
     },
-    unlock: async (who) => void (holder === who && (holder = null)),
+    unlock: async (lease) => void (held === lease && (held = null)),
     workers: async () => structuredClone(workers),
     stop: async (workerId) => {
       effects.push("stop:" + workerId);
+      onStop?.();
+      onStop = null;
       const worker = workers.findIndex((w) => w.workerId === workerId);
       if (!stubborn) workers[worker] = { ...workers[worker], state: "idle" };
     },
@@ -125,10 +160,13 @@ function lifecycle(effects: string[]) {
   return {
     deps,
     workers,
-    holdLock: (who: string) => void (holder = who),
+    holdLock: () => void (held = "someone-else"),
     stubborn: () => void (stubborn = true),
+    onStop: (hook: () => void) => void (onStop = hook),
   };
 }
+
+const reportsRoot = "Orchestra/data/reports/";
 
 export function lifecycleFixture() {
   const host = hostState();
@@ -139,7 +177,16 @@ export function lifecycleFixture() {
   const installed = new Map<string, PackageManifest>();
   const store = dataStore(host, effects);
   const life = lifecycle(effects);
-  let afterActivate: (() => void) | null = null;
+  const hooks: Record<"afterActivate" | "beforeUnregister" | "beforeEvidenceRemoval", Hook> = {
+    afterActivate: null,
+    beforeUnregister: null,
+    beforeEvidenceRemoval: null,
+  };
+  const fire = (name: keyof typeof hooks) => {
+    const hook = hooks[name];
+    hooks[name] = null;
+    hook?.();
+  };
   const files = (changes: Record<string, string | undefined>) => {
     const kept = Object.entries(host.files).filter(([path]) => !Object.hasOwn(changes, path));
     const added = Object.entries(changes).filter(
@@ -147,6 +194,12 @@ export function lifecycleFixture() {
     );
     host.files = Object.fromEntries([...kept, ...added]);
   };
+  const linkedPath = (path: string) =>
+    links.some((link) => path === link || path.startsWith(link + "/"));
+  const evidenceItems = (): EvidenceItem[] =>
+    Object.entries(host.files)
+      .filter(([path]) => path.startsWith(reportsRoot))
+      .map(([evidenceId, digest]) => ({ evidenceId, digest }));
   const installDeps: InstallDeps = {
     host: async () => structuredClone(host),
     write: async (path, text) => {
@@ -163,8 +216,7 @@ export function lifecycleFixture() {
       host.registrations = known
         ? host.registrations.map((r) => (r.registrationId === id ? { ...r, version } : r))
         : [...host.registrations, { registrationId: id, version, active: false }];
-      afterActivate?.();
-      afterActivate = null;
+      fire("afterActivate");
     },
     activate: async (id) => {
       effects.push("activate");
@@ -173,13 +225,19 @@ export function lifecycleFixture() {
       );
     },
     selfTest: async () => true,
+    remember: async (manifest) => void installed.set(manifest.version, structuredClone(manifest)),
     record: async () => undefined,
     hash: sha256,
+  };
+  const manifests = {
+    read: async (version: string) => structuredClone(installed.get(version)),
+    list: async () => structuredClone([...installed.values()]),
   };
   const upgradeDeps: UpgradeDeps = {
     ...installDeps,
     ...life.deps,
     data: store.data,
+    manifests,
     journal: {
       read: async () => structuredClone(journalWrites.at(-1)),
       write: async (record) => void journalWrites.push(structuredClone(record)),
@@ -189,21 +247,30 @@ export function lifecycleFixture() {
     ...life.deps,
     host: installDeps.host,
     links: async () => [...links],
+    manifests,
     removeOwned: async (path, digest) => {
+      if (linkedPath(path)) return "redirected";
       if (!Object.hasOwn(host.files, path)) return "missing";
       if (host.files[path] !== digest) return "changed";
       effects.push("remove:" + path);
       files({ [path]: undefined });
       return "removed";
     },
-    unregister: async (id) => {
+    unregister: async (id, version) => {
+      fire("beforeUnregister");
+      const found = host.registrations.find((r) => r.registrationId === id);
+      if (found && found.version !== version) return "changed";
       effects.push("unregister:" + id);
       host.registrations = host.registrations.filter((r) => r.registrationId !== id);
-    },
-    removeEvidence: async (paths) => {
-      effects.push("remove-evidence");
-      files(Object.fromEntries(paths.map((p) => [p, undefined])));
       return "removed";
+    },
+    evidence: async () => ({ scope: "project-P", items: evidenceItems() }),
+    removeEvidence: async (items) => {
+      fire("beforeEvidenceRemoval");
+      effects.push("remove-evidence");
+      const removable = items.filter((item) => host.files[item.evidenceId] === item.digest);
+      files(Object.fromEntries(removable.map((item) => [item.evidenceId, undefined])));
+      return removable.map((item) => item.evidenceId);
     },
     record: async (record) => void uninstalls.push(structuredClone(record)),
     hash: sha256,
@@ -212,7 +279,7 @@ export function lifecycleFixture() {
     host: installDeps.host,
     journal: upgradeDeps.journal,
     data: store.data,
-    manifest: async (version) => installed.get(version),
+    manifests,
     hash: sha256,
   };
   return {
@@ -227,9 +294,17 @@ export function lifecycleFixture() {
     workers: life.workers,
     holdLock: life.holdLock,
     stubbornWorkers: life.stubborn,
+    onStop: life.onStop,
     interruptMigrationTo: store.interruptMigrationTo,
-    afterActivate: (hook: () => void) => void (afterActivate = hook),
+    beforeRestore: store.beforeRestore,
+    hook: (name: keyof typeof hooks, hook: () => void) => void (hooks[name] = hook),
+    afterActivate: (hook: () => void) => void (hooks.afterActivate = hook),
     write: (path: string, text: string) => files({ [path]: sha256(text) }),
+    drop: (path: string) => files({ [path]: undefined }),
+    replaceRegistration: (version: string) =>
+      void (host.registrations = host.registrations.map((r) =>
+        r.registrationId === registrationId ? { ...r, version } : r,
+      )),
     updateHost: (desktop: string, server: string) => {
       host.desktop = desktop;
       host.server = server;
@@ -238,12 +313,10 @@ export function lifecycleFixture() {
     snapshot: () => JSON.stringify(host),
     async installRelease(version: string, pairs?: { desktop: string; server: string }[]) {
       const { manifest, payload } = release(version, pairs);
-      installed.set(version, manifest);
       const result = await install(installDeps, manifest, payload);
       if (!result.ok) throw new Error("fixture install failed: " + result.report.reasons.join(","));
       effects.length = 0;
       return manifest;
     },
-    known: (manifest: PackageManifest) => void installed.set(manifest.version, manifest),
   };
 }

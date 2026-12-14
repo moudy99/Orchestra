@@ -2,6 +2,7 @@ import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import {
   requiredCases,
   type CaseResult,
+  type EvidenceRecord,
   type Pairing,
   type Qualification,
 } from "../../scripts/qualify-release.ts";
@@ -13,11 +14,17 @@ export const pilotPairing: Pairing = {
 };
 
 export function pilotMatrix(pairing: Pairing = pilotPairing) {
-  const store = new Map<string, string>();
+  const store = new Map<string, EvidenceRecord>();
   const caseResults: CaseResult[] = requiredCases.map((caseId) => {
     const evidenceRef = "evidence/" + caseId + ".json";
     const evidenceDigest = sha256(caseId + " observed on " + JSON.stringify(pairing));
-    store.set(evidenceRef, evidenceDigest);
+    store.set(evidenceRef, {
+      ...pairing,
+      caseId,
+      verdict: "pass",
+      provenance: "live",
+      digest: evidenceDigest,
+    });
     return {
       ...pairing,
       caseId,
