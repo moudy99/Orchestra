@@ -220,3 +220,32 @@ test("PR 35 review 6 a deleted workspace folder still releases and keeps its bra
   assert.equal(await worktrees(f.root), 1);
   assert.match(await git(f.root, ["branch", "--list", "orchestra/R1"]), /orchestra\/R1/);
 });
+
+test("T008 repeated and reopened workspace observations agree and stay redacted", async () => {
+  const outcomes: string[] = [];
+  for (let run = 0; run < 2; run++) {
+    const f = await fixture();
+    const before = f.user();
+    const opened = await prepare(f);
+    assert.ok(opened.ok);
+    const refused = await prepare(f, f.request("R2"));
+    assert.deepEqual(refused, { ok: false, reason: "held" });
+    const { top } = await gitWorktrees.inspect(f.root);
+    const reopened = await f.leases.holder(opened.lease.repositoryKey, opened.lease.workspace);
+    assert.deepEqual(reopened, opened.lease);
+    const fields = ["expectedParent", "leaseToken", "repositoryKey", "runId", "workspace"];
+    assert.deepEqual(Object.keys(reopened ?? {}).sort(), fields);
+    const tree = (await gitWorktrees.list(top)).find((w) => w.path === opened.lease.workspace);
+    assert.deepEqual([tree?.branch, tree?.head], ["refs/heads/orchestra/R1", f.head]);
+    const stored = JSON.stringify([...f.owned.values()]);
+    for (const unrelated of ["user edit", "untracked", "test@example.invalid"])
+      assert.ok(!stored.includes(unrelated));
+    assert.deepEqual(f.user(), before);
+    assert.equal(await worktrees(f.root), 2);
+    const real = JSON.stringify(await gitWorktrees.canonical(f.base)).slice(1, -1);
+    outcomes.push(
+      JSON.stringify([opened, refused]).replaceAll(real, "<base>").replaceAll(f.head, "<H0>"),
+    );
+  }
+  assert.equal(outcomes[0], outcomes[1]);
+});
