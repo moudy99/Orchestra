@@ -280,3 +280,12 @@ test("PR 35 review 10 an ignored file keeps the workspace and a file at the path
   assert.deepEqual(await prepare(f, through), { ok: false, reason: "occupied" });
   assert.equal(f.owned.size, 1);
 });
+
+test("PR 35 review 12 relative workspace and root paths are invalid", async () => {
+  const f = await fixture();
+  const relative = { ...f.request(), path: "work/ws" };
+  assert.deepEqual(await prepare(f, relative), { ok: false, reason: "invalid" });
+  const root = { ...f.request(), root: "repo" };
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, root), "invalid");
+  assert.equal(f.owned.size, 0);
+});

@@ -35,6 +35,9 @@ export type Prepared =
 const branchOf = (runId: string) => "orchestra/" + runId;
 const refOf = (runId: string) => "refs/heads/" + branchOf(runId);
 const safeRun = /^[A-Za-z0-9_-]{1,64}$/;
+const absolute = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
+const valid = (request: WorkspaceRequest) =>
+  safeRun.test(request.runId) && absolute.test(request.root) && absolute.test(request.path);
 
 function inside(path: string, top: string): boolean {
   return path === top || path.startsWith(top + "/") || path.startsWith(top + "\\");
@@ -77,7 +80,7 @@ export async function prepareWorkspace(
   leases: Leases,
   request: WorkspaceRequest,
 ): Promise<Prepared> {
-  if (!safeRun.test(request.runId)) return { ok: false, reason: "invalid" };
+  if (!valid(request)) return { ok: false, reason: "invalid" };
   const { top, key } = await git.inspect(request.root);
   const workspace = await git.canonical(request.path);
   if (inside(workspace, top)) return { ok: false, reason: "inside-project" };
@@ -106,7 +109,8 @@ export async function releaseWorkspace(
   git: Worktrees,
   leases: Leases,
   request: WorkspaceRequest,
-): Promise<"released" | "absent" | "held" | "dirty"> {
+): Promise<"released" | "absent" | "held" | "dirty" | "invalid"> {
+  if (!valid(request)) return "invalid";
   const { top, key } = await git.inspect(request.root);
   const held = await leases.holder(key, await git.canonical(request.path));
   if (!held) return "absent";
