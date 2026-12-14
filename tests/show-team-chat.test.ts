@@ -31,6 +31,12 @@ function eventOf(q: Question): QuestionEvent {
   return { runId: q.runId, questionId: q.id, version: q.version, digest: q.digest, open: q.open };
 }
 
+const at = (assignmentId: string, attemptId: string) => ({
+  visitId: "R/9",
+  assignmentId,
+  attemptId,
+});
+
 function chatEvents(): ActivityEvent[] {
   return [
     {
@@ -41,7 +47,7 @@ function chatEvents(): ActivityEvent[] {
       roleName: "Functional",
       requestedModel: a,
     },
-    { kind: "verified", attemptId: "f1", actualModel: a },
+    { kind: "verified", ...at("test-functional", "f1"), actualModel: a },
     {
       kind: "attempt",
       visitId: "R/9",
@@ -50,7 +56,13 @@ function chatEvents(): ActivityEvent[] {
       roleName: "UX",
       requestedModel: b,
     },
-    { kind: "message", attemptId: "u1", text: "Checking navigation", final: false },
+    {
+      kind: "message",
+      ...at("test-ux", "u1"),
+      eventId: "m1",
+      text: "Checking navigation",
+      final: false,
+    },
     {
       kind: "attempt",
       visitId: "R/9",
@@ -59,11 +71,29 @@ function chatEvents(): ActivityEvent[] {
       roleName: "UX",
       requestedModel: c,
     },
-    { kind: "verified", attemptId: "u2", actualModel: c },
-    { kind: "message", attemptId: "u1", text: "Late verdict from the old model", final: true },
-    { kind: "message", attemptId: "f1", text: "Functional passed", final: true },
-    { kind: "message", attemptId: "u2", text: "UX passed", final: true },
-    { kind: "message", attemptId: "unknown", text: "Unattributed", final: true },
+    { kind: "verified", ...at("test-ux", "u2"), actualModel: c },
+    {
+      kind: "message",
+      ...at("test-ux", "u1"),
+      eventId: "m2",
+      text: "Late verdict from the old model",
+      final: true,
+    },
+    {
+      kind: "message",
+      ...at("test-functional", "f1"),
+      eventId: "m3",
+      text: "Functional passed",
+      final: true,
+    },
+    { kind: "message", ...at("test-ux", "u2"), eventId: "m4", text: "UX passed", final: true },
+    {
+      kind: "message",
+      ...at("test-ux", "unknown"),
+      eventId: "m5",
+      text: "Unattributed",
+      final: true,
+    },
   ];
 }
 
@@ -173,6 +203,86 @@ for (const round of ["fresh", "repeat"]) {
     },
   );
 }
+
+test("review: attempts stay scoped to their visit and assignment and replayed messages are shown once", () => {
+  const events: ActivityEvent[] = [
+    { kind: "attempt", ...at("test-functional", "a1"), roleName: "Functional", requestedModel: a },
+    { kind: "attempt", ...at("test-ux", "a1"), roleName: "UX", requestedModel: b },
+    {
+      kind: "attempt",
+      visitId: "R/12",
+      assignmentId: "test-ux",
+      attemptId: "a1",
+      roleName: "UX",
+      requestedModel: c,
+    },
+    { kind: "verified", ...at("test-ux", "a1"), actualModel: b },
+    { kind: "message", ...at("test-ux", "a1"), eventId: "e1", text: "UX note", final: false },
+    { kind: "message", ...at("test-ux", "a1"), eventId: "e1", text: "UX note", final: false },
+    {
+      kind: "message",
+      ...at("test-functional", "a1"),
+      eventId: "e1",
+      text: "F note",
+      final: false,
+    },
+  ];
+  const chat = projectChat(events);
+  assert.deepEqual(
+    chat.map((s) => [s.visitId, s.assignmentId, s.attempts[0].actualModel, s.attempts[0].messages]),
+    [
+      ["R/9", "test-functional", "unknown", ["F note"]],
+      ["R/9", "test-ux", b, ["UX note"]],
+      ["R/12", "test-ux", "unknown", []],
+    ],
+  );
+});
+
+test("review: a foreign run, a pending closing event and a replacement question never misreport the card", () => {
+  const foreign = reduceCard(openCard(eventOf(question)), {
+    type: "question",
+    question: { ...eventOf(question), runId: "OTHER", version: 9, open: false },
+  });
+  assert.deepEqual([foreign.closed, foreign.question.runId], [undefined, "R"]);
+
+  const sent = submitCard(openCard(eventOf(question)), "t1", "approve");
+  assert.ok(sent.answer);
+  const closing = reduceCard(sent.card, {
+    type: "question",
+    question: { ...eventOf(question), version: 2, open: false },
+  });
+  assert.deepEqual([closing.closed, closing.pending?.requestId], [undefined, "t1"]);
+  const refused = reduceCard(closing, {
+    type: "reply",
+    requestId: "t1",
+    reply: { ok: false, reason: "stale" },
+  });
+  assert.equal(refused.closed, "answered-elsewhere");
+
+  const edited = reduceCard(openCard(eventOf(question)), { type: "feedback", text: "Add SSO" });
+  const replaced = reduceCard(edited, {
+    type: "question",
+    question: { ...eventOf(question), questionId: "q2", version: 2, digest: "sha256:new" },
+  });
+  assert.deepEqual([replaced.feedback, replaced.closed], ["Add SSO", undefined]);
+  assert.equal(submitCard(replaced, "t2", "revise").answer, undefined);
+  const reconfirmed = reduceCard(replaced, { type: "feedback", text: "Add SSO" });
+  assert.equal(submitCard(reconfirmed, "t3", "revise").answer?.questionId, "q2");
+
+  const pendingOld = submitCard(openCard(eventOf(question)), "t4", "approve");
+  assert.ok(pendingOld.answer);
+  const reply = answer(answerStore(question), ctx, pendingOld.answer, "t4approve");
+  assert.equal(reply.ok, true);
+  const moved = reduceCard(pendingOld.card, {
+    type: "question",
+    question: { ...eventOf(question), questionId: "q3", version: 3, digest: "sha256:q3" },
+  });
+  const late = reduceCard(moved, { type: "reply", requestId: "t4", reply });
+  assert.deepEqual(
+    [late.closed, late.pending, late.question.questionId],
+    [undefined, undefined, "q3"],
+  );
+});
 
 test("SC-010: answers and chat reopen with the same subject and stay in their project", () => {
   const store = answerStore(question);

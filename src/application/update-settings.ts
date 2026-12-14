@@ -36,10 +36,33 @@ export type Disclosure =
   | Readonly<{ ok: true }>
   | Readonly<{
       ok: false;
-      reason: "provider-missing" | "revoked" | "wrong-project";
+      reason: "provider-missing" | "revoked" | "wrong-project" | "contention";
       role: string;
       binding: Destination | null;
     }>;
+
+function portable(choice: SettingsChoice): SettingsChoice {
+  const destination = ({ instanceId, model }: Destination) => ({ instanceId, model });
+  return structuredClone({
+    defaultTeamId: choice.defaultTeamId,
+    roleBindings: Object.fromEntries(
+      Object.entries(choice.roleBindings).map(([role, order]) => [role, order.map(destination)]),
+    ),
+    grantRefs: [...choice.grantRefs],
+    ceilings: { ...choice.ceilings },
+    budgets: { ...choice.budgets },
+  });
+}
+
+async function consistentRead(deps: SettingsDeps, ctx: SettingsContext) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const before = await readSettings(deps, ctx);
+    const catalog = await deps.catalog(ctx.projectId);
+    const settings = await readSettings(deps, ctx);
+    if (settings.revision === before.revision) return { settings, catalog };
+  }
+  return undefined;
+}
 
 export async function readSettings(deps: SettingsDeps, ctx: SettingsContext) {
   return (await deps.store.read(ctx.projectId)) ?? emptySettings(ctx.projectId);
@@ -51,7 +74,7 @@ export async function updateSettings(
   expectedRevision: number,
   choice: SettingsChoice,
 ): Promise<SettingsResult> {
-  const copy = structuredClone(choice);
+  const copy = portable(choice);
   const current = await readSettings(deps, ctx);
   if (current.revision !== expectedRevision)
     return { ok: false, reason: "stale-revision", current: current.revision };
@@ -66,8 +89,9 @@ export async function updateSettings(
 }
 
 export async function previewRun(deps: SettingsDeps, ctx: SettingsContext): Promise<RunSettings> {
-  const settings = await readSettings(deps, ctx);
-  const catalog = await deps.catalog(ctx.projectId);
+  const read = await consistentRead(deps, ctx);
+  if (!read) throw new Error("settings changed during preview");
+  const { settings, catalog } = read;
   return deepFreeze(
     structuredClone({
       projectId: ctx.projectId,
@@ -86,10 +110,12 @@ export async function checkDisclosure(
   pinned: RunSettings,
   role: string,
 ): Promise<Disclosure> {
-  const binding = pinned.bindings[role];
-  if (!binding) return { ok: false, reason: "provider-missing", role, binding: null };
   if (pinned.projectId !== ctx.projectId)
-    return { ok: false, reason: "wrong-project", role, binding };
-  const state = usable(await readSettings(deps, ctx), await deps.catalog(ctx.projectId), binding);
+    return { ok: false, reason: "wrong-project", role, binding: null };
+  const binding = Object.hasOwn(pinned.bindings, role) ? pinned.bindings[role] : null;
+  if (!binding) return { ok: false, reason: "provider-missing", role, binding: null };
+  const read = await consistentRead(deps, ctx);
+  if (!read) return { ok: false, reason: "contention", role, binding };
+  const state = usable(read.settings, read.catalog, binding);
   return state === "usable" ? { ok: true } : { ok: false, reason: state, role, binding };
 }

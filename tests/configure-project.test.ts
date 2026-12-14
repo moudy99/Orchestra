@@ -183,3 +183,55 @@ test("SC-010: settings reopen unchanged, stay per project and never echo a raw k
   );
   assert.deepEqual(await readSettings(f.deps, P), saved);
 });
+
+test("review: a revocation saved while the catalog is read stops the disclosure", async () => {
+  const f = fixture();
+  await ok(updateSettings(f.deps, P, 0, both));
+  const pinned = await previewRun(f.deps, P);
+  let raced = false;
+  const deps: SettingsDeps = {
+    ...f.deps,
+    catalog: async (projectId) => {
+      if (!raced) {
+        raced = true;
+        await ok(
+          updateSettings(f.deps, P, 1, {
+            ...both,
+            roleBindings: { staff: [b] },
+            grantRefs: ["grant:b"],
+          }),
+        );
+      }
+      return f.deps.catalog(projectId);
+    },
+  };
+  assert.deepEqual(await checkDisclosure(deps, P, pinned, "staff"), {
+    ok: false,
+    reason: "revoked",
+    role: "staff",
+    binding: a,
+  });
+});
+
+test("review: settings keep only known fields and another project never sees P's binding", async () => {
+  const f = fixture();
+  const smuggled = {
+    ...both,
+    apiKey: marker,
+    roleBindings: { staff: [{ ...a, apiKey: marker }, b] },
+  } as SettingsChoice;
+  const saved = await ok(updateSettings(f.deps, P, 0, smuggled));
+  for (const text of [
+    f.snapshot(),
+    JSON.stringify(saved),
+    JSON.stringify(await previewRun(f.deps, P)),
+  ])
+    assert.ok(!text.includes(marker));
+  const pinned = await previewRun(f.deps, P);
+  assert.deepEqual(await checkDisclosure(f.deps, Q, pinned, "staff"), {
+    ok: false,
+    reason: "wrong-project",
+    role: "staff",
+    binding: null,
+  });
+});

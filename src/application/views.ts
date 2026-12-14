@@ -1,5 +1,5 @@
 import { canonical } from "../domain/canonical.ts";
-import type { Mode } from "../domain/control.ts";
+import { decideControl, type Action, type Barrier } from "../domain/control.ts";
 import { outstanding, type TestGroup } from "../domain/test-group.ts";
 import type { JournalEvent, RunState } from "./ports/journal.ts";
 import { fold } from "./run.ts";
@@ -35,15 +35,19 @@ export type VisitView = Readonly<{
   nodeId: string;
   visitId: string;
   round: number;
+  operationKeys: readonly string[];
   attemptIds: readonly string[];
 }>;
-export type WorkflowAction = "pause" | "resume" | "cancel" | "join";
+export type WorkflowAction = Action | "join";
 export type WorkflowContext = Readonly<{
   limits: Readonly<Record<string, number>>;
   head: string;
-  mode?: Mode;
+  actorId: string;
+  ownerId?: string;
+  barrier?: Barrier;
   unsettledKeys?: readonly string[];
   group?: TestGroup;
+  attempts?: Readonly<Record<string, readonly string[]>>;
 }>;
 export type WorkflowSnapshot = Readonly<{
   runId: string;
@@ -65,34 +69,61 @@ export type ActionCheck =
       assignments: readonly string[];
     }>;
 
-const byMode: Readonly<Record<Mode, readonly WorkflowAction[]>> = {
-  running: ["pause", "cancel"],
-  pausing: ["cancel"],
-  paused: ["resume", "cancel"],
-  cancelling: [],
-  cancelled: [],
-};
+const controls: readonly Action[] = ["pause", "resume", "cancel"];
 
-function arrivals(runId: string, events: readonly JournalEvent[]) {
+function committed(state: RunState, events: readonly JournalEvent[]) {
+  const bySequence = new Map<number, JournalEvent>();
+  for (const event of events) {
+    if (event.runId !== state.runId || event.sequence > state.sequence) continue;
+    const known = bySequence.get(event.sequence);
+    if (known && canonical(known) !== canonical(event))
+      throw Error("Conflicting journal events at sequence " + event.sequence);
+    bySequence.set(event.sequence, event);
+  }
+  return [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
+}
+
+function arrivals(state: RunState, events: readonly JournalEvent[], context: WorkflowContext) {
   const visits: VisitView[] = [];
   const rounds = new Map<string, number>();
-  const arrive = (nodeId: string, sequence: number, attemptIds: readonly string[]) => {
+  const arrive = (nodeId: string, sequence: number, operationKeys: readonly string[]) => {
     const round = (rounds.get(nodeId) ?? 0) + 1;
     rounds.set(nodeId, round);
-    visits.push({ runId, nodeId, visitId: runId + "/" + sequence, round, attemptIds });
+    const attemptIds = operationKeys.flatMap((key) =>
+      Object.hasOwn(context.attempts ?? {}, key) ? (context.attempts?.[key] ?? []) : [],
+    );
+    const visitId = state.runId + "/" + sequence;
+    visits.push({ runId: state.runId, nodeId, visitId, round, operationKeys, attemptIds });
   };
-  for (const event of events) {
-    if (event.runId !== runId) continue;
-    const { change } = event;
-    if (change.type === "started") arrive(change.cursor, event.sequence, []);
+  for (const { change, sequence } of committed(state, events)) {
+    if (change.type === "started") arrive(change.cursor, sequence, []);
     if (change.type === "advanced")
       arrive(
         change.to,
-        event.sequence,
+        sequence,
         change.intents.map((intent) => intent.id),
       );
   }
   return visits;
+}
+
+function allowedControls(runId: string, context: WorkflowContext): Action[] {
+  const { ownerId, actorId } = context;
+  const barrier = context.barrier ?? {
+    runId,
+    version: 0,
+    actorId: "",
+    requestId: "",
+    mode: "running",
+    unsettledKeys: [],
+    resumed: [],
+  };
+  const unsettled = context.unsettledKeys ?? barrier.unsettledKeys;
+  return controls.filter((action) => {
+    const probe = { actorId, requestId: "\u0000probe", expectedVersion: barrier.version, action };
+    const decided = decideControl(barrier, ownerId, probe, unsettled);
+    return decided.ok && !decided.replayed;
+  });
 }
 
 export function projectWorkflow(
@@ -100,16 +131,14 @@ export function projectWorkflow(
   events: readonly JournalEvent[],
   context: WorkflowContext,
 ): WorkflowSnapshot {
-  const visits = arrivals(state.runId, events);
+  const visits = arrivals(state, events, context);
   const remaining = Object.fromEntries(
     Object.entries(context.limits).map(([counter, limit]) => [
       counter,
       Math.max(0, limit - (state.counters[counter] ?? 0)),
     ]),
   );
-  const join = context.group ? outstanding(context.group) : [];
-  const actions = byMode[context.mode ?? "running"];
-  const joinable = context.group !== undefined && join.length === 0;
+  const pausing = context.barrier?.mode === "pausing";
   return {
     runId: state.runId,
     sequence: state.sequence,
@@ -118,10 +147,10 @@ export function projectWorkflow(
     active: state.pending.map((intent) => intent.id),
     head: context.head,
     remaining,
-    allowedActions: joinable ? [...actions, "join"] : actions,
+    allowedActions: allowedControls(state.runId, context),
     waitingFor: {
-      pause: context.mode === "pausing" ? [...(context.unsettledKeys ?? [])] : [],
-      join,
+      pause: pausing ? [...(context.unsettledKeys ?? context.barrier?.unsettledKeys ?? [])] : [],
+      join: context.group && context.group.joinKey === null ? outstanding(context.group) : [],
     },
   };
 }
@@ -131,6 +160,7 @@ export function checkAction(snapshot: WorkflowSnapshot, action: WorkflowAction):
   const { pause, join } = snapshot.waitingFor;
   if (action === "join" && join.length)
     return { ok: false, action, reason: "missing-testers", assignments: join };
-  if (pause.length) return { ok: false, action, reason: "pause-pending", assignments: pause };
+  if (action !== "join" && pause.length)
+    return { ok: false, action, reason: "pause-pending", assignments: pause };
   return { ok: false, action, reason: "not-available", assignments: [] };
 }
