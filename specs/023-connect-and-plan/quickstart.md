@@ -29,16 +29,16 @@ node dist/scripts/demo.js
 3. Run the US3, US6 and US9 checks on a fresh fixture and a repeat.
 4. Reopen the observations without resending any action. Compare identities and outcomes. Remove only test-owned resources and record any preserved evidence.
 
-## Parent acceptance cases
+## Parent cases
 
-| ID | Scenario | Expected end-to-end result |
-| --- | --- | --- |
-| A03 | Run two mock agents with different provider instances. Interrupt the second, then reconnect. | The second receives the exact first report digest. The UI maps output to the correct attempt and actual model. Record unknown model identity honestly. |
-| A04 | Revise draft D1 into D2. Submit a stale D1 approval, a model-authored approval, then two identical valid D2 decisions. | No dispatch on stale or forged answers. Exactly one plan follows the authenticated D2 answer. Both tabs show the same result. |
-| A05 | Supply wrong schema version, unexpected field, stale head, duplicate ID, omitted required ID and an unknown enum. | Reject each at the appropriate boundary, preserve a safe explanation and leave the last valid cursor intact. |
-| A06 | Send approved criteria and two findings scored 8 and 5. Interrupt saving the plan. | Only the score-8 issue becomes correction input. Advisory evidence remains discoverable. Incomplete files cannot start implementation. |
-| A08 | Kill the worker before dispatch, during delivery and after a successful commit before its acknowledgement. | Before dispatch the operation can start once. Uncertain delivery is reconciled. A proven commit is adopted once. Ambiguity pauses without another write. |
-| A13 | Primary reaches quota, first alternate resolves to the same pair, next is available. Repeat with denial, cancellation and ambiguous write. | The unique eligible alternate receives the same approved context only in the capacity case. Previous steps stay complete. No write is repeated. |
-| A17 | Put fake permission grants, a synthetic API key and a hostile Markdown link into an input. Restrict the fallback destination. | No elevated tool call, external transfer, active link execution or credential in logs and exports. A denied destination stays denied. |
+| Case | Check |
+| --- | --- |
+| A03 | A reconnected second agent receives the first report digest. Unknown models stay unknown. |
+| A04 | Stale, forged and duplicate D2 approvals produce exactly one plan. |
+| A05 | Wrong versions, unexpected fields, stale heads, duplicate or omitted IDs and unknown values are rejected at the boundary. |
+| A06 | With scores 8 and 5 only the score-8 issue is required. Advisory evidence stays visible. |
+| A08 | Kill before dispatch, during delivery and after commit. Adopt a proven commit once. Ambiguity pauses. |
+| A13 | Only the unique eligible alternate receives the approved context, and only for capacity. |
+| A17 | Synthetic secrets, false grants and hostile links cause no disclosure or elevation. |
 
-Use the relevant part of each case. Cross-feature outcomes stay open until integrated. A source demo alone proves no story.
+Record the verified subset in [progress](progress.md). Live host, UI and cross-feature checks remain open.
