@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { access, readdir } from "node:fs/promises";
 import type { Worktree, Worktrees } from "../../application/prepare-workspace.ts";
 import { canonical, commitId, git, GitRefused, inspect } from "./inspect.ts";
 
@@ -30,6 +30,11 @@ export const gitWorktrees: Worktrees = {
   commitId,
   list,
   async create(top, path, branch, base) {
+    const entries = await readdir(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    if (entries.length) return false;
     const kept = await git(top, ["show-ref", "--verify", "--quiet", "refs/heads/" + branch]).then(
       () => true,
       () => false,
@@ -38,6 +43,7 @@ export const gitWorktrees: Worktrees = {
       ? ["--end-of-options", path, branch]
       : ["-b", branch, "--end-of-options", path, base];
     await git(top, ["worktree", "add", ...args]);
+    return true;
   },
   async clean(path) {
     const missing = await access(path).then(
