@@ -4,8 +4,8 @@
 
 ## Setup and prerequisites
 
-- [ ] T001 Check the predecessors named in `plan.md`. Record available evidence and baseline behavior in `specs/023-connect-and-plan/progress.md`. Check the constitution and current branch before editing.
-- [ ] T002 Define the independent fixtures from `specs/023-connect-and-plan/contracts/behavior.md` in `tests/connect-and-plan.test.ts` and exercise the existing public boundary first.
+- [x] T001 Check the predecessors named in `plan.md`. Record available evidence and baseline behavior in `specs/023-connect-and-plan/progress.md`. Check the constitution and current branch before editing.
+- [x] T002 Define the independent fixtures from `specs/023-connect-and-plan/contracts/behavior.md` in `tests/connect-and-plan.test.ts` and exercise the existing public boundary first.
 
 ## US1 · Connect a verified T3 assignment
 
@@ -26,41 +26,41 @@
 
 ## US4 · Clarify requirements across drafts
 
-- [ ] T011 [US4] Add a failing example in `tests/connect-and-plan.test.ts` for FR-005 and FR-006. Assert that D2 shows the new criterion, what changed and no repeated question about uniqueness.
-- [ ] T012 [US4] In `src/domain/requirements.ts` implement FR-005 against `Draft.criteria`. Distinguish answered items, unresolved decisions and explicit assumptions. Compare criteria by stable ID and produce added, changed and removed sets. Keep questions for the user separate from agent reports.
+- [x] T011 [US4] Add a failing example in `tests/connect-and-plan.test.ts` for FR-005 and FR-006. Assert that D2 shows the new criterion, what changed and no repeated question about uniqueness.
+- [x] T012 [US4] In `src/domain/requirements.ts` implement FR-005 against `Draft.criteria`. Distinguish answered items, unresolved decisions and explicit assumptions. Compare criteria by stable ID and produce added, changed and removed sets. Keep questions for the user separate from agent reports.
 - [ ] T013 [US4] In `src/application/interview.ts` implement FR-006 and enforce `Draft.criteria`. Provide the Analyst with the original request, allowed context and prior answers. Persist requirements.md per visit. Atomically supersede the previous question when the new draft is linked.
 
 ## US5 · Refuse an obsolete answer
 
-- [ ] T014 [US5] In `tests/connect-and-plan.test.ts` reproduce FR-007. Given an earlier tab presents D1 after D2 was issued, answer the obsolete question. Assert that D2 remains current and no approval or planning action is accepted.
+- [x] T014 [US5] In `tests/connect-and-plan.test.ts` reproduce FR-007. Given an earlier tab presents D1 after D2 was issued, answer the obsolete question. Assert that D2 remains current and no approval or planning action is accepted.
 - [ ] T015 [US5] In `src/application/answer.ts` complete FR-007 and FR-013 for the draft. Route approve and revise through the trusted decision. Reject a stale digest, blank feedback or unresolved scope. Recover the same question after reopening and apply visit limits to repeated interviews.
-- [ ] T016 [US5] Exercise repeated and reopened observations for US4 and US5 against SC-004, SC-005 and SC-010.
+- [x] T016 [US5] Exercise repeated and reopened observations for US4 and US5 against SC-004, SC-005 and SC-010.
 
 ## US6 · Change visibility
 
-- [ ] T017 [US6] Add the SC-006 regression. Remove C2 and edit C3 on the next draft. Compare removed and changed IDs, reopen the question and verify old approval does not transfer.
-- [ ] T018 [US6] Enforce FR-008 at `src/application/answer.ts` and `src/application/interview.ts`. A removed criterion is shown before approval. A previous answer never silently approves the new scope.
+- [x] T017 [US6] Add the SC-006 regression. Remove C2 and edit C3 on the next draft. Compare removed and changed IDs, reopen the question and verify old approval does not transfer.
+- [x] T018 [US6] Enforce FR-008 at `src/application/answer.ts` and `src/application/interview.ts`. A removed criterion is shown before approval. A previous answer never silently approves the new scope.
 
 ## US7 · Turn approved scope into a plan
 
-- [ ] T019 [US7] Add a failing example in `tests/connect-and-plan.test.ts` for FR-009 and FR-010. Assert that each criterion is mapped, R1 is required once and advisory R2 is visible outside required work.
-- [ ] T020 [US7] In `src/adapters/contracts/plan.ts` implement FR-009 against `Plan.tasks`. Decode task IDs, allowed paths, dependencies, expected outcomes and verification instructions. Require parent and scope hashes and keep planned commands inert.
-- [ ] T021 [US7] In `src/domain/plan.ts` implement FR-010 and enforce `Plan.tasks`. Check exact correction coverage and complete criterion coverage, including explicit carried-forward evidence. Topologically order with stable tie-breaking and report a concrete cycle or missing dependency.
+- [x] T019 [US7] Add a failing example in `tests/connect-and-plan.test.ts` for FR-009 and FR-010. Assert that each criterion is mapped, R1 is required once and advisory R2 is visible outside required work.
+- [x] T020 [US7] In `src/adapters/contracts/plan.ts` implement FR-009 against `Plan.tasks`. Decode task IDs, allowed paths, dependencies, expected outcomes and verification instructions. Require parent and scope hashes and keep planned commands inert.
+- [x] T021 [US7] In `src/domain/plan.ts` implement FR-010 and enforce `Plan.tasks`. Check exact correction coverage and complete criterion coverage, including explicit carried-forward evidence. Topologically order with stable tie-breaking and report a concrete cycle or missing dependency.
 
 ## US8 · Refuse an invalid plan
 
-- [ ] T022 [US8] In `tests/connect-and-plan.test.ts` reproduce FR-011. Given a task depends on itself, omits R1 or expands scope, finalize the plan. Assert that the prior plan and approved draft survive and implementation remains blocked.
+- [x] T022 [US8] In `tests/connect-and-plan.test.ts` reproduce FR-011. Given a task depends on itself, omits R1 or expands scope, finalize the plan. Assert that the prior plan and approved draft survive and implementation remains blocked.
 - [ ] T023 [US8] In `src/application/record-plan.ts` complete FR-011 and FR-013 for the plan. Build the scoped handoff, render plan.md, verify publication and reserve implementation only on successful commit. Route material scope expansion back to a new user decision.
-- [ ] T024 [US8] Exercise repeated and reopened observations for US7 and US8 against SC-007, SC-008 and SC-010.
+- [x] T024 [US8] Exercise repeated and reopened observations for US7 and US8 against SC-007, SC-008 and SC-010.
 
 ## US9 · Exact correction coverage
 
-- [ ] T025 [US9] Add the SC-009 regression. Supply scores 8 and 5, omit the first ID or require the second one. Reject both plans. Accept a valid plan in stable prerequisite order.
-- [ ] T026 [US9] Enforce FR-012 at `src/application/record-plan.ts` and `src/domain/plan.ts`. An advisory finding stays visible for context and never becomes mandatory implementation work.
+- [x] T025 [US9] Add the SC-009 regression. Supply scores 8 and 5, omit the first ID or require the second one. Reject both plans. Accept a valid plan in stable prerequisite order.
+- [x] T026 [US9] Enforce FR-012 at `src/application/record-plan.ts` and `src/domain/plan.ts`. An advisory finding stays visible for context and never becomes mandatory implementation work.
 
 ## Verification and handoff
 
-- [ ] T027 Run `specs/023-connect-and-plan/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A03, A04, A05, A06, A08, A13, A17 in `specs/023-connect-and-plan/progress.md`.
-- [ ] T028 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
+- [x] T027 Run `specs/023-connect-and-plan/quickstart.md`, update `tests/architecture.test.ts` if a new boundary needs coverage and verify the v1 simulation. Record actual results against A03, A04, A05, A06, A08, A13, A17 in `specs/023-connect-and-plan/progress.md`.
+- [x] T028 Update `docs/HANDOFF.md` and `specs/README.md`. Review the diff, exclusions and rollback. Submit only this spec and its implementation for review when authorized.
 
 **Order** — T001–T010 connect a verified assignment. T011–T018 clarify scope. T019–T026 plan the approved scope. T027–T028 require all nine stories. Keep tasks sequential.
