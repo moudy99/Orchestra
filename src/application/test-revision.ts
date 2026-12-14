@@ -49,7 +49,7 @@ export function recordHead(
 ): Promise<boolean> {
   return deps.transact(async (tx) => {
     const journey = tx.journey(projectId, runId);
-    if (!journey) return false;
+    if (!journey || journey.finalRequest !== null) return false;
     if (journey.commitChain.at(-1) === head) return true;
     if (journey.commitChain.includes(head)) return false;
     tx.save(projectId, { ...journey, commitChain: [...journey.commitChain, head] });

@@ -259,12 +259,27 @@ test("US2 a restart after settling replays the same correction and finalization 
   });
   assert.deepEqual({ rows: s.journey.rows(), corrections: s.ledger.rows() }, before);
   await reportH3(s, ["T1", "T2", "T3"]);
-  s.journey.restartAfterNextCommit();
+  s.journey.restartAfterCommit();
   const settle = () => settleVisit(s.deps, "P1", "run", "run:v2", { links: [], dispositions: [] });
   await assert.rejects(settle());
-  assert.deepEqual(await settle(), { kind: "finalize", head: "H3", replay: false });
+  assert.equal(s.journey.rows().journey?.finalRequest, null);
+  s.journey.restartAfterCommit((committed) => committed.journey?.finalRequest === "H3");
+  await assert.rejects(settle());
+  assert.equal(s.journey.rows().journey?.finalRequest, "H3");
+  assert.deepEqual(await settle(), { kind: "finalize", head: "H3", replay: true });
   assert.deepEqual(await settle(), { kind: "finalize", head: "H3", replay: true });
   assert.deepEqual(trace(s).finalize, ["finalize:H3"]);
+});
+
+test("US2 a finalized run accepts no new head and opens no new visit", async () => {
+  const s = await journeyTo(["T1"]);
+  await reportH3(s, ["T1"]);
+  const settled = await settleVisit(s.deps, "P1", "run", "run:v2", { links: [], dispositions: [] });
+  assert.deepEqual(settled, { kind: "finalize", head: "H3", replay: false });
+  const before = s.journey.rows();
+  assert.equal(await recordHead(s.journey.journeys, "P1", "run", "H4"), false);
+  assert.deepEqual(await s.visit("v3"), { kind: "held", reason: "stale-head", ids: ["H3"] });
+  assert.deepEqual(s.journey.rows(), before);
 });
 
 test("US2 a commit landing during admission holds the visit as stale without opening a group", async () => {
