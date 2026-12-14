@@ -1,23 +1,6 @@
-import { readFileSync, realpathSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { readAsset, skillBody } from "../src/adapters/migrate-team.ts";
 import { authoringSchema, parseTeam } from "../src/adapters/team-schema.ts";
-
-function readAsset(root: string, ...parts: string[]) {
-  const path = realpathSync(join(root, ...parts));
-  const local = relative(root, path);
-  if (local !== parts.join(sep)) throw Error("Expected a local file at " + parts.join("/"));
-  const text = readFileSync(path, "utf8").replaceAll("\r\n", "\n").trim();
-  if (!text) throw Error("Empty file " + local);
-  return text;
-}
-
-function skillBody(root: string, role: string, name: string) {
-  const file = readAsset(root, "agents", role, "skills", name, "SKILL.md");
-  const [metadata, ...body] = file.split("\n---\n");
-  if (!metadata.split("\n").includes("name: " + name) || !body.join("").trim())
-    throw Error("Invalid skill for " + role + ": " + name);
-  return body.join("\n---\n").trim();
-}
 
 export function compileTeam(folder: string) {
   const root = realpathSync(folder);

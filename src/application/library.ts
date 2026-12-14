@@ -1,0 +1,291 @@
+import { canonical } from "../domain/canonical.ts";
+import { claimName, normalizeName, refuseLifecycle, type LibraryEntry } from "../domain/library.ts";
+import { compareDocuments, type Diagnostic, type WorkflowDocument } from "../domain/revision.ts";
+import { compileWorkflow, type CompiledGraph } from "./compile-workflow.ts";
+
+export type LibraryContext = Readonly<{ projectId: string; actorId: string }>;
+export type StoredRevision = Readonly<{
+  workflowId: string;
+  revision: number;
+  parent: number | null;
+  name: string;
+  executionDigest: string;
+  document: WorkflowDocument;
+  graph: CompiledGraph;
+}>;
+export type LibraryIndex = Readonly<{
+  version: number;
+  entries: readonly LibraryEntry[];
+  revisions: readonly StoredRevision[];
+}>;
+export type LibraryStore = Readonly<{
+  read: (projectId: string) => Promise<LibraryIndex>;
+  replace: (projectId: string, expectedVersion: number, next: LibraryIndex) => Promise<boolean>;
+}>;
+export type LibraryDeps = Readonly<{
+  store: LibraryStore;
+  hash: (text: string) => string;
+  newWorkflowId: () => string;
+}>;
+export type LibraryReason =
+  | "not-found"
+  | "starter-protected"
+  | "archived"
+  | "not-archived"
+  | "blank-name"
+  | "name-taken"
+  | "invalid"
+  | "stale-parent"
+  | "contention";
+export type LibraryResult =
+  | Readonly<{ ok: true; entry: LibraryEntry; revision: number; replayed: boolean }>
+  | Readonly<{
+      ok: false;
+      reason: LibraryReason;
+      conflictWith?: string;
+      current?: Readonly<{ revision: number; changes: readonly string[] }>;
+      diagnostics?: readonly Diagnostic[];
+    }>;
+export type Draft = Readonly<{
+  workflowId: string;
+  expectedParent: number;
+  document: WorkflowDocument;
+}>;
+
+export const starterId = "full-team";
+
+type Decision = Readonly<{ result: LibraryResult; next?: Omit<LibraryIndex, "version"> }>;
+
+function refuse(
+  reason: LibraryReason,
+  details: Omit<Extract<LibraryResult, { ok: false }>, "ok" | "reason"> = {},
+): Decision {
+  return { result: { ok: false, reason, ...details } };
+}
+
+async function mutate(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  decide: (index: LibraryIndex) => Decision,
+) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const index = await deps.store.read(ctx.projectId);
+    const { result, next } = decide(index);
+    if (!next) return result;
+    if (
+      await deps.store.replace(ctx.projectId, index.version, {
+        ...next,
+        version: index.version + 1,
+      })
+    )
+      return result;
+  }
+  return refuse("contention").result;
+}
+
+function current(index: LibraryIndex, entry: LibraryEntry) {
+  const found = index.revisions.find(
+    (r) => r.workflowId === entry.workflowId && r.revision === entry.currentRevision,
+  );
+  if (!found) throw Error("Library index has no current revision for " + entry.workflowId);
+  return found;
+}
+
+function replaceEntry(index: LibraryIndex, entry: LibraryEntry, revisions = index.revisions) {
+  const entries = index.entries.map((e) => (e.workflowId === entry.workflowId ? entry : e));
+  return {
+    result: { ok: true, entry, revision: entry.currentRevision, replayed: false } as const,
+    next: { entries, revisions },
+  };
+}
+
+type NewWorkflow = Readonly<{
+  workflowId: string;
+  name: string;
+  document: WorkflowDocument;
+  builtIn?: boolean;
+}>;
+
+function addWorkflow(
+  index: LibraryIndex,
+  deps: LibraryDeps,
+  { workflowId, name, document, builtIn = false }: NewWorkflow,
+): Decision {
+  const claimed = claimName(index.entries, name);
+  if (!claimed.ok) return refuse(claimed.reason, { conflictWith: claimed.conflictWith });
+  const compiled = compileWorkflow(document, deps.hash);
+  if (!compiled.ok) return refuse("invalid", { diagnostics: compiled.diagnostics });
+  const { executionDigest } = compiled.revision;
+  const entry = {
+    workflowId,
+    name: claimed.name,
+    normalizedName: claimed.normalizedName,
+    currentRevision: 1,
+    archived: false,
+    builtIn,
+  };
+  const stored = {
+    workflowId,
+    revision: 1,
+    parent: null,
+    name: entry.name,
+    executionDigest,
+    document,
+    graph: compiled.graph,
+  };
+  return {
+    result: { ok: true, entry, revision: 1, replayed: false },
+    next: { entries: [...index.entries, entry], revisions: [...index.revisions, stored] },
+  };
+}
+
+export function installStarter(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  name: string,
+  document: WorkflowDocument,
+) {
+  return mutate(deps, ctx, (index) => {
+    const entry = index.entries.find((e) => e.workflowId === starterId);
+    if (entry)
+      return { result: { ok: true, entry, revision: entry.currentRevision, replayed: true } };
+    return addWorkflow(index, deps, { workflowId: starterId, name, document, builtIn: true });
+  });
+}
+
+export function createWorkflow(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  name: string,
+  document: WorkflowDocument,
+) {
+  const workflowId = deps.newWorkflowId();
+  return mutate(deps, ctx, (index) => addWorkflow(index, deps, { workflowId, name, document }));
+}
+
+export function duplicateWorkflow(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  sourceId: string,
+  name: string,
+) {
+  const workflowId = deps.newWorkflowId();
+  return mutate(deps, ctx, (index) => {
+    const source = index.entries.find((e) => e.workflowId === sourceId);
+    if (!source) return refuse("not-found");
+    return addWorkflow(index, deps, {
+      workflowId,
+      name,
+      document: current(index, source).document,
+    });
+  });
+}
+
+function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): Decision {
+  const entry = index.entries.find((e) => e.workflowId === draft.workflowId);
+  if (!entry) return refuse("not-found");
+  const refusal = refuseLifecycle(entry, "publish");
+  if (refusal) return refuse(refusal);
+  const latest = current(index, entry);
+  const same = (r: StoredRevision) => canonical(r.document) === canonical(draft.document);
+  if (entry.currentRevision !== draft.expectedParent) {
+    const prior = index.revisions.find(
+      (r) => r.workflowId === entry.workflowId && r.parent === draft.expectedParent && same(r),
+    );
+    if (prior) return { result: { ok: true, entry, revision: prior.revision, replayed: true } };
+    const changes = compareDocuments(latest.document, draft.document);
+    return refuse("stale-parent", { current: { revision: entry.currentRevision, changes } });
+  }
+  if (same(latest))
+    return { result: { ok: true, entry, revision: latest.revision, replayed: true } };
+  const compiled = compileWorkflow(draft.document, deps.hash);
+  if (!compiled.ok) return refuse("invalid", { diagnostics: compiled.diagnostics });
+  const revision = entry.currentRevision + 1;
+  const stored: StoredRevision = {
+    workflowId: entry.workflowId,
+    revision,
+    parent: entry.currentRevision,
+    name: entry.name,
+    executionDigest: compiled.revision.executionDigest,
+    document: draft.document,
+    graph: compiled.graph,
+  };
+  return replaceEntry(index, { ...entry, currentRevision: revision }, [...index.revisions, stored]);
+}
+
+export function publishRevision(deps: LibraryDeps, ctx: LibraryContext, draft: Draft) {
+  return mutate(deps, ctx, (index) => decidePublish(index, draft, deps));
+}
+
+function decideName(
+  index: LibraryIndex,
+  workflowId: string,
+  action: "rename" | "restore",
+  name?: string,
+): Decision {
+  const entry = index.entries.find((e) => e.workflowId === workflowId);
+  if (!entry) return refuse("not-found");
+  const refusal = refuseLifecycle(entry, action);
+  if (refusal) return refuse(refusal);
+  const claimed = claimName(index.entries, name ?? entry.name, workflowId);
+  if (!claimed.ok) return refuse(claimed.reason, { conflictWith: claimed.conflictWith });
+  if (action === "rename" && claimed.name === entry.name)
+    return { result: { ok: true, entry, revision: entry.currentRevision, replayed: true } };
+  return replaceEntry(index, {
+    ...entry,
+    name: claimed.name,
+    normalizedName: claimed.normalizedName,
+    archived: false,
+  });
+}
+
+export function renameWorkflow(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  workflowId: string,
+  name: string,
+) {
+  return mutate(deps, ctx, (index) => decideName(index, workflowId, "rename", name));
+}
+
+export function restoreWorkflow(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  workflowId: string,
+  name?: string,
+) {
+  return mutate(deps, ctx, (index) => decideName(index, workflowId, "restore", name));
+}
+
+export function archiveWorkflow(deps: LibraryDeps, ctx: LibraryContext, workflowId: string) {
+  return mutate(deps, ctx, (index) => {
+    const entry = index.entries.find((e) => e.workflowId === workflowId);
+    if (!entry) return refuse("not-found");
+    const refusal = refuseLifecycle(entry, "archive");
+    if (refusal) return refuse(refusal);
+    return replaceEntry(index, { ...entry, archived: true });
+  });
+}
+
+export async function listWorkflows(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  query = "",
+  archived = false,
+) {
+  const { entries } = await deps.store.read(ctx.projectId);
+  const needle = normalizeName(query);
+  return entries
+    .filter((e) => e.archived === archived && e.normalizedName.includes(needle))
+    .sort((a, b) => (a.normalizedName < b.normalizedName ? -1 : 1));
+}
+
+export async function readRevision(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  workflowId: string,
+  revision: number,
+) {
+  const { revisions } = await deps.store.read(ctx.projectId);
+  return revisions.find((r) => r.workflowId === workflowId && r.revision === revision);
+}
