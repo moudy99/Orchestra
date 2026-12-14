@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonical } from "../src/adapters/contracts/canonical.ts";
+import { canonical } from "../src/domain/canonical.ts";
 import { decodeDelivery } from "../src/adapters/contracts/delivery.ts";
 import type { Operation } from "../src/application/ports/dispatch.ts";
 import type { JournalEvent, RunState } from "../src/application/ports/journal.ts";

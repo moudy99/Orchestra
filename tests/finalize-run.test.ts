@@ -120,17 +120,22 @@ async function fixture(change: (facts: CompletionFacts) => CompletionFacts = (f)
     },
     intents: [],
   };
+  let lock: Promise<unknown> = Promise.resolve();
   const deps: FinalizeDeps = {
-    transact: async (work) => {
-      const draftRows = structuredClone(rows);
-      const result = await work({
-        journey: (p, r) => (p === "P1" && r === "run" ? draftRows.journey : undefined),
-        terminal: (p, r) => (p === "P1" && r === "run" ? draftRows.terminal : undefined),
-        saveTerminal: (_p, terminal) => void (draftRows.terminal = terminal),
-        enqueue: (_p, intent) => void draftRows.intents.push(intent),
+    transact: (work) => {
+      const run = lock.then(async () => {
+        const draftRows = structuredClone(rows);
+        const result = await work({
+          journey: (p, r) => (p === "P1" && r === "run" ? draftRows.journey : undefined),
+          terminal: (p, r) => (p === "P1" && r === "run" ? draftRows.terminal : undefined),
+          saveTerminal: (_p, terminal) => void (draftRows.terminal = terminal),
+          enqueue: (_p, intent) => void draftRows.intents.push(intent),
+        });
+        rows = draftRows;
+        return result;
       });
-      rows = draftRows;
-      return result;
+      lock = run.catch(() => undefined);
+      return run;
     },
     facts: async (p, r, head) => (p === "P1" && r === "run" && head === "H3" ? facts : undefined),
     available: finalAvailability(root, ledger.linked),
@@ -293,5 +298,24 @@ test("US6 removing evidence after completion shows it unavailable without changi
     } finally {
       f.cleanup();
     }
+  }
+});
+
+test("US4 concurrent finalization shares one report and records one terminal", async () => {
+  const f = await fixture();
+  try {
+    const reordered = Object.fromEntries(Object.entries(claim).reverse()) as Claim;
+    const runs = await Promise.all([
+      finalizeRun(f.deps, "P1", "run", claim),
+      finalizeRun(f.deps, "P1", "run", reordered),
+      finalizeRun(f.deps, "P1", "run", { ...claim, limitations: ["Linux too"] }),
+    ]);
+    const completed = runs.filter((r) => r.kind === "completed");
+    assert.deepEqual(completed.map((r) => r.replay).sort(), [false, true]);
+    assert.deepEqual(runs[2], { kind: "held", reason: "save-failed" });
+    assert.equal(f.ledger.finals().length, 1);
+    assert.deepEqual(f.rows().intents, [{ id: "complete:H3", kind: "complete" }]);
+  } finally {
+    f.cleanup();
   }
 });
