@@ -18,6 +18,7 @@ export type Lease = Readonly<{
 export type Leases = {
   // Atomically keep or record the lease for one canonical workspace.
   claim(lease: Lease): Promise<Lease>;
+  holder(repositoryKey: string, workspace: string): Promise<Lease | undefined>;
   release(lease: Lease): Promise<boolean>;
 };
 export type WorkspaceRequest = Readonly<{
@@ -65,12 +66,22 @@ export async function prepareWorkspace(
     return { ok: false, reason: "held" };
   if (held.expectedParent !== lease.expectedParent) return { ok: false, reason: "moved" };
   const find = async () => (await git.list(top)).find((w) => w.path === workspace);
+  const abandon = async (reason: "occupied") => {
+    await leases.release(held);
+    return { ok: false, reason } as const;
+  };
   const existing = await find();
+  if (existing && existing.branch !== refOf(lease.runId)) return abandon("occupied");
   if (!existing) {
-    await git.create(top, workspace, branchOf(lease.runId), lease.expectedParent);
-  } else if (existing.branch !== refOf(lease.runId)) return { ok: false, reason: "occupied" };
+    try {
+      await git.create(top, workspace, branchOf(lease.runId), lease.expectedParent);
+    } catch (error) {
+      if (!(await find())) await leases.release(held);
+      throw error;
+    }
+  }
   const opened = await find();
-  if (!opened || opened.branch !== refOf(lease.runId)) return { ok: false, reason: "occupied" };
+  if (!opened || opened.branch !== refOf(lease.runId)) return abandon("occupied");
   if (opened.head !== lease.expectedParent) return { ok: false, reason: "moved" };
   return { ok: true, lease: held, adopted: !!existing };
 }
@@ -81,10 +92,10 @@ export async function releaseWorkspace(
   request: WorkspaceRequest,
 ): Promise<"released" | "held" | "dirty"> {
   const { top, lease } = await located(git, request);
-  const { root: _root, path: _path, base: _base, ...owned } = lease;
-  const held = await leases.claim(owned);
-  if (held.runId !== owned.runId || held.leaseToken !== owned.leaseToken) return "held";
-  if (!(await git.clean(owned.workspace))) return "dirty";
-  await git.remove(top, owned.workspace);
-  return (await leases.release(held)) ? "released" : "held";
+  const held = await leases.holder(lease.repositoryKey, lease.workspace);
+  if (held?.runId !== lease.runId || held.leaseToken !== lease.leaseToken) return "held";
+  if (!(await git.clean(held.workspace))) return "dirty";
+  if (!(await leases.release(held))) return "held";
+  await git.remove(top, held.workspace);
+  return "released";
 }

@@ -21,7 +21,12 @@ export function git(cwd: string, args: readonly string[]): Promise<string> {
 }
 
 export async function canonical(path: string): Promise<string> {
-  return join(await realpath(dirname(path)), basename(path));
+  try {
+    return await realpath(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return join(await realpath(dirname(path)), basename(path));
+  }
 }
 
 export async function commitId(root: string, revision: string): Promise<string> {
