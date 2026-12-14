@@ -4,7 +4,10 @@
 
 | Record | Definition |
 | --- | --- |
-| Journey | `snapshotId`, `criteria`, `commitChain`, `groupIds`, `issueLedger`, `reviewCount`, `qaCount` |
+| Journey | `runId`, `snapshotId`, `members`, `commitChain`, `groupIds`, `finalRequest` |
+| Journey.members | frozen at start from the pinned snapshot, unique and non-empty, unchanged by later library edits |
+| Journey ledgers | issues stay in the 024 review ledger and defect record, review and QA counts in the correction ledger, criteria in the approved scope. The journey references them and does not copy them |
+| Journey.finalRequest | set once when a clear visit finalizes its head, a repeat replays |
 | Journey.groupIds | one frozen group per testing visit, with all required members attributed to the same head |
 | FinalIndex | `runId`, `scopeDigest`, `head`, `criterionOutcomes`, `artifacts`, `issues`, `usage`, `limitations` |
 | FinalIndex.artifacts | all required linked IDs and digests verified against the pinned snapshot and latest head |

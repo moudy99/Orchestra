@@ -25,4 +25,4 @@
 
 **Coverage** — Thirteen requirements have task and verification links. Compare A03, A10–A12, A14–A17, A21 to [quickstart](quickstart.md). No implementation or host outcome is certified by this review.
 
-**Residual risk** — The US2, US5 and US8 conflicts. Reassess them after rebasing and before implementation.
+**Residual risk** — The journey slice (US1–US3, including US2) is implemented in T001–T009. The US5 and US8 conflicts remain. Reassess them before their slices are implemented.
