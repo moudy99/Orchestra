@@ -26,20 +26,20 @@
 
 ## US4 · Verify one local implementation commit
 
-- [ ] T011 [US4] Add a failing example in `tests/verify-commit.test.ts` for FR-005 and FR-006. Assert that recovery adopts the same H1 exactly once with H0 as parent and the verified proposed tree.
-- [ ] T012 [US4] In `src/domain/change.ts` implement FR-005 against `data-model.md` → `WriteIntent.parentSha` as in plan step 4. Require a changed tree. Reject secret-bearing files and unapproved tools.
-- [ ] T013 [US4] In `src/adapters/git/commit.ts` implement FR-006 and enforce `WriteIntent.parentSha` as in plan step 5. Record the operation key and expected tree before the single authorized local commit.
+- [x] T011 [US4] Add a failing example in `tests/verify-commit.test.ts` for FR-005 and FR-006. Assert that recovery adopts the same H1 exactly once with H0 as parent and the verified proposed tree.
+- [x] T012 [US4] In `src/domain/change.ts` implement FR-005 against `data-model.md` → `WriteIntent.parentSha` as in plan step 4. Require a changed tree. Reject secret-bearing files and unapproved tools.
+- [x] T013 [US4] In `src/adapters/git/commit.ts` implement FR-006 and enforce `WriteIntent.parentSha` as in plan step 5. Record the operation key and expected tree before the single authorized local commit.
 
 ## US5 · Refuse an unverified commit
 
-- [ ] T014 [US5] In `tests/verify-commit.test.ts` reproduce FR-007: a hook fails, an extra path is staged or another writer changes HEAD, and the operation reaches its final check. Assert that no unverified revision is accepted and all pending user changes remain available.
+- [x] T014 [US5] In `tests/verify-commit.test.ts` reproduce FR-007: a hook fails, an extra path is staged or another writer changes HEAD, and the operation reaches its final check. Assert that no unverified revision is accepted and all pending user changes remain available.
 - [ ] T015 [US5] In `src/application/reconcile-write.ts` complete FR-007 and FR-013 as in plan step 6. Pause ambiguous writes and invalidate every old clearance.
-- [ ] T016 [US5] Exercise repeated and reopened observations for US4 and US5 in `tests/verify-commit.test.ts`. Compare subject, disposition and effects against SC-004, SC-005 and SC-010. Check redaction and isolation.
+- [x] T016 [US5] Exercise repeated and reopened observations for US4 and US5 in `tests/verify-commit.test.ts`. Compare subject, disposition and effects against SC-004, SC-005 and SC-010. Check redaction and isolation.
 
 ## US6 · Changed tree proof
 
-- [ ] T017 [US6] In `tests/verify-commit.test.ts` add the SC-006 regression. Inject a different commit after the expected tree is recorded. Require reconciliation and zero automatic follow-up commits or branch resets.
-- [ ] T018 [US6] Enforce FR-008 at the boundary of `src/application/reconcile-write.ts` and its owning operation in `src/adapters/git/commit.ts`.
+- [x] T017 [US6] In `tests/verify-commit.test.ts` add the SC-006 regression. Inject a different commit after the expected tree is recorded. Require reconciliation and zero automatic follow-up commits or branch resets.
+- [x] T018 [US6] Enforce FR-008 at the boundary of `src/application/reconcile-write.ts` and its owning operation in `src/adapters/git/commit.ts`.
 
 ## US7 · Review and repair a changed revision
 
