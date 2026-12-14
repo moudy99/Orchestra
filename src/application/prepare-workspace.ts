@@ -40,17 +40,6 @@ function inside(path: string, top: string): boolean {
   return path === top || path.startsWith(top + "/") || path.startsWith(top + "\\");
 }
 
-async function located(git: Worktrees, request: WorkspaceRequest) {
-  const { top, key } = await git.inspect(request.root);
-  const workspace = await git.canonical(request.path);
-  const parent = await git.commitId(top, request.base);
-  return {
-    top,
-    workspace,
-    lease: { ...request, repositoryKey: key, workspace, expectedParent: parent },
-  };
-}
-
 async function create(
   git: Worktrees,
   leases: Leases,
@@ -75,10 +64,13 @@ export async function prepareWorkspace(
   request: WorkspaceRequest,
 ): Promise<Prepared> {
   if (!safeRun.test(request.runId)) return { ok: false, reason: "invalid" };
-  const { top, workspace, lease } = await located(git, request);
+  const { top, key } = await git.inspect(request.root);
+  const workspace = await git.canonical(request.path);
   if (inside(workspace, top)) return { ok: false, reason: "inside-project" };
-  const { root: _root, path: _path, base: _base, ...wanted } = lease;
-  const held = await leases.claim(wanted);
+  const { runId, leaseToken } = request;
+  const expectedParent = await git.commitId(top, request.base);
+  const lease = { repositoryKey: key, workspace, runId, leaseToken, expectedParent };
+  const held = await leases.claim(lease);
   if (held.runId !== lease.runId || held.leaseToken !== lease.leaseToken)
     return { ok: false, reason: "held" };
   if (held.expectedParent !== lease.expectedParent) return { ok: false, reason: "moved" };
