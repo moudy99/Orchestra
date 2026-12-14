@@ -13,6 +13,7 @@ const allowed: Record<string, string[]> = {
 
 const adapterBuiltins = [
   "node:buffer",
+  "node:child_process",
   "node:crypto",
   "node:fs",
   "node:fs/promises",

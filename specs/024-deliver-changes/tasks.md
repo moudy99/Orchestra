@@ -4,25 +4,25 @@
 
 ## Setup and prerequisites
 
-- [ ] T001 Check the predecessors listed in `specs/024-deliver-changes/plan.md`. Record available evidence and baseline behavior in `specs/024-deliver-changes/progress.md`. Check the constitution and current branch before editing.
+- [x] T001 Check the predecessors listed in `specs/024-deliver-changes/plan.md`. Record available evidence and baseline behavior in `specs/024-deliver-changes/progress.md`. Check the constitution and current branch before editing.
 - [ ] T002 Define the independent fixtures from `specs/024-deliver-changes/contracts/behavior.md` in `tests/isolate-workspace.test.ts`, `tests/verify-commit.test.ts` and `tests/review-revisions.test.ts` and exercise the existing public boundary first.
 
 ## US1 · Prepare an isolated writable workspace
 
-- [ ] T003 [US1] Add a failing example in `tests/isolate-workspace.test.ts` for FR-001 and FR-002. Assert that one owned workspace opens at H0 and the original file remains byte-identical.
-- [ ] T004 [US1] In `src/adapters/git/inspect.ts` implement FR-001 against `data-model.md` → `Workspace.leaseToken` as in plan step 1. Reject redirected or ambiguous roots.
-- [ ] T005 [US1] In `src/application/prepare-workspace.ts` implement FR-002 and enforce `Workspace.leaseToken` as in plan step 2. Acquire the scoped lease before creation.
+- [x] T003 [US1] Add a failing example in `tests/isolate-workspace.test.ts` for FR-001 and FR-002. Assert that one owned workspace opens at H0 and the original file remains byte-identical.
+- [x] T004 [US1] In `src/adapters/git/inspect.ts` implement FR-001 against `data-model.md` → `Workspace.leaseToken` as in plan step 1. Reject redirected or ambiguous roots.
+- [x] T005 [US1] In `src/application/prepare-workspace.ts` implement FR-002 and enforce `Workspace.leaseToken` as in plan step 2. Acquire the scoped lease before creation.
 
 ## US2 · Refuse a competing workspace claim
 
-- [ ] T006 [US2] In `tests/isolate-workspace.test.ts` reproduce FR-003: a second run requests the same writable location or the parent moves, and the writer attempts to claim access. Assert that the competing write is refused and existing work is preserved.
-- [ ] T007 [US2] In `src/adapters/git/workspace.ts` complete FR-003 and FR-013 as in plan step 3. Never delete a dirty or unowned directory.
-- [ ] T008 [US2] Exercise repeated and reopened observations for US1 and US2 in `tests/isolate-workspace.test.ts`. Compare subject, disposition and effects against SC-001, SC-002 and SC-010. Check redaction and isolation.
+- [x] T006 [US2] In `tests/isolate-workspace.test.ts` reproduce FR-003: a second run requests the same writable location or the parent moves, and the writer attempts to claim access. Assert that the competing write is refused and existing work is preserved.
+- [x] T007 [US2] In `src/adapters/git/workspace.ts` complete FR-003 and FR-013 as in plan step 3. Never delete a dirty or unowned directory.
+- [x] T008 [US2] Exercise repeated and reopened observations for US1 and US2 in `tests/isolate-workspace.test.ts`. Compare subject, disposition and effects against SC-001, SC-002 and SC-010. Check redaction and isolation.
 
 ## US3 · Workspace identity
 
-- [ ] T009 [US3] In `tests/isolate-workspace.test.ts` add the SC-003 regression. Use one generated repository and an alternate path to the same workspace. Verify exclusive ownership and byte-identical dirty user content after rollback.
-- [ ] T010 [US3] Enforce FR-004 at the boundary of `src/adapters/git/workspace.ts` and its owning operation in `src/application/prepare-workspace.ts`.
+- [x] T009 [US3] In `tests/isolate-workspace.test.ts` add the SC-003 regression. Use one generated repository and an alternate path to the same workspace. Verify exclusive ownership and byte-identical dirty user content after rollback.
+- [x] T010 [US3] Enforce FR-004 at the boundary of `src/adapters/git/workspace.ts` and its owning operation in `src/application/prepare-workspace.ts`.
 
 ## US4 · Verify one local implementation commit
 

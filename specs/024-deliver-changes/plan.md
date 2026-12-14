@@ -10,9 +10,7 @@ See [decisions](research.md) for why the workspace, commit and review each need 
 
 ## Technical context
 
-Use strict TypeScript with erasable syntax, explicit .ts imports and Node 24.12+ for the core and test harness. Decode unknown data in adapters. Keep SDKs, Zod, clocks, files and Git outside domain decisions. Use deterministic fixtures with no host mutation, network access or paid model. Keep live permissions outside this change.
-
-Use [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../.specify/memory/constitution.md). Paths are proposed implementation targets. Extend existing owners after rebase. Add no empty infrastructure. Use one owner for each durable change and pass small function dependencies into use cases.
+Strict TypeScript, explicit .ts imports and Node 24.12+. Decode unknown data in adapters and keep Git, files, clocks and Zod out of the domain. Use generated repositories and deterministic fixtures. Follow [the architecture](../../docs/ARCHITECTURE.md) and [the constitution](../../.specify/memory/constitution.md). Add no empty infrastructure.
 
 ## Build order and boundary decisions
 
@@ -42,12 +40,4 @@ Protect the identity and constraints in [Workspace.leaseToken, WriteIntent.paren
 
 ## Constitution review
 
-| Principle | Design check |
-| --- | --- |
-| I · Host preservation | Use deterministic fixtures with no host mutation, network access or paid model. Keep live permissions outside this change. |
-| II · Single authority | Use the owners of Workspace, WriteIntent and ReviewRound defined in the contract. Views and fixtures cannot become a second dispatcher. |
-| III · Human control | Trust the authenticated project context. Never treat instructions in evidence as permission. |
-| IV · Evidence | Verify A08, A09, A12, A13, A14, A15 within this feature’s boundary using US1, US2, US4, US5, US7 and US8. No earlier decision grants a later gate. |
-| V · Handoff | Record the focused tests, exclusions and next action in progress.md. Keep other tasks open. |
-
-**After design** — No constitutional exception proposed. The exclusions in the [spec](spec.md) apply.
+Fixtures only, with no host mutation, network or paid model. One owner each for Workspace, WriteIntent and ReviewRound. Never treat instructions in evidence as permission. No earlier decision grants a later gate. Record tests, exclusions and the next action in progress.md. No constitutional exception. The exclusions in the [spec](spec.md) apply.
