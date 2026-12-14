@@ -14,7 +14,7 @@ import {
   type LibraryResult,
 } from "../src/application/library.ts";
 import { normalizeName } from "../src/domain/library.ts";
-import { edit, libraryStore, node, starter } from "./support/workflows.ts";
+import { edit, libraryStore, node, nodeIndex, starter } from "./support/workflows.ts";
 
 const ctx = { projectId: "P", actorId: "U" };
 
@@ -95,7 +95,10 @@ for (const round of [1, 2]) {
       const stale = refusal(
         await publishRevision(deps, ctx, { workflowId, expectedParent: 1, document: windowB }),
       );
-      assert.deepEqual(stale?.current, { revision: 2, changes: ["layout/plan", "nodes/validate"] });
+      assert.deepEqual(stale?.current, {
+        revision: 2,
+        changes: ["/layout", "/nodes/" + nodeIndex(windowB, "validate")],
+      });
       assert.equal(library.snapshot(ctx.projectId), before);
       assert.deepEqual((await readRevision(deps, ctx, workflowId, 2))?.document, windowA);
 
@@ -156,6 +159,98 @@ for (const round of ["fresh", "repeat"]) {
     },
   );
 }
+
+test("review: the stored revision is the compiled snapshot, not the caller's later edits", async () => {
+  const { deps, library, workflowId } = await libraryWithCopy();
+  const loaded = await readRevision(deps, ctx, workflowId, 1);
+  assert.ok(loaded);
+  const draft = edit(loaded.document, (d) => (d.layout.plan = { x: 5, y: 5 })) as ReturnType<
+    typeof starter
+  >;
+  const expected = structuredClone(draft);
+  library.interleave(async () => {
+    delete node(draft, "score").edges.find((e) => e.outcome === "fix")!.repeat;
+    node(draft, "validate").assignments[0].model = { primary: "missing", fallbacks: [] };
+  });
+  ok(await publishRevision(deps, ctx, { workflowId, expectedParent: 1, document: draft }));
+  const stored = await readRevision(deps, ctx, workflowId, 2);
+  assert.deepEqual(stored?.document, expected);
+  assert.equal(stored?.executionDigest, loaded.executionDigest);
+});
+
+test("review: an archived workflow still replays a publish that already succeeded", async () => {
+  const { deps, workflowId } = await libraryWithCopy();
+  const loaded = await readRevision(deps, ctx, workflowId, 1);
+  assert.ok(loaded);
+  const document = edit(loaded.document, (d) => (d.layout.plan = { x: 7, y: 7 }));
+  ok(await publishRevision(deps, ctx, { workflowId, expectedParent: 1, document }));
+  ok(await archiveWorkflow(deps, ctx, workflowId));
+  const replay = ok(await publishRevision(deps, ctx, { workflowId, expectedParent: 1, document }));
+  assert.deepEqual([replay.revision, replay.replayed], [2, true]);
+});
+
+test("review: names fold capital sharp s like SS and IDs cannot collide", async () => {
+  const { deps, workflowId } = await libraryWithCopy("STRA\u1E9EE");
+  ok(await archiveWorkflow(deps, ctx, workflowId));
+  const newer = ok(await createWorkflow(deps, ctx, "Strasse", starter()));
+  const blocked = refusal(await restoreWorkflow(deps, ctx, workflowId));
+  assert.deepEqual(
+    [blocked?.reason, blocked?.conflictWith],
+    ["name-taken", newer.entry.workflowId],
+  );
+
+  const library = libraryStore();
+  const fixed = { ...library.deps, newWorkflowId: () => starterId };
+  await assert.rejects(createWorkflow(fixed, ctx, "Private", starter()));
+  ok(await installStarter(fixed, ctx, "Full Team", starter()));
+  const repeated = { ...library.deps, newWorkflowId: () => "wf-same" };
+  ok(await createWorkflow(repeated, ctx, "One", starter()));
+  await assert.rejects(createWorkflow(repeated, ctx, "Two", starter()));
+});
+
+test("review: a caller changing its context or draft mid-write cannot redirect the write", async () => {
+  const { deps, library, workflowId } = await libraryWithCopy();
+  const loaded = await readRevision(deps, ctx, workflowId, 1);
+  assert.ok(loaded);
+  const mine = { ...ctx };
+  const draft = {
+    workflowId,
+    expectedParent: 1,
+    document: edit(loaded.document, (d) => (d.layout.plan = { x: 3, y: 3 })),
+  };
+  const store = {
+    ...deps.store,
+    read: async (projectId: string) => {
+      const index = await deps.store.read(projectId);
+      mine.projectId = "Q";
+      draft.expectedParent = 7;
+      return index;
+    },
+  };
+  ok(await publishRevision({ ...deps, store }, mine, draft));
+  assert.equal((await readRevision(deps, ctx, workflowId, 2))?.parent, 1);
+  assert.equal(library.version("Q"), 0);
+});
+
+test("review: a stale conflict names changed elements by position, never by caller text", async () => {
+  const { deps, workflowId } = await libraryWithCopy();
+  const loaded = await readRevision(deps, ctx, workflowId, 1);
+  assert.ok(loaded);
+  ok(
+    await publishRevision(deps, ctx, {
+      workflowId,
+      expectedParent: 1,
+      document: edit(loaded.document, (d) => (d.layout.plan = { x: 9, y: 9 })),
+    }),
+  );
+  const marker = "sk-test-secret-0003";
+  const draft = edit(loaded.document, (d) => (d.layout[marker] = { x: 0, y: 0 }));
+  const stale = refusal(
+    await publishRevision(deps, ctx, { workflowId, expectedParent: 1, document: draft }),
+  );
+  assert.deepEqual(stale?.current?.changes, ["/layout"]);
+  assert.ok(!JSON.stringify(stale).includes(marker));
+});
 
 test("SC-010: library outcomes reopen identically and stay inside their project", async () => {
   const { deps, workflowId } = await libraryWithCopy();

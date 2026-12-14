@@ -2,6 +2,7 @@ import { canonical } from "../domain/canonical.ts";
 import { claimName, normalizeName, refuseLifecycle, type LibraryEntry } from "../domain/library.ts";
 import { compareDocuments, type Diagnostic, type WorkflowDocument } from "../domain/revision.ts";
 import { compileWorkflow, type CompiledGraph } from "./compile-workflow.ts";
+import { deepFreeze } from "./start.ts";
 
 export type LibraryContext = Readonly<{ projectId: string; actorId: string }>;
 export type StoredRevision = Readonly<{
@@ -68,12 +69,13 @@ async function mutate(
   ctx: LibraryContext,
   decide: (index: LibraryIndex) => Decision,
 ) {
+  const { projectId } = ctx;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const index = await deps.store.read(ctx.projectId);
+    const index = await deps.store.read(projectId);
     const { result, next } = decide(index);
     if (!next) return result;
     if (
-      await deps.store.replace(ctx.projectId, index.version, {
+      await deps.store.replace(projectId, index.version, {
         ...next,
         version: index.version + 1,
       })
@@ -81,6 +83,10 @@ async function mutate(
       return result;
   }
   return refuse("contention").result;
+}
+
+function snapshot<T>(value: T): T {
+  return deepFreeze(structuredClone(value));
 }
 
 function current(index: LibraryIndex, entry: LibraryEntry) {
@@ -111,6 +117,11 @@ function addWorkflow(
   deps: LibraryDeps,
   { workflowId, name, document, builtIn = false }: NewWorkflow,
 ): Decision {
+  if (
+    index.entries.some((e) => e.workflowId === workflowId) ||
+    (!builtIn && workflowId === starterId)
+  )
+    throw Error("Workflow ID is already in use or reserved");
   const claimed = claimName(index.entries, name);
   if (!claimed.ok) return refuse(claimed.reason, { conflictWith: claimed.conflictWith });
   const compiled = compileWorkflow(document, deps.hash);
@@ -145,11 +156,13 @@ export function installStarter(
   name: string,
   document: WorkflowDocument,
 ) {
+  const copy = snapshot(document);
   return mutate(deps, ctx, (index) => {
     const entry = index.entries.find((e) => e.workflowId === starterId);
+    if (entry && !entry.builtIn) throw Error("The starter ID belongs to another workflow");
     if (entry)
       return { result: { ok: true, entry, revision: entry.currentRevision, replayed: true } };
-    return addWorkflow(index, deps, { workflowId: starterId, name, document, builtIn: true });
+    return addWorkflow(index, deps, { workflowId: starterId, name, document: copy, builtIn: true });
   });
 }
 
@@ -160,7 +173,10 @@ export function createWorkflow(
   document: WorkflowDocument,
 ) {
   const workflowId = deps.newWorkflowId();
-  return mutate(deps, ctx, (index) => addWorkflow(index, deps, { workflowId, name, document }));
+  const copy = snapshot(document);
+  return mutate(deps, ctx, (index) =>
+    addWorkflow(index, deps, { workflowId, name, document: copy }),
+  );
 }
 
 export function duplicateWorkflow(
@@ -184,15 +200,15 @@ export function duplicateWorkflow(
 function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): Decision {
   const entry = index.entries.find((e) => e.workflowId === draft.workflowId);
   if (!entry) return refuse("not-found");
+  const same = (r: StoredRevision) => canonical(r.document) === canonical(draft.document);
+  const prior = index.revisions.find(
+    (r) => r.workflowId === entry.workflowId && r.parent === draft.expectedParent && same(r),
+  );
+  if (prior) return { result: { ok: true, entry, revision: prior.revision, replayed: true } };
   const refusal = refuseLifecycle(entry, "publish");
   if (refusal) return refuse(refusal);
   const latest = current(index, entry);
-  const same = (r: StoredRevision) => canonical(r.document) === canonical(draft.document);
   if (entry.currentRevision !== draft.expectedParent) {
-    const prior = index.revisions.find(
-      (r) => r.workflowId === entry.workflowId && r.parent === draft.expectedParent && same(r),
-    );
-    if (prior) return { result: { ok: true, entry, revision: prior.revision, replayed: true } };
     const changes = compareDocuments(latest.document, draft.document);
     return refuse("stale-parent", { current: { revision: entry.currentRevision, changes } });
   }
@@ -214,7 +230,8 @@ function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): De
 }
 
 export function publishRevision(deps: LibraryDeps, ctx: LibraryContext, draft: Draft) {
-  return mutate(deps, ctx, (index) => decidePublish(index, draft, deps));
+  const copy = snapshot(draft);
+  return mutate(deps, ctx, (index) => decidePublish(index, copy, deps));
 }
 
 function decideName(

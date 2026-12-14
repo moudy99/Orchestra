@@ -51,7 +51,10 @@ const schema = z.strictObject({
       z.strictObject({
         id: assetId,
         path: z.string().max(512),
-        text: z.string().trim().min(1).max(65_536),
+        text: z
+          .string()
+          .max(65_536)
+          .refine((text) => text.trim().length > 0),
       }),
     )
     .max(512),
@@ -82,31 +85,6 @@ function pointer(path: readonly PropertyKey[]) {
   return at;
 }
 
-const safeSegment = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
-
-function pathIssues(document: WorkflowDocument): Diagnostic[] {
-  const seen = new Map<string, string>();
-  return document.assets.flatMap((asset, i) => {
-    const at = "/assets/" + i + "/path";
-    const parts = asset.path.split("/");
-    if (!parts.every((part) => safeSegment.test(part) && part !== ".." && part !== "."))
-      return [
-        {
-          code: "unsafe-path",
-          path: at,
-          message: "Asset paths must stay inside the workflow folder",
-        },
-      ];
-    const folded = asset.path.toLowerCase();
-    if (seen.has(folded) && seen.get(folded) !== asset.path)
-      return [
-        { code: "ambiguous-path", path: at, message: "Asset paths differ only by letter case" },
-      ];
-    seen.set(folded, asset.path);
-    return [];
-  });
-}
-
 export function decodeWorkflow(input: unknown): Decoded {
   const version =
     input && typeof input === "object"
@@ -133,6 +111,5 @@ export function decodeWorkflow(input: unknown): Decoded {
         message: "Invalid or unsupported field",
       })),
     };
-  const diagnostics = pathIssues(parsed.data);
-  return diagnostics.length ? { ok: false, diagnostics } : { ok: true, document: parsed.data };
+  return { ok: true, document: parsed.data };
 }

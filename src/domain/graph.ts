@@ -1,4 +1,11 @@
-import { issue, type Diagnostic, type FrozenRevision } from "./revision.ts";
+import {
+  issue,
+  type Diagnostic,
+  type FrozenAssignment,
+  type FrozenRevision,
+  type Input,
+  type Permission,
+} from "./revision.ts";
 
 export const completed = "completed";
 
@@ -6,20 +13,50 @@ type Policy = Readonly<{
   report: string | null;
   outcomes: readonly string[];
   members: "none" | "one" | "many";
+  ceiling: Permission;
 }>;
 
+const read = "read-only";
 export const policies: Readonly<Record<string, Policy>> = {
-  requirements: { report: "requirements", outcomes: ["draft"], members: "one" },
-  human: { report: null, outcomes: ["approve", "revise"], members: "none" },
-  design: { report: "plan", outcomes: ["ready"], members: "one" },
-  change: { report: "implementation", outcomes: ["committed"], members: "one" },
-  inspect: { report: "review", outcomes: ["reviewed"], members: "one" },
-  "score-review": { report: "scores", outcomes: ["fix", "pass"], members: "one" },
-  "parallel-tests": { report: "test", outcomes: ["collected"], members: "many" },
-  "validate-bugs": { report: "bugs", outcomes: ["fix", "pass"], members: "one" },
-  summarize: { report: "final", outcomes: ["published"], members: "one" },
+  requirements: { report: "requirements", outcomes: ["draft"], members: "one", ceiling: read },
+  human: { report: null, outcomes: ["approve", "revise"], members: "none", ceiling: read },
+  design: { report: "plan", outcomes: ["ready"], members: "one", ceiling: read },
+  change: {
+    report: "implementation",
+    outcomes: ["committed"],
+    members: "one",
+    ceiling: "edit-and-commit",
+  },
+  inspect: { report: "review", outcomes: ["reviewed"], members: "one", ceiling: read },
+  "score-review": { report: "scores", outcomes: ["fix", "pass"], members: "one", ceiling: read },
+  "parallel-tests": {
+    report: "test",
+    outcomes: ["collected"],
+    members: "many",
+    ceiling: "isolated-test",
+  },
+  "validate-bugs": { report: "bugs", outcomes: ["fix", "pass"], members: "one", ceiling: read },
+  summarize: { report: "final", outcomes: ["published"], members: "one", ceiling: read },
 };
+const rank: Readonly<Record<Permission, number>> = {
+  "read-only": 0,
+  "isolated-test": 1,
+  "edit-and-commit": 2,
+};
+const headBound = new Set(["implementation", "review", "scores", "test", "bugs"]);
 
+export function policyOf(kind: string): Policy | undefined {
+  return Object.hasOwn(policies, kind) ? policies[kind] : undefined;
+}
+
+export function writes(revision: FrozenRevision, node: string) {
+  const { assignments, roles } = revision;
+  return revision.nodes[node].assignments.some(
+    (id) => roles[assignments[id].role].permission === "edit-and-commit",
+  );
+}
+
+export type Dominance = ReadonlyMap<string, ReadonlySet<string>>;
 export type Graph = Readonly<{
   revision: FrozenRevision;
   successors: ReadonlyMap<string, readonly string[]>;
@@ -37,8 +74,12 @@ export function indexGraph(revision: FrozenRevision): Graph {
 function checkMembers(graph: Graph, id: string, policy: Policy) {
   const count = graph.revision.nodes[id].assignments.length;
   const valid = { none: count === 0, one: count === 1, many: count > 0 }[policy.members];
-  if (valid) return [];
-  return [issue("invalid-assignments", graph.pointer("node:" + id))];
+  const found = valid ? [] : [issue("invalid-assignments", graph.pointer("node:" + id))];
+  const { assignments, roles } = graph.revision;
+  for (const assignment of graph.revision.nodes[id].assignments)
+    if (rank[roles[assignments[assignment].role].permission] > rank[policy.ceiling])
+      found.push(issue("invalid-permission", graph.pointer("assignment:" + assignment)));
+  return found;
 }
 
 function checkRoutes(graph: Graph, id: string, policy: Policy) {
@@ -59,7 +100,7 @@ export function checkStructure(graph: Graph): Diagnostic[] {
   const found: Diagnostic[] = [];
   if (!Object.hasOwn(revision.nodes, revision.entry)) found.push(issue("unknown-entry", "/entry"));
   for (const [id, node] of Object.entries(revision.nodes)) {
-    const policy = policies[node.kind];
+    const policy = policyOf(node.kind);
     if (!policy) {
       found.push(issue("unknown-kind", graph.pointer("node:" + id) + "/kind"));
       continue;
@@ -122,19 +163,43 @@ export function dominators(graph: Graph): Map<string, ReadonlySet<string>> {
   return result;
 }
 
-export function checkInputs(graph: Graph, dominance: ReadonlyMap<string, ReadonlySet<string>>) {
-  const { revision } = graph;
-  return Object.entries(revision.assignments).flatMap(([id, assignment]) =>
+function avoiding(graph: Graph, blocked: string) {
+  return (id: string) => (graph.successors.get(id) ?? []).filter((target) => target !== blocked);
+}
+
+function stale(graph: Graph, producer: string, consumer: string) {
+  const next = avoiding(graph, producer);
+  return [...reach(producer, next)].some(
+    (writer) =>
+      writer !== producer &&
+      writer !== completed &&
+      writes(graph.revision, writer) &&
+      next(writer).some((after) => reach(after, next).has(consumer)),
+  );
+}
+
+function checkInput(
+  graph: Graph,
+  dominance: Dominance,
+  assignment: FrozenAssignment,
+  input: Input,
+) {
+  const producer = graph.revision.nodes[input.from];
+  if (!producer || policyOf(producer.kind)?.report !== input.report) return "malformed-input";
+  const owners = dominance.get(assignment.node);
+  if (!owners) return undefined;
+  if (input.from === assignment.node || !owners.has(input.from)) return "input-not-guaranteed";
+  if (headBound.has(input.report) && stale(graph, input.from, assignment.node))
+    return "stale-input";
+  return undefined;
+}
+
+export function checkInputs(graph: Graph, dominance: Dominance) {
+  return Object.entries(graph.revision.assignments).flatMap(([id, assignment]) =>
     assignment.inputs.flatMap((input) => {
-      const at = graph.pointer(["port", id, input.from, input.report].join(":"));
-      const producer = revision.nodes[input.from];
-      if (!producer || policies[producer.kind]?.report !== input.report)
-        return [issue("malformed-input", at)];
-      const owners = dominance.get(assignment.node);
-      if (!owners) return [];
-      if (input.from === assignment.node || !owners.has(input.from))
-        return [issue("input-not-guaranteed", at)];
-      return [];
+      const code = checkInput(graph, dominance, assignment, input);
+      if (!code) return [];
+      return [issue(code, graph.pointer(["port", id, input.from, input.report].join(":")))];
     }),
   );
 }

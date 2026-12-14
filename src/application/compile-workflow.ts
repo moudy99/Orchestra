@@ -10,7 +10,6 @@ import {
   corrections,
   checkRepeats,
   checkReturns,
-  checkWriters,
   type Repeat,
 } from "../domain/graph-safety.ts";
 import {
@@ -81,8 +80,7 @@ export function compileRevision(revision: FrozenRevision): Compiled {
     ...checkInputs(graph, dominance),
     ...diagnostics,
     ...checkReturns(graph, dominance),
-    ...checkGates(graph, dominance),
-    ...checkWriters(graph),
+    ...checkGates(graph),
   ];
   return found.length
     ? { ok: false, diagnostics: found }
