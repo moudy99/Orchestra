@@ -31,7 +31,7 @@ export function renameJourney(baseline = "H0") {
     intents: [],
   };
   let lock: Promise<unknown> = Promise.resolve();
-  let crash = false;
+  let crash: ((committed: Rows) => boolean) | undefined;
   const ours = (projectId: string, runId = "run") => projectId === "P1" && runId === "run";
   function store<Tx>(make: (draft: Rows) => Tx) {
     return {
@@ -40,8 +40,8 @@ export function renameJourney(baseline = "H0") {
           const draft = structuredClone(rows);
           const result = await work(make(draft));
           rows = draft;
-          if (crash) {
-            crash = false;
+          if (crash?.(draft)) {
+            crash = undefined;
             throw new Error("restart after commit");
           }
           return result;
@@ -89,6 +89,6 @@ export function renameJourney(baseline = "H0") {
         id,
         required: r,
       }))),
-    restartAfterNextCommit: () => void (crash = true),
+    restartAfterCommit: (when: (committed: Rows) => boolean = () => true) => void (crash = when),
   };
 }
