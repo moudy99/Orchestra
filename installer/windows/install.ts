@@ -30,11 +30,11 @@ export function stagedRoot(version: string) {
   return orchestraRoot + "/versions/" + version;
 }
 
-function stagedPath(version: string, path: string) {
+export function stagedPath(version: string, path: string) {
   return stagedRoot(version) + path.slice(orchestraRoot.length);
 }
 
-async function stage(
+export async function stage(
   deps: InstallDeps,
   manifest: PackageManifest,
   payload: Payload,
@@ -60,7 +60,7 @@ async function stage(
   return { targets, created };
 }
 
-async function verifyStaged(
+export async function verifyStaged(
   deps: InstallDeps,
   manifest: PackageManifest,
   targets: readonly { path: string; target: string }[],
@@ -72,7 +72,7 @@ async function verifyStaged(
   return intact && (await deps.selfTest(manifest, stagedRoot(manifest.version)));
 }
 
-async function select(deps: InstallDeps, manifest: PackageManifest, host: HostSnapshot) {
+export async function select(deps: InstallDeps, manifest: PackageManifest, host: HostSnapshot) {
   const { registrationId, version } = manifest;
   if (host.files[currentPointer] !== deps.hash(version)) await deps.write(currentPointer, version);
   await deps.record(registrationId, "selected");

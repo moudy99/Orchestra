@@ -5,7 +5,7 @@
 | Record | Definition |
 | --- | --- |
 | Upgrade | `oldVersion`, `newVersion`, `hostPair`, `schemaVersion`, `backupRef`, `stage`, `activePayload` |
-| Upgrade.stage | detected, staged, quiesced, backed-up, migrated, activated, verified or recovery-required |
+| Upgrade.stage | detected, staged, quiesced, backed-up, migrated, activated, verified, recovery-required or rolled-back. `newerWrites` records data written outside the upgrade, which forbids rollback |
 | Uninstall | `manifestId`, `registrationId`, `workerIds`, `dataChoice`, `remainingPaths`, `stage` |
 | Uninstall.dataChoice | retain by default with separate explicit confirmation for any eligible evidence removal |
 | Qualification | `candidateDigest`, `desktopBuild`, `serverBuild`, `owner`, `caseResults`, `evidenceRefs`, `limitations`, `decision` |

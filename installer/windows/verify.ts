@@ -98,3 +98,10 @@ export function hostChanges(
   if (others(before) !== others(after)) changes.push("registrations");
   return changes;
 }
+
+export function hostDrift(before: HostSnapshot, after: HostSnapshot, registrationId: string) {
+  const drift = [...hostChanges(before, after, registrationId)];
+  if (before.desktop !== after.desktop || before.server !== after.server)
+    drift.push("host-version");
+  return drift;
+}
