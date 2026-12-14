@@ -47,4 +47,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [023-connect-and-plan](023-connect-and-plan/spec.md) · Connect agents, clarify scope and plan work · W06a, W07a, W07b · [Offline checks](023-connect-and-plan/progress.md)
 - [024-deliver-changes](024-deliver-changes/spec.md) · Isolate, verify and review a change · W08a–W09a · [Merged, T023 open](024-deliver-changes/progress.md)
 - [025-complete-runs](025-complete-runs/spec.md) · Complete a Full Team run and rebuild its view · W09b, W12b · [Implemented offline, views in review](025-complete-runs/progress.md)
-- [026-define-teams](026-define-teams/spec.md) · Version, compile and manage team definitions · W10a–W11a · implementation pending
+- [026-define-teams](026-define-teams/spec.md) · Version, compile and manage team definitions · W10a–W11a · [Implemented offline, library view waits for 001](026-define-teams/progress.md)

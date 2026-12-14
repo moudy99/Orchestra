@@ -1,0 +1,314 @@
+import { canonical } from "./canonical.ts";
+
+export type Permission = "read-only" | "isolated-test" | "edit-and-commit";
+export type ModelChoice = Readonly<{ primary: string; fallbacks: readonly string[] }>;
+export type Binding = Readonly<{ provider: string; model: string }>;
+export type Asset = Readonly<{ id: string; path: string; text: string }>;
+export type Role = Readonly<{
+  id: string;
+  name: string;
+  prompt: string;
+  skills: readonly string[];
+  inputs: string;
+  output: string;
+  artifact: string;
+  permission: Permission;
+  model: ModelChoice;
+}>;
+export type Input = Readonly<{ from: string; report: string }>;
+export type Assignment = Readonly<{
+  id: string;
+  role: string;
+  model?: ModelChoice;
+  inputs: readonly Input[];
+}>;
+export type Edge = Readonly<{ outcome: string; to: string; repeat?: string }>;
+export type Node = Readonly<{
+  id: string;
+  label: string;
+  kind: string;
+  assignments: readonly Assignment[];
+  edges: readonly Edge[];
+}>;
+export type WorkflowDocument = Readonly<{
+  schemaVersion: 2;
+  entry: string;
+  limits: Readonly<Record<string, number>>;
+  budgets: Readonly<Record<string, number>>;
+  modelSlots: Readonly<Record<string, Binding | null>>;
+  assets: readonly Asset[];
+  roles: readonly Role[];
+  nodes: readonly Node[];
+  layout: Readonly<Record<string, Readonly<{ x: number; y: number }>>>;
+}>;
+
+export type Diagnostic = Readonly<{ code: string; path: string; message: string }>;
+
+export type FrozenRole = Readonly<{
+  prompt: string;
+  skills: readonly string[];
+  inputs: string;
+  output: string;
+  artifact: string;
+  permission: Permission;
+  model: ModelChoice;
+}>;
+export type FrozenAssignment = Readonly<{
+  node: string;
+  role: string;
+  model: ModelChoice;
+  override: boolean;
+  inputs: readonly Input[];
+}>;
+export type FrozenNode = Readonly<{
+  kind: string;
+  assignments: readonly string[];
+  edges: Readonly<Record<string, Readonly<{ to: string; repeat?: string }>>>;
+}>;
+export type FrozenRevision = Readonly<{
+  schemaVersion: 2;
+  entry: string;
+  limits: Readonly<Record<string, number>>;
+  budgets: Readonly<Record<string, number>>;
+  modelSlots: Readonly<Record<string, Binding | null>>;
+  roles: Readonly<Record<string, FrozenRole>>;
+  assignments: Readonly<Record<string, FrozenAssignment>>;
+  nodes: Readonly<Record<string, FrozenNode>>;
+  assetDigests: Readonly<Record<string, string>>;
+  executionDigest: string;
+  sourceMap: Readonly<Record<string, string>>;
+}>;
+export type Frozen =
+  | Readonly<{ ok: true; revision: FrozenRevision }>
+  | Readonly<{ ok: false; diagnostics: readonly Diagnostic[] }>;
+
+type Hash = (text: string) => string;
+
+const messages = {
+  "duplicate-id": "This ID is already used by an earlier element of the same kind.",
+  "unknown-slot": "This model slot is not declared.",
+  "missing-asset": "This prompt or skill reference has no matching asset.",
+  "unknown-role": "This assignment refers to an undeclared role.",
+  "invalid-assignments": "This step kind does not allow this number of assignments.",
+  "missing-route": "A declared outcome of this step has no route.",
+  "unexpected-route": "This step kind cannot produce this outcome.",
+  "unknown-target": "This route leads to an undeclared step.",
+  "unknown-entry": "The entry step is not declared.",
+  "unknown-kind": "This step kind is not a supported built-in policy.",
+  unreachable: "This step cannot be reached from the entry.",
+  "no-exit": "This step cannot reach completion.",
+  "malformed-input": "No upstream step produces this report.",
+  "input-not-guaranteed": "This input is not produced on every path to its consumer.",
+  "invalid-repeat": "This return needs a declared positive counter.",
+  "repeat-without-exit": "This step has no route out of its repeat.",
+  "uncounted-return": "This route returns to an earlier step without consuming an allowance.",
+  "missing-approval": "A successful path can skip human approval.",
+  "missing-report": "A successful path can skip the final report.",
+  "unapproved-writer": "This writer can run before human approval.",
+  "overlapping-writers": "This writer shares a step workspace with another writer.",
+} as const;
+
+export function issue(code: keyof typeof messages, path: string): Diagnostic {
+  return { code, path, message: messages[code] };
+}
+
+function duplicates(ids: readonly string[], path: (index: number) => string) {
+  const seen = new Set<string>();
+  return ids.flatMap((id, index) => {
+    if (seen.has(id)) return [issue("duplicate-id", path(index))];
+    seen.add(id);
+    return [];
+  });
+}
+
+function checkModel(doc: WorkflowDocument, model: ModelChoice, path: string) {
+  const slots = [model.primary, ...model.fallbacks];
+  const found = duplicates(slots, (i) => path + (i ? "/fallbacks/" + (i - 1) : "/primary"));
+  slots.forEach((slot, i) => {
+    if (Object.hasOwn(doc.modelSlots, slot)) return;
+    const at = path + (i ? "/fallbacks/" + (i - 1) : "/primary");
+    found.push(issue("unknown-slot", at));
+  });
+  return found;
+}
+
+function checkRoles(doc: WorkflowDocument, assets: ReadonlySet<string>) {
+  return doc.roles.flatMap((role, r) => {
+    const at = "/roles/" + r;
+    const found = [...checkModel(doc, role.model, at + "/model")];
+    if (!assets.has(role.prompt)) found.push(issue("missing-asset", at + "/prompt"));
+    found.push(...duplicates(role.skills, (i) => at + "/skills/" + i));
+    role.skills.forEach((skill, i) => {
+      if (!assets.has(skill)) found.push(issue("missing-asset", at + "/skills/" + i));
+    });
+    return found;
+  });
+}
+
+function checkAssignments(doc: WorkflowDocument) {
+  const roles = new Set(doc.roles.map((role) => role.id));
+  return doc.nodes.flatMap((node, n) =>
+    node.assignments.flatMap((assignment, a) => {
+      const at = "/nodes/" + n + "/assignments/" + a;
+      const found = assignment.model ? checkModel(doc, assignment.model, at + "/model") : [];
+      if (!roles.has(assignment.role)) found.push(issue("unknown-role", at + "/role"));
+      return found;
+    }),
+  );
+}
+
+function identityIssues(doc: WorkflowDocument) {
+  const assignments = doc.nodes.flatMap((node, n) =>
+    node.assignments.map((a, i) => [a.id, "/nodes/" + n + "/assignments/" + i] as const),
+  );
+  return [
+    ...duplicates(
+      doc.assets.map((a) => a.id),
+      (i) => "/assets/" + i + "/id",
+    ),
+    ...duplicates(
+      doc.roles.map((r) => r.id),
+      (i) => "/roles/" + i + "/id",
+    ),
+    ...duplicates(
+      doc.nodes.map((n) => n.id),
+      (i) => "/nodes/" + i + "/id",
+    ),
+    ...duplicates(
+      assignments.map(([id]) => id),
+      (i) => assignments[i][1] + "/id",
+    ),
+    ...doc.nodes.flatMap((node, n) =>
+      duplicates(
+        node.edges.map((edge) => edge.outcome),
+        (i) => "/nodes/" + n + "/edges/" + i + "/outcome",
+      ),
+    ),
+  ];
+}
+
+export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
+  const assets = new Set(doc.assets.map((asset) => asset.id));
+  return [...identityIssues(doc), ...checkRoles(doc, assets), ...checkAssignments(doc)];
+}
+
+function sortedRecord<T, V>(items: readonly T[], key: (item: T) => string, value: (item: T) => V) {
+  const entries = items.map((item) => [key(item), value(item)] as const);
+  return Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+function freezeNodes(doc: WorkflowDocument) {
+  const roles = new Map(doc.roles.map((role) => [role.id, role]));
+  const assignments: Record<string, FrozenAssignment> = {};
+  const nodes: Record<string, FrozenNode> = {};
+  for (const node of doc.nodes) {
+    for (const a of node.assignments) {
+      const role = roles.get(a.role);
+      if (!role) throw Error("Unchecked role " + a.role);
+      const model = a.model ?? role.model;
+      const inputs = [...a.inputs].sort((x, y) => (canonical(x) < canonical(y) ? -1 : 1));
+      assignments[a.id] = { node: node.id, role: a.role, model, override: !!a.model, inputs };
+    }
+    nodes[node.id] = {
+      kind: node.kind,
+      assignments: node.assignments.map((a) => a.id).sort(),
+      edges: sortedRecord(
+        node.edges,
+        (e) => e.outcome,
+        ({ to, repeat }) => ({ to, repeat }),
+      ),
+    };
+  }
+  const sorted = <V>(record: Record<string, V>) =>
+    sortedRecord(
+      Object.keys(record),
+      (k) => k,
+      (k) => record[k],
+    );
+  return { assignments: sorted(assignments), nodes: sorted(nodes) };
+}
+
+function sourceMap(doc: WorkflowDocument) {
+  const map: Record<string, string> = {};
+  doc.roles.forEach((role, r) => (map["role:" + role.id] = "/roles/" + r));
+  doc.nodes.forEach((node, n) => {
+    map["node:" + node.id] = "/nodes/" + n;
+    node.assignments.forEach((a, i) => {
+      const at = "/nodes/" + n + "/assignments/" + i;
+      map["assignment:" + a.id] = at;
+      a.inputs.forEach(
+        (input, k) =>
+          (map[["port", a.id, input.from, input.report].join(":")] = at + "/inputs/" + k),
+      );
+    });
+    node.edges.forEach(
+      (e, i) => (map["edge:" + node.id + ":" + e.outcome] = "/nodes/" + n + "/edges/" + i),
+    );
+  });
+  return map;
+}
+
+export function freezeRevision(doc: WorkflowDocument, hash: Hash): Frozen {
+  const diagnostics = checkDocument(doc);
+  if (diagnostics.length) return { ok: false, diagnostics };
+  const assetDigests = sortedRecord(
+    doc.assets,
+    (a) => a.id,
+    (a) => hash(a.text),
+  );
+  const roles = sortedRecord(
+    doc.roles,
+    (role) => role.id,
+    ({ id: _id, name: _name, prompt, skills, ...rest }) => ({
+      ...rest,
+      prompt: assetDigests[prompt],
+      skills: skills.map((skill) => assetDigests[skill]),
+    }),
+  );
+  const { entry, limits, budgets, modelSlots } = doc;
+  const executable = {
+    schemaVersion: 2,
+    entry,
+    limits,
+    budgets,
+    modelSlots,
+    roles,
+    ...freezeNodes(doc),
+  };
+  const executionDigest = hash(
+    canonical({ ...executable, assignments: withoutOverride(executable.assignments) }),
+  );
+  return {
+    ok: true,
+    revision: {
+      ...executable,
+      schemaVersion: 2,
+      assetDigests,
+      executionDigest,
+      sourceMap: sourceMap(doc),
+    },
+  };
+}
+
+function withoutOverride(assignments: Readonly<Record<string, FrozenAssignment>>) {
+  return Object.fromEntries(
+    Object.entries(assignments).map(([id, { override: _override, ...rest }]) => [id, rest]),
+  );
+}
+
+function elements(doc: WorkflowDocument): Map<string, string> {
+  const { assets, roles, nodes, layout, ...settings } = doc;
+  return new Map([
+    ...Object.entries(settings).map(([key, value]) => [key, canonical(value)] as const),
+    ...assets.map((a) => ["assets/" + a.id, canonical(a)] as const),
+    ...roles.map((r) => ["roles/" + r.id, canonical(r)] as const),
+    ...nodes.map((n) => ["nodes/" + n.id, canonical(n)] as const),
+    ...Object.entries(layout).map(([id, at]) => ["layout/" + id, canonical(at)] as const),
+  ]);
+}
+
+export function compareDocuments(before: WorkflowDocument, after: WorkflowDocument): string[] {
+  const a = elements(before);
+  const b = elements(after);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((key) => a.get(key) !== b.get(key)).sort();
+}
