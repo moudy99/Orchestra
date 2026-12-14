@@ -4,7 +4,7 @@ export type Worktrees = {
   canonical(path: string): Promise<string>;
   commitId(root: string, revision: string): Promise<string>;
   list(top: string): Promise<readonly Worktree[]>;
-  create(top: string, path: string, branch: string, base: string): Promise<void>;
+  create(top: string, path: string, branch: string, base: string): Promise<boolean>;
   clean(path: string): Promise<boolean>;
   remove(top: string, path: string): Promise<void>;
 };
@@ -40,7 +40,7 @@ function inside(path: string, top: string): boolean {
   return path === top || path.startsWith(top + "/") || path.startsWith(top + "\\");
 }
 
-async function create(
+async function blocked(
   git: Worktrees,
   leases: Leases,
   top: string,
@@ -48,8 +48,7 @@ async function create(
   find: () => Promise<Worktree | undefined>,
 ): Promise<boolean> {
   try {
-    await git.create(top, held.workspace, branchOf(held.runId), held.expectedParent);
-    return false;
+    return !(await git.create(top, held.workspace, branchOf(held.runId), held.expectedParent));
   } catch (error) {
     const found = await find();
     if (found && found.branch !== refOf(held.runId)) return true;
@@ -81,7 +80,7 @@ export async function prepareWorkspace(
   };
   const existing = await find();
   if (existing && existing.branch !== refOf(lease.runId)) return abandon("occupied");
-  if (!existing && (await create(git, leases, top, held, find))) return abandon("occupied");
+  if (!existing && (await blocked(git, leases, top, held, find))) return abandon("occupied");
   const opened = await find();
   if (!opened || opened.branch !== refOf(lease.runId)) return abandon("occupied");
   if (opened.head !== lease.expectedParent) return { ok: false, reason: "moved" };
@@ -92,10 +91,11 @@ export async function releaseWorkspace(
   git: Worktrees,
   leases: Leases,
   request: WorkspaceRequest,
-): Promise<"released" | "held" | "dirty"> {
+): Promise<"released" | "absent" | "held" | "dirty"> {
   const { top, key } = await git.inspect(request.root);
   const held = await leases.holder(key, await git.canonical(request.path));
-  if (held?.runId !== request.runId || held.leaseToken !== request.leaseToken) return "held";
+  if (!held) return "absent";
+  if (held.runId !== request.runId || held.leaseToken !== request.leaseToken) return "held";
   const ours = (await git.list(top)).find(
     (w) => w.path === held.workspace && w.branch === refOf(held.runId),
   );

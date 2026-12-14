@@ -120,7 +120,7 @@ test("US3 an alternate path is the same workspace and rollback keeps user work",
     assert.deepEqual(await prepare(f, link), { ok: false, reason: "held" });
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, alias), "held");
     const never = f.request("R5", join(f.base, "work", "never"));
-    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, never), "held");
+    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, never), "absent");
     assert.equal(f.owned.size, 1);
     writeFileSync(join(opened.lease.workspace, "draft.txt"), "unsaved\n");
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "dirty");
@@ -145,7 +145,8 @@ test("REV-001 a failed preparation leaves no lease on a path it never owned", as
   assert.deepEqual(await prepare(f, f.request("R1", other)), { ok: false, reason: "occupied" });
   mkdirSync(join(f.base, "work", "full"));
   writeFileSync(join(f.base, "work", "full", "keep.txt"), "user\n");
-  await assert.rejects(prepare(f, f.request("R2", join(f.base, "work", "full"))));
+  const full = f.request("R2", join(f.base, "work", "full"));
+  assert.deepEqual(await prepare(f, full), { ok: false, reason: "occupied" });
   assert.equal(f.owned.size, 0);
   assert.equal(readFileSync(join(f.base, "work", "full", "keep.txt"), "utf8"), "user\n");
   assert.ok((await prepare(f, f.request("R3", other.replace("other", "fresh")))).ok);
@@ -161,7 +162,7 @@ test("PR 35 review 2 a failed removal keeps the lease and a foreign create is oc
   const raced = join(f.base, "work", "raced");
   const racing = {
     ...gitWorktrees,
-    async create(top: string, path: string) {
+    async create(top: string, path: string): Promise<boolean> {
       await git(top, ["worktree", "add", "-q", "-b", "someone", path, f.head]);
       throw new Error("already exists");
     },
@@ -195,6 +196,7 @@ test("PR 35 review 4 release ignores the base and a missing parent folder resolv
   assert.ok(opened.ok);
   const gone = { ...deep, base: "no-such-ref" };
   assert.equal(await releaseWorkspace(gitWorktrees, f.leases, gone), "released");
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, gone), "absent");
   assert.equal(f.owned.size, 0);
   const nested = f.request("R2", join(f.root, "missing", "ws"));
   assert.deepEqual(await prepare(f, nested), { ok: false, reason: "inside-project" });
