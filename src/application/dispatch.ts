@@ -1,3 +1,4 @@
+import { BudgetError } from "../domain/budget.ts";
 import { alternate, type Failure } from "../domain/binding.ts";
 import { admitWork, closeAttempt, reserve, type LiveWork } from "./admit-work.ts";
 import type {
@@ -183,9 +184,22 @@ export async function send(
   } catch {
     outcome = { kind: "uncertain" };
   }
-  const next = settle(sending, outcome);
+  return recordOutcome(store, sending, outcome);
+}
+
+export async function recordOutcome(
+  store: OperationStore,
+  current: Operation,
+  outcome: DispatchOutcome,
+): Promise<Moved> {
+  const next = settle(current, outcome);
   const cause = outcome.kind === "unsent" ? confirmedUnsent : undefined;
-  return (await move(store, sending, next, cause)) ? { ok: true, operation: next } : lost();
+  try {
+    return (await move(store, current, next, cause)) ? { ok: true, operation: next } : lost();
+  } catch (error) {
+    if (error instanceof BudgetError) return { ok: false, reason: "reconcile" };
+    throw error;
+  }
 }
 
 export function settle(operation: Operation, outcome: DispatchOutcome): Operation {

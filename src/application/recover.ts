@@ -1,5 +1,5 @@
 import { settleBarrier, type ControlDeps, type SettledBarrier } from "./control.ts";
-import { move, released, settle } from "./dispatch.ts";
+import { move, released, recordOutcome } from "./dispatch.ts";
 import type { Dispatcher, Lookup, Operation, OperationStore } from "./ports/dispatch.ts";
 import type { Budget, Visit } from "../domain/budget.ts";
 import { admitWork } from "./admit-work.ts";
@@ -21,12 +21,17 @@ export async function recover(
   if (!active) return { outcome: "nothing-to-recover" };
   if ((operation.claimExpiresAt ?? 0) > now) return { outcome: "held" };
   if (operation.status === "claimed") return release(store, operation);
+  if (operation.route && !store.finish) return { outcome: "paused", operation };
   const found = await lookup(dispatcher, operation);
   if (found.kind === "not-found") return release(store, operation);
-  const next = settle(operation, found);
-  if (next.status === "uncertain" && operation.status === "uncertain")
+  if (found.kind === "uncertain" && operation.status === "uncertain")
     return { outcome: "paused", operation };
-  if (!(await move(store, operation, next))) return { outcome: "lost" };
+  const saved = await recordOutcome(store, operation, found);
+  if (!saved.ok) {
+    if (saved.reason === "lost") return { outcome: "lost" };
+    return { outcome: "paused", operation };
+  }
+  const next = saved.operation;
   return { outcome: next.status === "uncertain" ? "paused" : "adopted", operation: next };
 }
 
