@@ -15,7 +15,10 @@ export function git(cwd: string, args: readonly string[]): Promise<string> {
       "git",
       args,
       { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, maxBuffer: 4_000_000, windowsHide: true },
-      (error, stdout) => (error ? reject(new GitRefused("Git command failed")) : resolve(stdout)),
+      (error, stdout, stderr) =>
+        error
+          ? reject(new GitRefused("Git command failed", { cause: { code: error.code, stderr } }))
+          : resolve(stdout),
     );
   });
 }

@@ -199,3 +199,13 @@ test("PR 35 review 4 release ignores the base and a missing parent folder resolv
   const nested = f.request("R2", join(f.root, "missing", "ws"));
   assert.deepEqual(await prepare(f, nested), { ok: false, reason: "inside-project" });
 });
+
+test("PR 35 review 5 a project path is refused before its base and Git failures keep their cause", async () => {
+  const f = await fixture();
+  const nested = { ...f.request("R1", join(f.root, "nested")), base: "no-such-ref" };
+  assert.deepEqual(await prepare(f, nested), { ok: false, reason: "inside-project" });
+  await assert.rejects(git(f.base, ["rev-parse", "HEAD"]), (error: Error) => {
+    const cause = error.cause as { code: number; stderr: string };
+    return cause.code === 128 && /not a git repository/i.test(cause.stderr);
+  });
+});
