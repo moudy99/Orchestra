@@ -47,3 +47,6 @@ export type Journal = {
     receipt: TransitionReceipt,
   ): Promise<"committed" | "version-conflict">;
 };
+export type OwnedJournal = Journal & {
+  owner(projectId: string, runId: string): Promise<string | undefined>;
+};

@@ -11,7 +11,14 @@ const allowed: Record<string, string[]> = {
   adapters: ["adapters", "application", "domain"],
 };
 
-const adapterBuiltins = ["node:buffer", "node:crypto", "node:fs", "node:fs/promises", "node:path"];
+const adapterBuiltins = [
+  "node:buffer",
+  "node:crypto",
+  "node:fs",
+  "node:fs/promises",
+  "node:path",
+  "node:sqlite",
+];
 
 function dependencies(path: string) {
   const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);

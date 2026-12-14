@@ -10,13 +10,13 @@ As a runtime maintainer, I want one proven durable owner per run, a journal that
 
 ### US1 · Verify a single durable execution owner (P1)
 
-**Why first** — The answer schedules a single plan and the effect has one accountable owner. This is the minimum useful outcome.
+**Why first** — One plan per answer and one accountable owner per effect is the minimum useful outcome.
 
-**Independent test** — Given a candidate preserves receipts, events and pending work across restart, when a committed answer and an interrupted effect are recovered, verify that the answer schedules a single plan and the effect has one accountable owner.
+**Independent test** — FR-002 on a candidate that preserves receipts, events and pending work across restart.
 
 ### US2 · Refuse an unproven host (P1)
 
-**Independent test** — Given the host cannot prove transactions, cross-run locking or user identity, when startup evaluates live execution, verify that the unsupported route stays disabled and a missing capability is named.
+**Independent test** — FR-003 at startup on a host that cannot prove transactions, cross-run locking or user identity.
 
 ### US3 · Independent verdicts (P2)
 
@@ -26,11 +26,11 @@ As a runtime maintainer, I want one proven durable owner per run, a journal that
 
 **Why** — The approved owner resumes on the same evidence after an interruption.
 
-**Independent test** — Given a run has an open question, pending effect and linked artifact, when the selected owner shuts down immediately after committing the answer, verify that restart restores the same receipt, cursor, counters and exactly one intent.
+**Independent test** — FR-006 on a run with an open question, pending effect and linked artifact.
 
 ### US5 · Keep the last verified journal (P1)
 
-**Independent test** — Given a migration is interrupted or an unsupported newer schema is discovered, when the owner attempts to reopen, verify that writes stop and the last verified state remains recoverable.
+**Independent test** — FR-007 after an interrupted migration and after an unsupported newer schema.
 
 ### US6 · Recovery without notification (P2)
 
@@ -40,11 +40,11 @@ As a runtime maintainer, I want one proven durable owner per run, a journal that
 
 **Why** — The Windows maintainer reaches the per-user runner only through a supported authenticated local channel.
 
-**Independent test** — Given the owner decision selected local execution and a verified T3 bridge exists, when the client reconnects after an accepted command, verify that the original receipt and missing events are recovered without a second dispatch.
+**Independent test** — FR-010 once the owner decision selected local execution and a verified T3 bridge exists.
 
 ### US8 · Refuse an untrusted connection (P1)
 
-**Independent test** — Given a remote peer, unsupported protocol, forged actor or oversized message is presented, when the connection attempts a command, verify that no project data is read and no work is scheduled.
+**Independent test** — FR-011 for a remote peer, an unsupported protocol, a forged actor and an oversized message.
 
 ### US9 · Transport fragmentation (P2)
 
@@ -70,19 +70,11 @@ As a runtime maintainer, I want one proven durable owner per run, a journal that
 
 Each check is made independently of the initiating action.
 
-- **SC-001** · One controlled US1 run meets every part of FR-002.
-- **SC-002** · Two US2 runs from the same start both meet FR-003 with zero unintended effects.
-- **SC-003** · The US3 check meets FR-004 on a fresh fixture and a repeat.
-- **SC-004** · One controlled US4 run meets every part of FR-006.
-- **SC-005** · Two US5 runs from the same start both meet FR-007 with zero unintended effects.
-- **SC-006** · The US6 check meets FR-008 on a fresh fixture and a repeat.
-- **SC-007** · One controlled US7 run meets every part of FR-010.
-- **SC-008** · Two US8 runs from the same start both meet FR-011 with zero unintended effects.
-- **SC-009** · The US9 check meets FR-012 on a fresh fixture and a repeat.
+- **SC-001 to SC-009** · Each story check meets its requirement: US1, US4 and US7 in one controlled run; US2, US5 and US8 in two runs from the same start with zero unintended effects; US3, US6 and US9 on a fresh fixture and a repeat.
 - **SC-010** · Original and reopened outcomes for US1, US2, US4, US5, US7 and US8 agree on subject and disposition. No credential or unrelated project content appears.
 
 ## Assumptions and boundaries
 
-The first release targets a single authorized user in a local T3 Code project. No automated publication authority follows from a role, document or result. Composer feasibility is separate from execution ownership, and no new runner is installed. Production adapter work requires a positive owner proof. No fallback from a failed migration to an empty database. The local channel is conditional work only. Do not introduce an open web listener, second writable journal or new UI shell.
+The first release targets a single authorized user in a local T3 Code project. No automated publication authority follows from a role, document or result. Composer feasibility is separate from execution ownership, and no new runner is installed. Live use of an adapter requires a positive owner proof. No fallback from a failed migration to an empty database. The local channel is conditional work only. Do not introduce an open web listener, second writable journal or new UI shell.
 
 **Key records** — OwnerProof, JournalVersion and Frame, the evidence needed to distinguish the outcomes above. See the [data model](data-model.md) and [contract](contracts/behavior.md) for design details.

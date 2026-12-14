@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
-| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 implemented offline. After merge start 022-own-runs T001. Check open PRs first |
+| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 and 022 implemented offline. After merge start 023-connect-and-plan T001. Check open PRs first |
 
 The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
 
@@ -54,4 +54,4 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 **020-bound-corrections** · [Contract](../specs/020-bound-corrections/contracts/behavior.md) and [offline evidence](../specs/020-bound-corrections/progress.md). Correction rounds are charged once per round id against the review, QA, combined and per-issue limits, with every limit checked first. Aliases resolve to canonical ids. An exhausted limit pauses the run with the limit named and writes no round or Planner intent. After merge, continue with the next spec in the register.
 
 **021-bind-models** · [Scope](../specs/021-bind-models/spec.md) · [Offline checks](../specs/021-bind-models/progress.md). The run owner supplies trusted activity intervals and grants. Preserve that boundary during persistence. After merge run `git switch 022-own-runs` and read T001.
-**022-own-runs** · [Scope](../specs/022-own-runs/spec.md) · [Start at T001](../specs/022-own-runs/tasks.md) · [Prerequisites](../specs/022-own-runs/progress.md). Implementation pending.
+**022-own-runs** · [Scope](../specs/022-own-runs/spec.md) · [Offline checks](../specs/022-own-runs/progress.md). No owner is proven, so live writes stay disabled. The local bridge tasks wait for 001.

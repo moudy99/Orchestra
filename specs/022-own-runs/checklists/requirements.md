@@ -4,7 +4,7 @@
 
 - [x] CHK001 The actors and W04b outcome are stated in the primary stories US1, US4 and US7.
 - [x] CHK002 US1, US2, US4, US5, US7 and US8 each specify setup, action and observable outcome.
-- [x] CHK003 Each accepted case is distinguishable from its refusal: a restart-safe candidate from an unproven host, a committed journal from an interrupted or unsupported migration, and a verified local reconnect from an untrusted peer or message.
+- [x] CHK003 Each accepted case is distinguishable from its refusal in US2, US5 and US8.
 - [x] CHK004 SC-001 through SC-010 identify the count, repetition and comparison evidence.
 - [x] CHK005 Exclusions are explicit. No new runner, no fallback to an empty database, no open web listener, second writable journal or new UI shell.
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
