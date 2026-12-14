@@ -1,4 +1,5 @@
 import { claimName } from "../domain/library.ts";
+import { credentialPattern } from "../domain/export-policy.ts";
 import type {
   Asset,
   Assignment,
@@ -41,8 +42,7 @@ export type ExportResult =
 
 export const maxPackageBytes = 1_048_576;
 export const maxTeamName = 200;
-const credential =
-  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const credential = credentialPattern;
 
 function fault(code: string, path: string, message: string): Diagnostic {
   return { code, path, message };
