@@ -122,16 +122,17 @@ test("US3 an alternate path is the same workspace and rollback keeps user work",
     const never = f.request("R5", join(f.base, "work", "never"));
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, never), "held");
     assert.equal(f.owned.size, 1);
-    f.lost.release = true;
-    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "held");
-    assert.equal(await worktrees(f.root), 2);
-    f.lost.release = false;
     writeFileSync(join(opened.lease.workspace, "draft.txt"), "unsaved\n");
     assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "dirty");
     assert.equal(readFileSync(join(opened.lease.workspace, "draft.txt"), "utf8"), "unsaved\n");
     rmSync(join(opened.lease.workspace, "draft.txt"));
-    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+    f.lost.release = true;
+    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "held");
     assert.equal(await worktrees(f.root), 1);
+    assert.equal(f.owned.size, 1);
+    f.lost.release = false;
+    assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+    assert.equal(f.owned.size, 0);
     assert.deepEqual(f.user(), before);
     assert.ok((await prepare(f, alias)).ok);
   }
@@ -148,4 +149,24 @@ test("REV-001 a failed preparation leaves no lease on a path it never owned", as
   assert.equal(f.owned.size, 0);
   assert.equal(readFileSync(join(f.base, "work", "full", "keep.txt"), "utf8"), "user\n");
   assert.ok((await prepare(f, f.request("R3", other.replace("other", "fresh")))).ok);
+});
+
+test("PR 35 review 2 a failed removal keeps the lease and a foreign create is occupied", async () => {
+  const f = await fixture();
+  assert.ok((await prepare(f)).ok);
+  const stuck = { ...gitWorktrees, remove: () => Promise.reject(new Error("locked")) };
+  await assert.rejects(releaseWorkspace(stuck, f.leases, f.request()));
+  assert.equal(f.owned.size, 1);
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
+  const raced = join(f.base, "work", "raced");
+  const racing = {
+    ...gitWorktrees,
+    async create(top: string, path: string) {
+      await git(top, ["worktree", "add", "-q", "-b", "someone", path, f.head]);
+      throw new Error("already exists");
+    },
+  };
+  const result = await prepareWorkspace(racing, f.leases, f.request("R2", raced));
+  assert.deepEqual(result, { ok: false, reason: "occupied" });
+  assert.equal(f.owned.size, 0);
 });

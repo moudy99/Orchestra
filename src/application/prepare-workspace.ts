@@ -52,6 +52,24 @@ async function located(git: Worktrees, request: WorkspaceRequest) {
   };
 }
 
+async function create(
+  git: Worktrees,
+  leases: Leases,
+  top: string,
+  held: Lease,
+  find: () => Promise<Worktree | undefined>,
+): Promise<boolean> {
+  try {
+    await git.create(top, held.workspace, branchOf(held.runId), held.expectedParent);
+    return false;
+  } catch (error) {
+    const found = await find();
+    if (found && found.branch !== refOf(held.runId)) return true;
+    if (!found) await leases.release(held);
+    throw error;
+  }
+}
+
 export async function prepareWorkspace(
   git: Worktrees,
   leases: Leases,
@@ -72,14 +90,7 @@ export async function prepareWorkspace(
   };
   const existing = await find();
   if (existing && existing.branch !== refOf(lease.runId)) return abandon("occupied");
-  if (!existing) {
-    try {
-      await git.create(top, workspace, branchOf(lease.runId), lease.expectedParent);
-    } catch (error) {
-      if (!(await find())) await leases.release(held);
-      throw error;
-    }
-  }
+  if (!existing && (await create(git, leases, top, held, find))) return abandon("occupied");
   const opened = await find();
   if (!opened || opened.branch !== refOf(lease.runId)) return abandon("occupied");
   if (opened.head !== lease.expectedParent) return { ok: false, reason: "moved" };
@@ -94,8 +105,12 @@ export async function releaseWorkspace(
   const { top, lease } = await located(git, request);
   const held = await leases.holder(lease.repositoryKey, lease.workspace);
   if (held?.runId !== lease.runId || held.leaseToken !== lease.leaseToken) return "held";
-  if (!(await git.clean(held.workspace))) return "dirty";
-  if (!(await leases.release(held))) return "held";
-  await git.remove(top, held.workspace);
-  return "released";
+  const ours = (await git.list(top)).find(
+    (w) => w.path === held.workspace && w.branch === refOf(held.runId),
+  );
+  if (ours) {
+    if (!(await git.clean(ours.path))) return "dirty";
+    await git.remove(top, ours.path);
+  }
+  return (await leases.release(held)) ? "released" : "held";
 }

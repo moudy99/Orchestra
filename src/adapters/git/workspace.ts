@@ -1,4 +1,3 @@
-import { realpath } from "node:fs/promises";
 import type { Worktree, Worktrees } from "../../application/prepare-workspace.ts";
 import { canonical, commitId, git, GitRefused, inspect } from "./inspect.ts";
 
@@ -14,7 +13,7 @@ async function list(top: string): Promise<Worktree[]> {
     );
     const path = fields.get("worktree");
     if (!path) continue;
-    const real = await realpath(path).catch(() => path);
+    const real = await canonical(path).catch(() => path);
     entries.push({
       path: real,
       head: fields.get("HEAD") ?? "",
