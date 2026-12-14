@@ -49,4 +49,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [025-complete-runs](025-complete-runs/spec.md) · Complete a Full Team run and rebuild its view · W09b, W12b · [Implemented offline, views in review](025-complete-runs/progress.md)
 - [026-define-teams](026-define-teams/spec.md) · Version, compile and manage team definitions · W10a–W11a · [Implemented offline, library view waits for 001](026-define-teams/progress.md)
 - [027-author-teams](027-author-teams/spec.md) · Exchange teams and edit agents and routes · W11a–W11b · [Implemented offline, designer views wait for 001](027-author-teams/progress.md)
-- [028-start-runs](028-start-runs/spec.md) · Recover drafts and start runs from the composer · W11b–W12a · implementation pending
+- [028-start-runs](028-start-runs/spec.md) · Recover drafts and start runs from the composer · W11b–W12a · [Implemented offline, composer views wait for 001](028-start-runs/progress.md)
