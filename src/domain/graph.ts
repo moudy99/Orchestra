@@ -83,9 +83,12 @@ function checkMembers(graph: Graph, id: string, policy: Policy) {
 
 function checkRoutes(graph: Graph, id: string, policy: Policy) {
   const { edges } = graph.revision.nodes[id];
-  const found = policy.outcomes
+  const found: Diagnostic[] = policy.outcomes
     .filter((outcome) => !Object.hasOwn(edges, outcome))
-    .map(() => issue("missing-route", graph.pointer("node:" + id) + "/edges"));
+    .map((outcome) => ({
+      ...issue("missing-route", graph.pointer("node:" + id) + "/edges"),
+      outcome,
+    }));
   for (const [outcome, edge] of Object.entries(edges)) {
     const at = graph.pointer("edge:" + id + ":" + outcome);
     if (!policy.outcomes.includes(outcome)) found.push(issue("unexpected-route", at));

@@ -69,7 +69,7 @@ function compiled(document: WorkflowDocument) {
 
 function highlighted(state: EditorState) {
   const { diagnostics } = previewAssignments(state.document, hash);
-  return diagnostics.map((d) => [d.code, locate(state.document, d.path)]);
+  return diagnostics.map((d) => [d.code, locate(state.document, d)]);
 }
 
 test("US7: list and canvas edits compile to the same route and keep focus on the edited step", () => {
@@ -100,7 +100,7 @@ for (const round of [1, 2]) {
 
       const cut = reduce(start, { type: "disconnect", from: "score", outcome: "pass" });
       assert.equal(cut.selected, "score");
-      assert.deepEqual(highlighted(cut), [["missing-route", { node: "score" }]]);
+      assert.deepEqual(highlighted(cut), [["missing-route", { node: "score", outcome: "pass" }]]);
       const loop = reduce(start, { type: "connect", from: "validate", outcome: "fix", to: "plan" });
       assert.deepEqual(highlighted(loop), [
         ["uncounted-return", { node: "validate", outcome: "fix" }],
@@ -158,4 +158,15 @@ test("SC-010: replayed route edits reopen identically and refused edits change n
     assert.ok(refused.error);
     assert.deepEqual([refused.document, refused.past], [start.document, []]);
   }
+});
+
+test("Review: each missing route is located at its own outcome", () => {
+  const cut = run(starter(), [
+    { type: "disconnect", from: "score", outcome: "pass" },
+    { type: "disconnect", from: "score", outcome: "fix" },
+  ]);
+  assert.deepEqual(highlighted(cut), [
+    ["missing-route", { node: "score", outcome: "fix" }],
+    ["missing-route", { node: "score", outcome: "pass" }],
+  ]);
 });

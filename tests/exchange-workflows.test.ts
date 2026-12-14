@@ -8,13 +8,16 @@ import {
   type PortableTeam,
 } from "../src/application/exchange-workflow.ts";
 import {
+  createWorkflow,
   duplicateWorkflow,
   installStarter,
+  listWorkflows,
   publishRevision,
   readRevision,
   starterId,
   type LibraryResult,
 } from "../src/application/library.ts";
+import type { WorkflowDocument } from "../src/domain/revision.ts";
 import { edit, libraryStore, starter } from "./support/workflows.ts";
 
 const source = { projectId: "P", actorId: "U" };
@@ -46,9 +49,20 @@ async function publishedTeam() {
   ok(await publishRevision(deps, source, { workflowId, expectedParent: 1, document }));
   const published = await readRevision(deps, source, workflowId, 2);
   assert.ok(published);
-  const team = await exportTeam(deps, source, workflowId, 2);
-  assert.ok(team);
+  const team = exported(await exportTeam(deps, source, workflowId, 2));
   return { library, deps, workflowId, published, team, bytes: JSON.stringify(team) };
+}
+
+function exported(result: Awaited<ReturnType<typeof exportTeam>>) {
+  assert.ok(result.ok, JSON.stringify(result));
+  return result.team;
+}
+
+function refusedExport(result: Awaited<ReturnType<typeof exportTeam>>) {
+  assert.ok(!result.ok);
+  return result.reason === "invalid"
+    ? result.diagnostics.map((d) => [d.code, d.path])
+    : result.reason;
 }
 
 function decoded(bytes: string) {
@@ -183,13 +197,101 @@ for (const round of ["fresh", "repeat"]) {
   );
 }
 
-test("SC-010: exports and previews reopen identically and stay in their project", async () => {
-  const { deps, workflowId, team } = await publishedTeam();
-  assert.deepEqual(await exportTeam(deps, source, workflowId, 2), team);
-  assert.equal(await exportTeam(deps, target, workflowId, 2), undefined);
-  const decodedTeam = decoded(JSON.stringify(team));
+test("SC-010: exports and imports reopen from the library after later writes", async () => {
+  const { deps, workflowId, published, team } = await publishedTeam();
+  const imported = ok(await confirmImport(deps, target, decoded(JSON.stringify(team))));
+  const draft = await readRevision(deps, target, imported.entry.workflowId, 1);
+  const later = edit(published.document, (d) => (d.layout.plan = { x: 1, y: 1 }));
+  ok(await publishRevision(deps, source, { workflowId, expectedParent: 2, document: later }));
+  ok(await confirmImport(deps, target, decoded(JSON.stringify(team)), "Another copy"));
+
+  assert.deepEqual(exported(await exportTeam(deps, source, workflowId, 2)), team);
+  const [reopened] = await listWorkflows(deps, target, "portable");
+  assert.deepEqual(reopened, imported.entry);
+  const again = await readRevision(deps, target, imported.entry.workflowId, 1);
   assert.deepEqual(
-    await previewImport(deps, target, decodedTeam),
-    await previewImport(deps, target, decodedTeam),
+    [again?.name, again?.executionDigest, again?.document.modelSlots],
+    [draft?.name, draft?.executionDigest, draft?.document.modelSlots],
   );
+  assert.equal(refusedExport(await exportTeam(deps, target, workflowId, 2)), "not-found");
+  assert.equal(await readRevision(deps, source, imported.entry.workflowId, 1), undefined);
+});
+
+async function storedTeam(name: string, document: WorkflowDocument) {
+  const library = libraryStore();
+  const created = ok(await createWorkflow(library.deps, source, name, document));
+  return { library, result: await exportTeam(library.deps, source, created.entry.workflowId, 1) };
+}
+
+test("Review: export refuses credential text and packages its decoder would refuse", async () => {
+  const prompt = starter().assets.findIndex((a) => a.id === "staff/system");
+  const secret = edit(starter(), (d) => (d.assets[prompt].text += "\nAPI key " + marker));
+  const { result } = await storedTeam("Secret team", secret);
+  assert.deepEqual(refusedExport(result), [["credential-material", "/workflow/assets/" + prompt]]);
+  assert.ok(!JSON.stringify(result).includes(marker));
+
+  const long = await storedTeam("x".repeat(201), starter());
+  assert.deepEqual(refusedExport(long.result), [["name-too-long", "/name"]]);
+  const large = edit(starter(), (d) => {
+    for (const asset of d.assets) asset.text = "a".repeat(60_000);
+  });
+  assert.deepEqual(refusedExport((await storedTeam("Large", large)).result), [["too-large", ""]]);
+});
+
+test("Review: export copies only portable fields at every level", async () => {
+  const hidden = edit(starter(), (d) => {
+    Object.assign(d.roles[0], { grants: ["edit-and-commit"] });
+    Object.assign(d.nodes[0], { history: "private run " + marker });
+    Object.assign(d.nodes[0].assignments[0], { session: marker });
+    Object.assign(d.nodes[0].edges[0], { when: "always" });
+    Object.assign(d.layout.plan, { note: marker });
+    Object.assign(d.assets[0], { origin: "C:/Users/private" });
+  });
+  const team = exported((await storedTeam("Hidden", hidden)).result);
+  const bytes = JSON.stringify(team);
+  const keys = new Set<string>();
+  JSON.parse(bytes, (key, value: unknown) => (keys.add(key), value));
+  for (const leak of ["grants", "history", "session", "when", "note", "origin"])
+    assert.ok(!keys.has(leak), leak);
+  assert.ok(!bytes.includes(marker));
+  assert.ok(decodePortableTeam(bytes).ok);
+});
+
+test("Review: confirming a changed package rechecks it and writes nothing", async () => {
+  const { library, deps, team } = await publishedTeam();
+  const valid = decoded(JSON.stringify(team));
+  const before = library.snapshot(target.projectId);
+  const changed = [
+    { ...valid, workflow: edit(valid.workflow, (d) => (d.assets[3].text += " changed")) },
+    {
+      ...valid,
+      workflow: edit(valid.workflow, (d) => (d.modelSlots.coding = { provider: "x", model: "y" })),
+    },
+  ];
+  const expected = [
+    [["asset-mismatch", "/workflow/assets/3"]],
+    [["bound-slot", "/workflow/modelSlots"]],
+  ];
+  for (const [i, tampered] of changed.entries()) {
+    const preview = await previewImport(deps, target, tampered);
+    assert.deepEqual(
+      preview.diagnostics.map((d) => [d.code, d.path]),
+      expected[i],
+    );
+    const result = await confirmImport(deps, target, tampered);
+    assert.deepEqual(
+      result.ok ? [] : result.diagnostics?.map((d) => [d.code, d.path]),
+      expected[i],
+    );
+  }
+  assert.equal(library.snapshot(target.projectId), before);
+});
+
+test("Review: an unknown field name is never echoed unless it is a known grant", async () => {
+  const { team } = await publishedTeam();
+  const result = decodePortableTeam(JSON.stringify({ ...team, [marker]: 1 }));
+  assert.deepEqual(result.ok ? [] : result.diagnostics.map((d) => [d.code, d.path]), [
+    ["invalid-field", ""],
+  ]);
+  assert.ok(!JSON.stringify(result).includes(marker));
 });
