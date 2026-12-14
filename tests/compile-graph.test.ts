@@ -100,8 +100,8 @@ function unsafeGraphs() {
     [
       writers,
       [
-        ["overlapping-writers", testAt + "3"],
-        ["overlapping-writers", testAt + "4"],
+        ["invalid-permission", testAt + "3"],
+        ["invalid-permission", testAt + "4"],
       ],
     ],
   ] as const;
@@ -184,6 +184,120 @@ test("A19: unreachable steps, missing routes, malformed inputs, writers before a
     [(d) => (node(d, "score").kind = "custom-script"), [["unknown-kind", at("score") + "/kind"]]],
   ];
   for (const [change, expected] of cases) assert.deepEqual(refused(edit(base, change)), expected);
+});
+
+test("review: approval, report order, fresh evidence and step permissions are enforced", () => {
+  const base = starter();
+  const at = (id: string) => "/nodes/" + nodeIndex(base, id);
+  const writer = (id: string) => ({ id: id + "-implementer", role: "implementer", inputs: [] });
+  const cases: [(d: Editable) => void, [string, string][]][] = [
+    [
+      (d) => {
+        const revise = node(d, "confirm").edges.find((e) => e.outcome === "revise")!;
+        revise.to = "plan";
+        delete revise.repeat;
+      },
+      [
+        ["missing-approval", "/nodes"],
+        ["unapproved-writer", at("implement") + "/assignments/0"],
+      ],
+    ],
+    [
+      (d) => {
+        node(d, "report").edges[0].to = "deploy";
+        d.nodes.push({
+          id: "deploy",
+          label: "Deploy",
+          kind: "change",
+          assignments: [writer("deploy")],
+          edges: [{ outcome: "committed", to: completed }],
+        });
+      },
+      [["writer-after-report", "/nodes/9/assignments/0"]],
+    ],
+    [
+      (d) => {
+        node(d, "validate").edges.find((e) => e.outcome === "fix")!.to = "patch";
+        d.nodes.push({
+          id: "patch",
+          label: "Patch",
+          kind: "change",
+          assignments: [writer("patch")],
+          edges: [{ outcome: "committed", to: "validate" }],
+        });
+      },
+      [["stale-input", inputAt(base, "validate", 0)]],
+    ],
+    [
+      (d) => {
+        node(d, "validate").edges.find((e) => e.outcome === "pass")!.to = "rescope";
+        d.nodes.push(
+          {
+            id: "rescope",
+            label: "Rescope",
+            kind: "requirements",
+            assignments: [{ id: "rescope-analyst", role: "analyst", inputs: [] }],
+            edges: [{ outcome: "draft", to: "extra" }],
+          },
+          {
+            id: "extra",
+            label: "Extra",
+            kind: "change",
+            assignments: [writer("extra")],
+            edges: [{ outcome: "committed", to: "report" }],
+          },
+        );
+      },
+      [
+        ["stale-input", inputAt(base, "report", 0)],
+        ["missing-approval", "/nodes"],
+        ["unapproved-writer", "/nodes/10/assignments/0"],
+      ],
+    ],
+    [
+      (d) => (node(d, "test").assignments[1].role = "implementer"),
+      [["invalid-permission", at("test") + "/assignments/1"]],
+    ],
+    [
+      (d) => (node(d, "report").assignments[0].role = "implementer"),
+      [["invalid-permission", at("report") + "/assignments/0"]],
+    ],
+    [(d) => (node(d, "score").kind = "constructor"), [["unknown-kind", at("score") + "/kind"]]],
+  ];
+  for (const [change, expected] of cases) assert.deepEqual(refused(edit(base, change)), expected);
+});
+
+test("review: alternative branches that each end in a report compile", () => {
+  const document = edit(starter(), (d) => {
+    node(d, "validate").edges.find((e) => e.outcome === "pass")!.to = "triage";
+    d.nodes.push(
+      {
+        id: "triage",
+        label: "Triage",
+        kind: "human",
+        assignments: [],
+        edges: [
+          { outcome: "approve", to: "report" },
+          { outcome: "revise", to: "brief" },
+        ],
+      },
+      {
+        id: "brief",
+        label: "Brief",
+        kind: "summarize",
+        assignments: [
+          {
+            id: "brief-reporter",
+            role: "reporter",
+            inputs: [{ from: "validate", report: "bugs" }],
+          },
+        ],
+        edges: [{ outcome: "published", to: completed }],
+      },
+    );
+  });
+  const result = compileWorkflow(document, hash);
+  assert.ok(result.ok, JSON.stringify(!result.ok && result.diagnostics));
 });
 
 for (const round of ["fresh", "repeat"]) {

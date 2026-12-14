@@ -105,7 +105,13 @@ const messages = {
   "missing-approval": "A successful path can skip human approval.",
   "missing-report": "A successful path can skip the final report.",
   "unapproved-writer": "This writer can run before human approval.",
-  "overlapping-writers": "This writer shares a step workspace with another writer.",
+  "invalid-permission": "This role's access exceeds what this step kind allows.",
+  "writer-after-report": "This writer can run after the final report.",
+  "stale-input": "A later commit can change the code before this input is used.",
+  "unsafe-path":
+    "Asset paths must be relative, stay inside the workflow folder and avoid device names.",
+  "ambiguous-path": "Another asset already uses this path, ignoring letter case.",
+  "unsupported-schema": "Only workflow schema 2 is supported.",
 } as const;
 
 export function issue(code: keyof typeof messages, path: string): Diagnostic {
@@ -152,9 +158,28 @@ function checkAssignments(doc: WorkflowDocument) {
       const at = "/nodes/" + n + "/assignments/" + a;
       const found = assignment.model ? checkModel(doc, assignment.model, at + "/model") : [];
       if (!roles.has(assignment.role)) found.push(issue("unknown-role", at + "/role"));
+      const ports = assignment.inputs.map((input) => input.from + ":" + input.report);
+      found.push(...duplicates(ports, (i) => at + "/inputs/" + i));
       return found;
     }),
   );
+}
+
+const safeSegment = /^[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?$/;
+const device = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+function checkPaths(doc: WorkflowDocument) {
+  const seen = new Set<string>();
+  return doc.assets.flatMap((asset, i) => {
+    const at = "/assets/" + i + "/path";
+    const parts = asset.path.split("/");
+    if (asset.path.length > 512 || !parts.every((p) => safeSegment.test(p) && !device.test(p)))
+      return [issue("unsafe-path", at)];
+    const folded = asset.path.toLowerCase();
+    if (seen.has(folded)) return [issue("ambiguous-path", at)];
+    seen.add(folded);
+    return [];
+  });
 }
 
 function identityIssues(doc: WorkflowDocument) {
@@ -188,8 +213,14 @@ function identityIssues(doc: WorkflowDocument) {
 }
 
 export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
+  if ((doc.schemaVersion as number) !== 2) return [issue("unsupported-schema", "/schemaVersion")];
   const assets = new Set(doc.assets.map((asset) => asset.id));
-  return [...identityIssues(doc), ...checkRoles(doc, assets), ...checkAssignments(doc)];
+  return [
+    ...identityIssues(doc),
+    ...checkPaths(doc),
+    ...checkRoles(doc, assets),
+    ...checkAssignments(doc),
+  ];
 }
 
 function sortedRecord<T, V>(items: readonly T[], key: (item: T) => string, value: (item: T) => V) {
@@ -296,19 +327,28 @@ function withoutOverride(assignments: Readonly<Record<string, FrozenAssignment>>
   );
 }
 
-function elements(doc: WorkflowDocument): Map<string, string> {
+function elements(doc: WorkflowDocument): Map<string, readonly [string, string]> {
   const { assets, roles, nodes, layout, ...settings } = doc;
+  const listed = (name: string, items: readonly Readonly<{ id: string }>[]) =>
+    items.map(
+      (item, i) => [name + ":" + item.id, ["/" + name + "/" + i, canonical(item)]] as const,
+    );
   return new Map([
-    ...Object.entries(settings).map(([key, value]) => [key, canonical(value)] as const),
-    ...assets.map((a) => ["assets/" + a.id, canonical(a)] as const),
-    ...roles.map((r) => ["roles/" + r.id, canonical(r)] as const),
-    ...nodes.map((n) => ["nodes/" + n.id, canonical(n)] as const),
-    ...Object.entries(layout).map(([id, at]) => ["layout/" + id, canonical(at)] as const),
+    ...Object.entries(settings).map(
+      ([key, value]) => [key, ["/" + key, canonical(value)]] as const,
+    ),
+    ["layout", ["/layout", canonical(layout)]] as const,
+    ...listed("assets", assets),
+    ...listed("roles", roles),
+    ...listed("nodes", nodes),
   ]);
 }
 
-export function compareDocuments(before: WorkflowDocument, after: WorkflowDocument): string[] {
-  const a = elements(before);
-  const b = elements(after);
-  return [...new Set([...a.keys(), ...b.keys()])].filter((key) => a.get(key) !== b.get(key)).sort();
+export function compareDocuments(current: WorkflowDocument, draft: WorkflowDocument): string[] {
+  const before = elements(current);
+  const after = elements(draft);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+    (key) => before.get(key)?.[1] !== after.get(key)?.[1],
+  );
+  return changed.map((key) => after.get(key)?.[0] ?? "current:" + before.get(key)?.[0]).sort();
 }

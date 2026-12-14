@@ -1,9 +1,8 @@
-import { completed, reach, type Graph } from "./graph.ts";
+import { completed, reach, type Dominance, type Graph } from "./graph.ts";
 import { issue, type Diagnostic } from "./revision.ts";
 
 export const approval = "approval";
 export const corrections: readonly string[] = ["reviewFixes", "bugFixes"];
-const requiredGates = { human: "missing-approval", summarize: "missing-report" } as const;
 
 export type Repeat = Readonly<{
   from: string;
@@ -52,10 +51,7 @@ function closingEdges(routes: readonly Route[]) {
   return routes.filter((edge) => reach(edge.to, next).has(edge.from));
 }
 
-export function checkReturns(
-  graph: Graph,
-  dominance: ReadonlyMap<string, ReadonlySet<string>>,
-): Diagnostic[] {
+export function checkReturns(graph: Graph, dominance: Dominance): Diagnostic[] {
   const residual = edges(graph).filter((edge) => edge.repeat === undefined);
   const looping = closingEdges(residual);
   const back = looping.filter((edge) => dominance.get(edge.from)?.has(edge.to));
@@ -65,38 +61,48 @@ export function checkReturns(
   );
 }
 
-function dominatedBy(
+function reachable(graph: Graph, starts: readonly string[], keep: (edge: Route) => boolean) {
+  const kept = edges(graph).filter(keep);
+  const next = (id: string) => kept.filter((edge) => edge.from === id).map((edge) => edge.to);
+  return new Set(starts.flatMap((start) => [...reach(start, next)]));
+}
+
+function writerIssues(
   graph: Graph,
-  dominance: ReadonlyMap<string, ReadonlySet<string>>,
-  id: string,
-  kind: string,
+  nodes: ReadonlySet<string>,
+  code: "unapproved-writer" | "writer-after-report",
 ) {
-  return [...(dominance.get(id) ?? [])].some((d) => graph.revision.nodes[d]?.kind === kind);
+  return Object.entries(graph.revision.assignments)
+    .filter(
+      ([, a]) => nodes.has(a.node) && graph.revision.roles[a.role].permission === "edit-and-commit",
+    )
+    .map(([id]) => issue(code, graph.pointer("assignment:" + id)));
 }
 
-export function checkGates(
-  graph: Graph,
-  dominance: ReadonlyMap<string, ReadonlySet<string>>,
-): Diagnostic[] {
-  const found = Object.entries(requiredGates)
-    .filter(([kind]) => !dominatedBy(graph, dominance, completed, kind))
-    .map(([, code]) => issue(code, "/nodes"));
-  const { assignments, roles } = graph.revision;
-  for (const [id, assignment] of Object.entries(assignments)) {
-    if (roles[assignment.role].permission !== "edit-and-commit") continue;
-    if (!dominatedBy(graph, dominance, assignment.node, "human"))
-      found.push(issue("unapproved-writer", graph.pointer("assignment:" + id)));
-  }
-  return found;
-}
-
-export function checkWriters(graph: Graph): Diagnostic[] {
-  const { nodes, assignments, roles } = graph.revision;
-  return Object.values(nodes).flatMap((node) => {
-    const writers = node.assignments.filter(
-      (id) => roles[assignments[id].role].permission === "edit-and-commit",
-    );
-    if (writers.length < 2) return [];
-    return writers.map((id) => issue("overlapping-writers", graph.pointer("assignment:" + id)));
-  });
+export function checkGates(graph: Graph): Diagnostic[] {
+  const { nodes, entry } = graph.revision;
+  const ofKind = (kind: string) => Object.keys(nodes).filter((id) => nodes[id].kind === kind);
+  const scopes = [entry, ...ofKind("requirements")];
+  const unapproved = reachable(
+    graph,
+    scopes,
+    (edge) => !(nodes[edge.from].kind === "human" && edge.outcome === "approve"),
+  );
+  const reports = ofKind("summarize");
+  const unreported = reachable(
+    graph,
+    [entry],
+    (e) => !reports.includes(e.from) && !reports.includes(e.to),
+  );
+  const afterReport = reachable(
+    graph,
+    reports.flatMap((id) => graph.successors.get(id) ?? []),
+    () => true,
+  );
+  return [
+    ...(unapproved.has(completed) ? [issue("missing-approval", "/nodes")] : []),
+    ...(unreported.has(completed) ? [issue("missing-report", "/nodes")] : []),
+    ...writerIssues(graph, unapproved, "unapproved-writer"),
+    ...writerIssues(graph, afterReport, "writer-after-report"),
+  ];
 }

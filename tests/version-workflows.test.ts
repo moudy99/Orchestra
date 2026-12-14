@@ -151,44 +151,100 @@ for (const round of [1, 2]) {
   );
 }
 
-test("US2: unsafe or ambiguous asset paths and executable conditions are refused", () => {
-  const cases: [unknown, string, string][] = [
-    [edit(starter(), (d) => (d.assets[0].path = "../" + secret)), "unsafe-path", "/assets/0/path"],
+test("US2: unsafe paths and unknown schemas are refused even without the decoder", async () => {
+  const { library, workflowId } = await copyOfStarter();
+  const before = library.snapshot(ctx.projectId);
+  const paths = [
+    "../" + secret,
+    "C:/Windows/x.md",
+    "/etc/passwd",
+    "agents/CON.md",
+    "agents/x./a.md",
+  ];
+  const cases: [WorkflowDocument, string, string][] = paths.map((path) => [
+    edit(starter(), (d) => (d.assets[0].path = path)),
+    "unsafe-path",
+    "/assets/0/path",
+  ]);
+  cases.push(
     [
-      edit(starter(), (d) => (d.assets[0].path = "C:/Windows/x.md")),
-      "unsafe-path",
-      "/assets/0/path",
+      edit(starter(), (d) => (d.assets[1].path = d.assets[0].path)),
+      "ambiguous-path",
+      "/assets/1/path",
     ],
-    [edit(starter(), (d) => (d.assets[0].path = "/etc/passwd")), "unsafe-path", "/assets/0/path"],
     [
       edit(starter(), (d) => (d.assets[1].path = d.assets[0].path.toUpperCase())),
       "ambiguous-path",
       "/assets/1/path",
     ],
-  ];
+    [
+      { ...starter(), schemaVersion: 3 } as unknown as WorkflowDocument,
+      "unsupported-schema",
+      "/schemaVersion",
+    ],
+  );
+  for (const [document, code, path] of cases) {
+    const result = await publishRevision(library.deps, ctx, {
+      workflowId,
+      expectedParent: 1,
+      document,
+    });
+    assert.deepEqual(result.ok ? [] : result.diagnostics?.map((d) => [d.code, d.path]), [
+      [code, path],
+    ]);
+    assert.ok(!JSON.stringify(result).includes(secret));
+  }
+  assert.equal(library.snapshot(ctx.projectId), before);
+});
+
+test("US2: the decoder refuses executable conditions and keeps prompt bytes exact", () => {
   const expression = edit(starter(), (d) =>
     Object.assign(node(d, "score").edges[0], { when: "score > 5" }),
   );
-  cases.push([
-    expression,
-    "invalid-field",
-    "/nodes/" + nodeIndex(expression, "score") + "/edges/0",
-  ]);
   const outcome = edit(starter(), (d) => (node(d, "score").edges[0].outcome = "score>5"));
-  cases.push([
-    outcome,
-    "invalid-field",
-    "/nodes/" + nodeIndex(outcome, "score") + "/edges/0/outcome",
-  ]);
-  for (const [input, code, path] of cases) {
+  const score = "/nodes/" + nodeIndex(expression, "score") + "/edges/0";
+  for (const [input, path] of [
+    [expression, score],
+    [outcome, score + "/outcome"],
+  ] as const) {
     const decoded = decodeWorkflow(JSON.parse(JSON.stringify(input)));
-    assert.equal(decoded.ok, false);
-    const found = decoded.ok ? [] : decoded.diagnostics;
-    assert.deepEqual(
-      found.map((d) => [d.code, d.path]),
-      [[code, path]],
-    );
-    assert.ok(!JSON.stringify(found).includes(secret));
+    assert.deepEqual(decoded.ok ? [] : decoded.diagnostics.map((d) => [d.code, d.path]), [
+      ["invalid-field", path],
+    ]);
+  }
+  const indented = edit(starter(), (d) => (d.assets[0].text = "    " + d.assets[0].text));
+  const decoded = decodeWorkflow(JSON.parse(JSON.stringify(indented)));
+  assert.ok(decoded.ok);
+  assert.equal(decoded.document.assets[0].text, indented.assets[0].text);
+  assert.notEqual(digest(decoded.document), digest(starter()));
+  const blank = decodeWorkflow(
+    JSON.parse(JSON.stringify(edit(starter(), (d) => (d.assets[0].text = " \n ")))),
+  );
+  assert.deepEqual(blank.ok ? [] : blank.diagnostics.map((d) => d.path), ["/assets/0/text"]);
+});
+
+test("US2: a repeated input is refused at the second port", () => {
+  const document = edit(starter(), (d) => {
+    const inputs = node(d, "validate").assignments[0].inputs;
+    inputs.push({ ...inputs[0] });
+  });
+  const frozen = freezeRevision(document, hash);
+  assert.deepEqual(frozen.ok ? [] : frozen.diagnostics.map((d) => [d.code, d.path]), [
+    ["duplicate-id", "/nodes/" + nodeIndex(document, "validate") + "/assignments/0/inputs/1"],
+  ]);
+});
+
+test("the v1 comparison notices an overridden binding or a changed input", () => {
+  const changes = [
+    (d: ReturnType<typeof starter>) =>
+      (node(d, "validate").assignments[0].model = { primary: "alternate", fallbacks: [] }),
+    (d: ReturnType<typeof starter>) => (node(d, "validate").assignments[0].inputs = []),
+  ];
+  for (const change of changes) {
+    const document = edit(starter(), change);
+    const compiled = compileWorkflow(document, hash);
+    assert.ok(compiled.ok);
+    assert.deepEqual(compareWithV1(document, compiled.graph, fullTeam), ["nodes/validate"]);
   }
 });
 

@@ -5,6 +5,8 @@ import { canonical } from "../domain/canonical.ts";
 import type { Assignment, Asset, Node, Role, WorkflowDocument } from "../domain/revision.ts";
 import { authoringSchema, type Team } from "./team-schema.ts";
 
+type Step = Team["steps"][number];
+
 export function readAsset(root: string, ...parts: string[]) {
   const path = realpathSync(join(root, ...parts));
   const local = relative(root, path);
@@ -112,31 +114,39 @@ function roleDifferences(document: WorkflowDocument, team: Team) {
   });
 }
 
+function expectedRepeat(team: Team, step: string, outcome: string) {
+  const counter = starterRepeats[step + ":" + outcome];
+  if (!counter) return undefined;
+  const limit = counter === "approval" ? team.limits.maxSteps : team.limits[counter as "bugFixes"];
+  return counter + "=" + limit;
+}
+
+function sameAssignments(node: Node | undefined, graph: CompiledGraph, team: Team, step: Step) {
+  const assignments = node?.assignments ?? [];
+  const inputs = (starterInputs[step.id] ?? []).map(([from, report]) => ({ from, report }));
+  return (
+    canonical(assignments.map((a) => a.role).sort()) === canonical([...step.agents].sort()) &&
+    assignments.every(
+      (a) =>
+        canonical(graph.bindings[a.id]) === canonical(team.agents[a.role]?.model) &&
+        canonical(graph.ports[a.id]) === canonical(inputs),
+    )
+  );
+}
+
 function nodeDifferences(document: WorkflowDocument, graph: CompiledGraph, team: Team) {
   const nodes = new Map(document.nodes.map((node) => [node.id, node]));
   const charged = new Map(
     graph.repeats.map((r) => [r.from + ":" + r.outcome, r.counter + "=" + r.limit]),
   );
   return team.steps.flatMap((step) => {
-    const roles = nodes
-      .get(step.id)
-      ?.assignments.map((a) => a.role)
-      .sort();
-    const repeats = Object.keys(step.next).map((outcome) => charged.get(step.id + ":" + outcome));
-    const expected = Object.keys(step.next).map((outcome) => {
-      const counter = starterRepeats[step.id + ":" + outcome];
-      if (!counter) return undefined;
-      return (
-        counter +
-        "=" +
-        (counter === "approval" ? team.limits.maxSteps : team.limits[counter as "reviewFixes"])
-      );
-    });
+    const outcomes = Object.keys(step.next);
     const same =
       graph.nodes[step.id]?.kind === step.kind &&
       canonical(graph.conditions[step.id]) === canonical(step.next) &&
-      canonical(roles) === canonical([...step.agents].sort()) &&
-      canonical(repeats) === canonical(expected);
+      canonical(outcomes.map((o) => charged.get(step.id + ":" + o))) ===
+        canonical(outcomes.map((o) => expectedRepeat(team, step.id, o))) &&
+      sameAssignments(nodes.get(step.id), graph, team, step);
     return same ? [] : ["nodes/" + step.id];
   });
 }

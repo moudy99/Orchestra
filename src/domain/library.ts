@@ -15,7 +15,7 @@ export type NameRefusal = Readonly<{
 export type ClaimedName = Readonly<{ ok: true; name: string; normalizedName: string }>;
 
 export function normalizeName(name: string): string {
-  return name.normalize("NFKC").trim().toUpperCase().toLowerCase().normalize("NFKC");
+  return name.normalize("NFKC").trim().toLowerCase().toUpperCase().toLowerCase().normalize("NFKC");
 }
 
 export function claimName(
