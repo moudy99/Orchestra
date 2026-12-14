@@ -9,8 +9,9 @@
 | Journey ledgers | issues stay in the 024 review ledger and defect record, review and QA counts in the correction ledger, criteria in the approved scope. The journey references them and does not copy them |
 | Journey.finalRequest | set once when a clear visit finalizes its head, a repeat replays |
 | Journey.groupIds | one frozen group per testing visit, with all required members attributed to the same head |
-| FinalIndex | `runId`, `scopeDigest`, `head`, `criterionOutcomes`, `artifacts`, `issues`, `usage`, `limitations` |
-| FinalIndex.artifacts | all required linked IDs and digests verified against the pinned snapshot and latest head |
+| FinalIndex | `schemaVersion`, `runId`, `scopeDigest`, `head`, `commits`, `criterionOutcomes`, `artifacts`, `issues` (fixed with recheck, rejected with rationale), `advisories`, `switches`, `usage`, `limitations` |
+| FinalIndex.artifacts | every required tester report and accepted-issue recheck, by linked ID and digest, each verified readable at completion. Usage is `null` when the host reports none and renders as unknown |
+| Terminal | `runId`, `head`, `key` (`complete:<head>`), `claim`, `report` and `proofs`. Written once with its intent. A repeat with the same claim replays and a different claim conflicts. Later evidence loss only marks references unavailable |
 | ViewCursor | `projectId`, `runId`, `sequence`, `version`, `activeAttempts`, `openQuestion`, `head` |
 | ViewCursor.sequence | last contiguous committed sequence for this run, no advance across a gap |
 | Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |

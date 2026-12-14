@@ -27,19 +27,19 @@ Test tasks for US1–US3 work in `tests/exercise-team.test.ts`, for US4–US6 in
 
 ## US4 · Produce a verified final report
 
-- [ ] T010 [US4] Add a failing example for FR-005 and FR-006.
-- [ ] T011 [US4] In `src/domain/completion.ts` implement FR-005 against `data-model.md` → `FinalIndex.artifacts` (step 4).
-- [ ] T012 [US4] In `src/application/finalize.ts` implement FR-006 and enforce `FinalIndex.artifacts` (step 5).
+- [x] T010 [US4] Add a failing example for FR-005 and FR-006.
+- [x] T011 [US4] In `src/domain/completion.ts` implement FR-005 against `data-model.md` → `FinalIndex.artifacts` (step 4).
+- [x] T012 [US4] In `src/application/finalize.ts` implement FR-006 and enforce `FinalIndex.artifacts` (step 5).
 
 ## US5 · Protect completion
 
-- [ ] T013 [US5] Reproduce FR-007 from the US5 precondition.
-- [ ] T014 [US5] In `src/adapters/artifacts/final-report.ts` complete FR-007 and FR-013 for the final report (step 6).
+- [x] T013 [US5] Reproduce FR-007 from the US5 precondition.
+- [x] T014 [US5] In `src/adapters/artifacts/final-report.ts` complete FR-007 and FR-013 for the final report (step 6).
 
 ## US6 · Historical integrity
 
-- [ ] T015 [US6] Add the SC-006 regression from the US6 check.
-- [ ] T016 [US6] Enforce FR-008 at the boundary of `final-report.ts` and its owning operation in `src/application/finalize.ts`.
+- [x] T015 [US6] Add the SC-006 regression from the US6 check.
+- [x] T016 [US6] Enforce FR-008 at the boundary of `final-report.ts` and its owning operation in `src/application/finalize.ts`.
 
 ## US7 · Rebuild one consistent run view
 
