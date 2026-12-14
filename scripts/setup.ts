@@ -4,19 +4,24 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { getAsset, isSea } from "node:sea";
-import { install } from "../installer/windows/install.ts";
+import { install, installedIntact } from "../installer/windows/install.ts";
+import { checkManifest } from "../installer/windows/manifest.ts";
+import { supports, withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
   digest,
+  foreignWorkflow,
   installDeps,
   interfaceMarker,
+  lockFile,
   removeGenerated,
+  sweep,
   tidy,
   uninstallDeps,
   type Places,
 } from "./setup-host.ts";
 
-type Bundle = Readonly<{ manifest: { version: string }; files: Record<string, string> }>;
+type Bundle = Readonly<{ manifest: unknown; files: Record<string, string> }>;
 
 const flags = new Set(process.argv.slice(2));
 const say = (text: string) => console.log(text);
@@ -40,26 +45,61 @@ function locate(): Places | string {
     const result = spawnSync(line, { encoding: "utf8", shell: true, windowsHide: true });
     return result.status === 0 ? result.stdout : undefined;
   };
-  const hostVersion = /\d+\.\d+\.\d+/.exec(cli(["--version"]) ?? "")?.[0];
+  const hostVersion = /\d+\.\d+\.\d+\S*/.exec(cli(["--version"]) ?? "")?.[0];
   if (!hostVersion) return "The T3 Code version could not be read.";
   const root = join(local, "Orchestra");
   const stopRuns = flags.has("--stop-runs");
   return { root, t3Home, hostVersion, architecture: process.arch, cli, stopRuns };
 }
 
-function nextSteps(places: Places, version: string) {
+function interfaceFolder(places: Places) {
+  return join(places.root, "interface", places.hostVersion);
+}
+
+function nextSteps(places: Places, version: string, button: boolean) {
   const entry = join(places.root, "versions", version, "entry.md");
   say("\nNext steps");
   say("1. In T3 Code turn on Settings > Labs > Workflows. Orchestra never edits T3 settings.");
-  say("2. For the Orchestra button, run this installer again with --build-interface.");
-  say("   It needs Git and Node.js and builds T3 Code's interface from its public source.");
+  if (button) {
+    say("2. For the Orchestra button choose View > Use Custom Frontend in T3 Code, paste");
+    say("   " + interfaceFolder(places));
+    say("   and choose Trust and Use. Only you can make that choice.");
+  } else {
+    say("2. The Orchestra button was not built. Run this installer again with");
+    say("   --build-interface. It needs Git and Node.js.");
+  }
   say("3. Without the button, start a message with this line and add your request:");
   say("   Use Orchestra for this request. Before anything else, read and follow " + entry);
 }
 
+async function runBuild(places: Places) {
+  const checked = checkManifest(bundle().manifest);
+  const host = await installDeps(places).host();
+  if (!checked.ok || !installedIntact(checked.manifest, host, digest))
+    return say("The installed files do not match this installer. Run it without options.") ?? 1;
+  if (!supports(checked.manifest, host))
+    return say("This build cannot add the button to T3 Code " + places.hostVersion + ".") ?? 1;
+  const { version } = checked.manifest;
+  const script = join(places.root, "versions", version, "interface", "build.mjs");
+  const result = spawnSync("node", [script, "--t3", places.hostVersion], { stdio: "inherit" });
+  if (result.error) say("Node.js is needed for the Orchestra button and was not found on PATH.");
+  return result.status ?? 1;
+}
+
+async function addButton(places: Places) {
+  if (flags.has("--no-interface")) return false;
+  if (existsSync(join(interfaceFolder(places), interfaceMarker))) return true;
+  say("\nAdding the Orchestra button. This builds T3 Code's interface from its public");
+  say("source on this machine. It needs Git and Node.js and takes about ten minutes.");
+  return (await runBuild(places)) === 0;
+}
+
 async function runInstall(places: Places) {
   const { manifest, files } = bundle();
-  say("Installing Orchestra " + manifest.version + " for T3 Code " + places.hostVersion + ".");
+  const foreign = foreignWorkflow(places);
+  if (foreign)
+    return say(foreign + " was not written by this Orchestra build. Move it away first.") ?? 1;
+  say("Installing Orchestra for T3 Code " + places.hostVersion + ".");
   say("This pilot build is not code-signed. It checks every file against its own manifest.");
   const result = await install(installDeps(places), manifest, { signature: "valid", files });
   if (!result.ok) {
@@ -70,26 +110,31 @@ async function runInstall(places: Places) {
   }
   say(result.reused ? "Orchestra was already registered. Files verified." : "Installed.");
   say("Files: " + places.root);
-  nextSteps(places, manifest.version);
+  nextSteps(places, result.report.version ?? "", await addButton(places));
   return 0;
+}
+
+function refused(places: Places, reason: string, item?: string) {
+  say("Uninstall stopped: " + reason + (item ? " (" + item + ")" : ""));
+  if (reason === "uncertain-writer") {
+    say("A run is still active, or T3 Code could not list its runs. Open T3 Code with");
+    say("Settings > Labs > Workflows on, let runs finish or cancel them, or add --stop-runs.");
+  }
+  if (reason === "locked") say(busy(places));
+  if (reason === "not-installed") tidy(places, false);
+  return 1;
 }
 
 async function runUninstall(places: Places) {
   const deps = uninstallDeps(places);
-  for (const path of removeGenerated(places)) say("Removed generated folder " + path);
   const remove = flags.has("--remove-data");
   const confirmation = remove ? evidenceConfirmation(await deps.evidence(), digest) : null;
   const dataChoice = remove
     ? ({ kind: "remove", confirmation } as const)
     : ({ kind: "retain" } as const);
   const result = await uninstall(deps, { holder: "setup", dataChoice });
-  if (!result.ok) {
-    say("Uninstall stopped: " + result.reason + (result.item ? " (" + result.item + ")" : ""));
-    if (result.reason === "uncertain-writer")
-      say("A run is still active. Let it finish, cancel it, or add --stop-runs.");
-    if (result.reason === "not-installed") tidy(places, false);
-    return 1;
-  }
+  if (!result.ok) return refused(places, result.reason, result.item);
+  for (const path of removeGenerated(places)) say("Removed generated folder " + path);
   const { stage, remainingPaths, retainedReports } = result.uninstall;
   tidy(places, remove && retainedReports.length === 0);
   say(stage === "complete" ? "Orchestra was removed." : "Removed with items needing attention.");
@@ -113,12 +158,14 @@ async function runStatus(places: Places) {
   return 0;
 }
 
-async function runBuild(places: Places) {
-  const [mine] = (await installDeps(places).host()).registrations;
-  if (!mine) return say("Install Orchestra first.") ?? 1;
-  const script = join(places.root, "versions", mine.version, "interface", "build.mjs");
-  const line = 'node "' + script + '" --t3 ' + places.hostVersion;
-  return spawnSync(line, { stdio: "inherit", shell: true }).status ?? 1;
+function busy(places: Places) {
+  return "Another Orchestra setup is running. If none is, delete " + lockFile(places) + ".";
+}
+
+async function alone(places: Places, work: () => Promise<number>) {
+  const code = await withLifecycle(uninstallDeps(places), "setup", work, undefined);
+  if (code !== 0) sweep(places);
+  return code ?? say(busy(places)) ?? 1;
 }
 
 async function main() {
@@ -126,8 +173,8 @@ async function main() {
   if (typeof places === "string") return say(places) ?? 2;
   if (flags.has("--uninstall")) return runUninstall(places);
   if (flags.has("--status")) return runStatus(places);
-  if (flags.has("--build-interface")) return runBuild(places);
-  return runInstall(places);
+  if (flags.has("--build-interface")) return alone(places, () => runBuild(places));
+  return alone(places, () => runInstall(places));
 }
 
 async function finish(code: number) {

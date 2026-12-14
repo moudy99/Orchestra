@@ -13,3 +13,7 @@ export function requestReader(folder: string) {
     return request;
   };
 }
+
+export function now() {
+  return Date.now();
+}

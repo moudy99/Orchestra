@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fullTeam } from "../src/adapters/template.ts";
 import { defineFullTeam, workflowName } from "../src/adapters/t3/full-team.ts";
-import { resolveCommit } from "../src/adapters/git/head.ts";
+import { containsCommit, resolveCommit } from "../src/adapters/git/head.ts";
 import { requestReader } from "../src/adapters/t3/requests.ts";
 import type { Fields, Flow, Op, Payload, Runtime } from "../src/adapters/t3/runtime.ts";
 
@@ -41,31 +41,33 @@ function fakeSchema(): Runtime["Schema"] {
   };
 }
 
-function host(script: Script, answers: unknown[]) {
+function host(script: Script, answers: unknown[], journal = new Map<string, unknown>()) {
   const calls: Call[] = [];
   const last = { head: "" };
   const asks: Call[] = [];
-  const reply = (name: string, options: Fields) => {
-    calls.push({ name, options });
-    if (!(name in script)) throw Error("Unexpected agent " + name);
-    const value = script[name] as { head?: string } | null;
-    if (name.startsWith("implement-") && value?.head) last.head = value.head;
-    return value;
-  };
-  const agent = (name: string, options: Fields) =>
+  const seen = new Set<string>();
+  const once = <A>(name: string, make: () => A): Op<A> =>
     op(() => {
-      const value = reply(name, options);
-      if (value instanceof Error) throw value;
-      return { value, thread: { id: name } };
+      if (seen.has(name)) throw Error("Duplicate journal key " + name);
+      seen.add(name);
+      if (!journal.has(name)) journal.set(name, make());
+      const value = journal.get(name) as A;
+      const head = (value as { value?: { head?: string } } | null)?.value?.head;
+      if (name.startsWith("implement-") && head) last.head = head;
+      return value;
     });
   const attempt = (name: string, options: Fields) =>
-    op(() => {
-      const value = reply(name, options);
-      if (value instanceof Error) return { outcome: "failed" as const, reason: value.message };
-      return { outcome: "done" as const, value, thread: { id: name } };
+    once(name, () => {
+      calls.push({ name, options });
+      if (!(name in script)) throw Error("Unexpected agent " + name);
+      const value = script[name];
+      const thread = { id: name };
+      if (value instanceof Error)
+        return { outcome: "failed" as const, reason: value.message, thread };
+      return { outcome: "done" as const, value, thread };
     });
   const ask = (name: string, options: Fields) =>
-    op(() => {
+    once(name, () => {
       asks.push({ name, options });
       if (!answers.length) throw Error("Unexpected question " + name);
       return answers.shift();
@@ -77,8 +79,8 @@ function host(script: Script, answers: unknown[]) {
   const rt: Runtime = {
     T3: {
       workflow: (name, options, body) => ({ name, options, body }),
-      step: (_name, _options, effect) => op(() => drain(effect as Op<unknown>)),
-      agent: Object.assign(agent, { try: attempt }),
+      step: (name, _options, effect) => once(name, () => drain(effect as Op<unknown>)),
+      agent: { try: attempt },
       ask,
       title: () => op(() => undefined),
       stop,
@@ -91,25 +93,34 @@ function host(script: Script, answers: unknown[]) {
     Schema: fakeSchema(),
     Option: { isNone: (option) => option === none },
   };
-  return { rt, calls, asks, last };
+  return { rt, calls, asks, last, journal };
 }
 
 type Tip = (head: string, calls: number) => string;
+type Extras = Readonly<{
+  tip?: Tip;
+  base?: string;
+  journal?: Map<string, unknown>;
+  minutesPerTick?: number;
+  contains?: boolean;
+}>;
 
 function start(
   script: Script,
   answers: unknown[],
   payload: Partial<Payload> = {},
-  tip: Tip = (head) => head,
-  base = "b0",
+  extras: Extras = {},
 ) {
-  const fake = host(script, answers);
+  const { tip = (head: string) => head, base = "b0", minutesPerTick = 0 } = extras;
+  const fake = host(script, answers, extras.journal);
   const input = { project: "p1", request: "Add a greeting", requirements: "R1 greet", ...payload };
   const read = (ticket: string) => ({ ...input, request: input.request + " " + ticket });
-  let tips = 0;
+  const count = { tips: 0, ticks: 0 };
   const commit = (_root: string, ref: string) =>
-    ref.startsWith("refs/heads/") ? tip(fake.last.head, ++tips) : base;
-  const flow = defineFullTeam(fake.rt, fullTeam, { read, commit }) as {
+    ref.startsWith("refs/heads/") ? tip(fake.last.head, ++count.tips) : base;
+  const contains = () => extras.contains ?? true;
+  const now = () => count.ticks++ * minutesPerTick * 60_000;
+  const flow = defineFullTeam(fake.rt, fullTeam, { read, commit, contains, now }) as {
     name: string;
     options: Fields;
     body: Body;
@@ -121,7 +132,10 @@ function start(
   return { ...fake, flow, result, names, briefOf, optionsOf };
 }
 
-const pick = (choice: string, reason?: string) => ({ value: { choice, reason } });
+const pick = (choice: string, reason?: string) => ({
+  value: { choice, reason, answeredBySession: "session-1" },
+});
+const located = "Branch orchestra/run-1abcdefg\\. Head ";
 const branch = "orchestra/run-1abcdefg";
 const finding = { id: "R1", title: "Missing null check", evidence: "e", location: "a.ts:1" };
 const bug = { id: "BUG-1", title: "Crash on empty name", reproduction: "r", evidence: "e" };
@@ -148,8 +162,10 @@ function tests(visit: number, head: string, bugs: unknown[] = []): Script {
   };
 }
 
-const closing: Script = { "report-1": { report: "# Done" } };
-const clean = (): Script => ({ ...build(1, "c1"), ...tests(1, "c1"), ...closing });
+const closing = (head = "c1"): Script => ({ "report-1": { head, report: "# Done" } });
+const clean = (): Script => ({ ...build(1, "c1"), ...tests(1, "c1"), ...closing() });
+const both = (verdict: string) =>
+  ["functional:BUG-1", "regression:BUG-1"].map((id) => ({ id, verdict, rationale: "r" }));
 
 test("registers the durable workflow with a payload contract and question kinds", () => {
   const { flow } = start({}, []);
@@ -206,11 +222,12 @@ test("binds the scope question to the requirements revision it shows", () => {
   const run = start(clean(), [pick("approve")]);
   run.result();
   const [scope] = run.asks;
-  const data = scope.options.data as { revision: string; requirements: string };
+  const data = scope.options.data as { revision: string; body: string };
   assert.equal(scope.options.kind, "scope");
-  assert.equal(data.requirements, "R1 greet");
+  assert.equal(data.body, "R1 greet");
   assert.match(data.revision, /^[0-9a-f]{64}$/);
   assert.ok(String(scope.options.title).includes(data.revision.slice(0, 8)));
+  assert.equal(scope.name, "confirm-1-" + data.revision.slice(0, 8));
 });
 
 test("does no work before approval and stops when the user declines or stays silent", () => {
@@ -230,9 +247,8 @@ test("drafts requirements with the analyst when none are supplied", () => {
   const run = start(script, [pick("approve")], { requirements: undefined });
   run.result();
   assert.equal(run.names()[0], "interview-1");
-  const data = run.asks[0].options.data as { requirements: string; openQuestions: string[] };
-  assert.equal(data.requirements, "A1 hello");
-  assert.deepEqual(data.openQuestions, ["tone?"]);
+  const data = run.asks[0].options.data as { body: string };
+  assert.equal(data.body, "A1 hello\n\n## Open questions\n\n- tone?");
   assert.match(run.briefOf("plan-1"), /A1 hello/);
 });
 
@@ -245,10 +261,10 @@ test("sends revision feedback to the analyst and asks again about the new revisi
   run.result();
   assert.equal(run.names()[0], "interview-2");
   assert.match(run.briefOf("interview-2"), /be polite/);
-  assert.deepEqual(
-    run.asks.map((ask) => ask.name),
-    ["confirm-1", "confirm-2"],
-  );
+  const [one, two] = run.asks.map((ask) => ask.name);
+  assert.match(one, /^confirm-1-[0-9a-f]{8}$/);
+  assert.match(two, /^confirm-2-[0-9a-f]{8}$/);
+  assert.notEqual(one.slice(-8), two.slice(-8));
   const [first, second] = run.asks.map(
     (ask) => (ask.options.data as { revision: string }).revision,
   );
@@ -262,7 +278,7 @@ test("routes a finding scored above five back through plan, implement and review
     "score-1": { head: "c1", decisions: [{ id: "R1", score: 8, reason: "crash" }] },
     ...build(2, "c2"),
     ...tests(1, "c2"),
-    ...closing,
+    ...closing("c2"),
   };
   const run = start(script, [pick("approve")]);
   const outcome = run.result();
@@ -281,7 +297,7 @@ test("keeps a finding scored five or below advisory", () => {
     ...build(1, "c1", [finding]),
     "score-1": { head: "c1", decisions: [{ id: "R1", score: 5, reason: "style" }] },
     ...tests(1, "c1"),
-    ...closing,
+    ...closing(),
   };
   const run = start(script, [pick("approve")]);
   assert.equal(run.result().reviewCorrections, 0);
@@ -299,7 +315,7 @@ test("retries a stale review once with the reason, then stops", () => {
   assert.doesNotMatch(recovered.briefOf("report-1"), /previous result was rejected/);
   const twice = { ...clean(), "review-1": stale, "review-1-try2": stale };
   const stuck = start(twice, [pick("approve"), pick("stop")]);
-  assert.throws(stuck.result, /Stopped at review: stale review\. Head c1/);
+  assert.throws(stuck.result, RegExp("Stopped at review: stale review\\. " + located + "c1"));
   assert.ok(!stuck.names().includes("report-1"));
   assert.equal(stuck.asks[1].name, "review-1-try2-paused");
   assert.equal(stuck.asks[1].options.kind, "paused");
@@ -307,7 +323,7 @@ test("retries a stale review once with the reason, then stops", () => {
 });
 
 test("rejects scores that are out of range or do not cover every finding", () => {
-  const base = { ...build(1, "c1", [finding]), ...tests(1, "c1"), ...closing };
+  const base = { ...build(1, "c1", [finding]), ...tests(1, "c1"), ...closing() };
   const wild = { head: "c1", decisions: [{ id: "R1", score: 11, reason: "x" }] };
   const range = start({ ...base, "score-1": wild, "score-1-try2": wild }, [pick("approve"), none]);
   assert.throws(range.result, /score out of range/);
@@ -330,23 +346,27 @@ test("stops at the correction limit for one issue instead of looping", () => {
     "score-3": scored("c3"),
   };
   const run = start(script, [pick("approve")]);
-  assert.throws(run.result, /Stopped at score: issue limit\. Open issues: R1\. Head c3/);
+  assert.throws(
+    run.result,
+    RegExp("Stopped at score: issue limit\\. Open issues: R1\\. " + located + "c3"),
+  );
 });
 
 test("corrects a valid bug and retests the new commit with every tester", () => {
   const script = {
     ...build(1, "c1"),
     ...tests(1, "c1", [bug]),
-    "validate-1": { head: "c1", decisions: [{ id: "BUG-1", verdict: "valid", rationale: "r" }] },
+    "validate-1": { head: "c1", decisions: both("valid") },
     ...build(2, "c2"),
     ...tests(2, "c2"),
-    ...closing,
+    ...closing("c2"),
   };
   const run = start(script, [pick("approve")]);
   assert.equal(run.result().head, "c2");
   assert.match(run.briefOf("implement-2"), /Crash on empty name/);
-  assert.match(run.briefOf("validate-1"), /BUG-1/);
-  assert.equal(run.briefOf("validate-1").split('"id":"BUG-1"').length, 2);
+  assert.equal(run.briefOf("validate-1").split('"id":"functional:BUG-1"').length, 2);
+  assert.equal(run.briefOf("validate-1").split('"id":"regression:BUG-1"').length, 2);
+  assert.match(run.briefOf("test-2-ux"), /functional:BUG-1/);
   assert.equal(run.names().filter((name) => name.startsWith("test-2-")).length, 3);
 });
 
@@ -354,45 +374,51 @@ test("asks the user when bug evidence is inconclusive", () => {
   const script = {
     ...build(1, "c1"),
     ...tests(1, "c1", [bug]),
-    "validate-1": {
-      head: "c1",
-      decisions: [{ id: "BUG-1", verdict: "inconclusive", rationale: "r" }],
-    },
-    ...closing,
+    "validate-1": { head: "c1", decisions: both("inconclusive") },
+    ...closing(),
   };
   const dismissed = start(script, [pick("approve"), pick("invalid")]);
   assert.equal(dismissed.result().head, "c1");
   assert.equal(dismissed.asks[1].name, "validate-1-evidence");
   assert.equal(dismissed.asks[1].options.kind, "evidence");
+  const shown = (dismissed.asks[1].options.data as { body: string }).body;
+  assert.match(shown, /### functional:BUG-1 · Crash on empty name\n\nr\n\ne/);
+  assert.match(dismissed.briefOf("report-1"), /"userRuling":"invalid"/);
   const open = start(script, [pick("approve"), pick("stop")]);
-  assert.throws(open.result, /bug evidence unresolved: BUG-1/);
+  assert.throws(open.result, /bug evidence unresolved: functional:BUG-1, regression:BUG-1/);
 });
 
-test("stops when a tester did not complete its coverage", () => {
-  const script = { ...clean(), "test-1-ux": tested("c1", [], false) };
+const retest = (attempt: number, ux: unknown): Script => ({
+  ["test-1-try" + attempt + "-functional"]: tested("c1"),
+  ["test-1-try" + attempt + "-ux"]: ux,
+  ["test-1-try" + attempt + "-regression"]: tested("c1"),
+});
+
+test("retries incomplete tester coverage once with the reason, then asks", () => {
+  const blocked = tested("c1", [], false);
+  const script = { ...clean(), "test-1-ux": blocked, ...retest(2, blocked) };
   const run = start(script, [pick("approve"), pick("stop")]);
   assert.throws(run.result, /incomplete test coverage: ux/);
+  assert.match(run.briefOf("test-1-try2-ux"), /previous result was rejected/);
+  assert.match(run.briefOf("test-1-try2-ux"), /incomplete test coverage: ux/);
+  assert.equal(run.asks[1].name, "test-1-try2-paused");
   assert.ok(!run.names().includes("report-1"));
 });
 
 test("lets the user retry a paused step as often as needed", () => {
   const blocked = tested("c1", [], false);
-  const again = (attempt: number, ux: unknown) => ({
-    ["test-1-try" + attempt + "-functional"]: tested("c1"),
-    ["test-1-try" + attempt + "-ux"]: ux,
-    ["test-1-try" + attempt + "-regression"]: tested("c1"),
-  });
   const script = {
     ...clean(),
     "test-1-ux": blocked,
-    ...again(2, blocked),
-    ...again(3, tested("c1")),
+    ...retest(2, blocked),
+    ...retest(3, blocked),
+    ...retest(4, tested("c1")),
   };
   const run = start(script, [pick("approve"), pick("retry"), pick("retry")]);
   assert.equal(run.result().head, "c1");
   assert.deepEqual(
-    run.asks.map((ask) => ask.name),
-    ["confirm-1", "test-1-paused", "test-1-try2-paused"],
+    run.asks.slice(1).map((ask) => ask.name),
+    ["test-1-try2-paused", "test-1-try3-paused"],
   );
   assert.equal(new Set(run.names()).size, run.names().length);
 });
@@ -453,10 +479,11 @@ test("keeps approval wording out of the analyst's draft", () => {
 
 test("accepts only a commit that is the tip of the reported branch", () => {
   const script = { ...clean(), "implement-1-try2": { head: "c1", branch, summary: "s" } };
-  const missing = start(script, [pick("approve")], {}, (head, calls) => (calls === 1 ? "" : head));
+  const once: Tip = (head, calls) => (calls === 1 ? "" : head);
+  const missing = start(script, [pick("approve")], {}, { tip: once });
   assert.equal(missing.result().head, "c1");
   assert.match(missing.briefOf("implement-1-try2"), /not the tip of branch orchestra/);
-  const never = start(script, [pick("approve"), pick("stop")], {}, () => "");
+  const never = start(script, [pick("approve"), pick("stop")], {}, { tip: () => "" });
   assert.throws(never.result, /Stopped at implement: the reported commit is not the tip/);
   assert.ok(!never.names().includes("review-1"));
 });
@@ -487,6 +514,13 @@ test("resolves only real commits and refuses unsafe ref names", async () => {
   for (const ref of ["refs/heads/missing", "--upload-pack=x", "main..main", "main x", "", "@{-1}"])
     assert.equal(resolveCommit(root, ref), "");
   assert.equal(resolveCommit(join(root, "nowhere"), "HEAD"), "");
+  writeFileSync(join(root, "a.txt"), "b");
+  git("commit", "-q", "-am", "second");
+  const next = git("rev-parse", "HEAD").trim();
+  assert.equal(containsCommit(root, head, "refs/heads/main"), true);
+  assert.equal(containsCommit(root, next, head), false);
+  assert.equal(containsCommit(root, "HEAD", "refs/heads/main"), false);
+  assert.equal(containsCommit(root, head, "--all"), false);
 });
 
 const models = {
@@ -515,13 +549,15 @@ test("falls back to the alternate model only for capacity errors", () => {
   run.result();
   assert.deepEqual(run.optionsOf("plan-1").model, models.reasoning);
   assert.deepEqual(run.optionsOf("plan-1-alt1").model, alternate);
-  const broken = start({ ...clean(), "plan-1": Error("tool crashed") }, [pick("approve")], bound);
-  assert.throws(broken.result, /planner failed: tool crashed/);
+  const crashed = { ...clean(), "plan-1": Error("tool crashed") };
+  const broken = start(crashed, [pick("approve"), pick("stop")], bound);
+  assert.throws(broken.result, /Stopped at plan: planner failed: tool crashed/);
   assert.ok(!broken.names().includes("plan-1-alt1"));
+  assert.equal(broken.asks[1].name, "plan-1-paused");
 });
 
 test("stops before asking anything when the project has no commit", () => {
-  const run = start(clean(), [], {}, undefined, "");
+  const run = start(clean(), [], {}, { base: "" });
   assert.throws(run.result, /no commit to start from/);
   assert.deepEqual([run.asks.length, run.names().length], [0, 0]);
 });
@@ -531,20 +567,171 @@ test("isolates the change in a worktree when a base ref is given", () => {
   run.result();
   assert.deepEqual(run.optionsOf("implement-1").workspace, { type: "worktree", baseRef: "main" });
   assert.deepEqual(run.optionsOf("test-1-ux").workspace, { type: "worktree", baseRef: branch });
-  assert.equal(run.optionsOf("review-1").runtimeMode, "full-access");
+  for (const name of ["implement-1", "test-1-ux"])
+    assert.equal(run.optionsOf(name).runtimeMode, "full-access");
+  for (const name of ["plan-1", "review-1", "report-1"])
+    assert.equal(run.optionsOf(name).runtimeMode, undefined);
   assert.equal(run.optionsOf("plan-1").workspace, undefined);
   assert.match(run.briefOf("plan-1"), /your folder may be on another branch/);
   assert.match(run.briefOf("review-1"), /Do not switch branches/);
   assert.doesNotMatch(run.briefOf("implement-1"), /your folder may be on another branch/);
 });
 
-test("replays to the same journal keys for the same recorded results", () => {
-  const script = { ...build(1, "c1", [finding]), ...build(2, "c2"), ...tests(1, "c2"), ...closing };
-  const scored = { "score-1": { head: "c1", decisions: [{ id: "R1", score: 8, reason: "x" }] } };
-  const first = start({ ...script, ...scored }, [pick("approve")]);
-  const second = start({ ...script, ...scored }, [pick("approve")]);
-  first.result();
-  second.result();
-  assert.deepEqual(first.names(), second.names());
-  assert.equal(new Set(first.names()).size, first.names().length);
+test("replays a run from any point of its journal without repeating recorded work", () => {
+  const script = {
+    ...build(1, "c1", [finding]),
+    "score-1": { head: "c1", decisions: [{ id: "R1", score: 8, reason: "x" }] },
+    ...build(2, "c2"),
+    ...tests(1, "c2"),
+    ...closing("c2"),
+  };
+  const first = start(script, [pick("approve")]);
+  const outcome = first.result();
+  const recorded = [...first.journal];
+  assert.ok(recorded.length > first.names().length);
+  for (let kept = 0; kept <= recorded.length; kept++) {
+    const journal = new Map(recorded.slice(0, kept));
+    const answered = [...journal.keys()].some((name) => name.startsWith("confirm-"));
+    const remaining = first.names().filter((name) => !journal.has(name));
+    const again = start(script, answered ? [] : [pick("approve")], {}, { journal });
+    assert.deepEqual(again.result(), outcome);
+    assert.deepEqual(again.names(), remaining);
+    assert.deepEqual([...journal.keys()], [...first.journal.keys()]);
+  }
+});
+
+test("counts approval only from the T3 Code app and never from a tool or agent", () => {
+  const byTool = { value: { choice: "approve" } };
+  const run = start(clean(), [byTool, pick("stop")]);
+  assert.throws(run.result, /confirm: approval must be given by the user in the T3 Code app/);
+  assert.deepEqual(run.names(), []);
+  const later = start(clean(), [byTool, pick("retry"), pick("approve")]);
+  assert.equal(later.result().head, "c1");
+  assert.match(later.asks[2].name, /^confirm-1-try2-[0-9a-f]{8}$/);
+});
+
+test("asks the analyst again when it returns no requirements", () => {
+  const script = {
+    ...clean(),
+    "interview-1": { requirements: " ", openQuestions: [] },
+    "interview-1-try2": { requirements: "A1", openQuestions: [] },
+  };
+  const run = start(script, [pick("approve")], { requirements: undefined });
+  run.result();
+  assert.match(run.briefOf("interview-1-try2"), /returned no requirements/);
+  assert.equal((run.asks[0].options.data as { body: string }).body, "A1");
+});
+
+test("accepts only the run branch, and only when it contains the starting commit", () => {
+  const elsewhere = { head: "c1", branch: "main", summary: "s" };
+  const again = { "implement-1-try2": build(1, "c1")["implement-1"] };
+  const moved = start({ ...clean(), "implement-1": elsewhere, ...again }, [pick("approve")]);
+  assert.equal(moved.result().branch, branch);
+  assert.match(moved.briefOf("implement-1-try2"), /did not work on branch orchestra/);
+  const answers = [pick("approve"), pick("stop")];
+  const unrelated = start({ ...clean(), ...again }, answers, {}, { contains: false });
+  assert.throws(unrelated.result, /does not contain the starting commit/);
+  assert.ok(!unrelated.names().includes("review-1"));
+});
+
+test("pauses instead of switching models when the implementer fails, and keeps its thread", () => {
+  const alternate = { instanceId: "codex", model: "other" };
+  const script = {
+    ...clean(),
+    "implement-1": Error("429 rate limit exceeded"),
+    "implement-1-try2": build(1, "c1")["implement-1"],
+  };
+  const run = start(script, [pick("approve"), pick("retry")], { models: { ...models, alternate } });
+  assert.equal(run.result().head, "c1");
+  assert.ok(!run.names().includes("implement-1-alt1"));
+  assert.equal(run.asks[1].name, "implement-1-paused");
+  assert.deepEqual(run.optionsOf("implement-1-try2").thread, { id: "implement-1" });
+  assert.match(run.briefOf("implement-1-try2"), /implementer failed: 429 rate limit/);
+});
+
+test("gives a tester the alternate model on a capacity error", () => {
+  const alternate = { instanceId: "codex", model: "other" };
+  const script = {
+    ...clean(),
+    "test-1-ux": Error("usage limit reached"),
+    "test-1-ux-alt1": tested("c1"),
+  };
+  const run = start(script, [pick("approve")], { models: { ...models, alternate } });
+  assert.equal(run.result().head, "c1");
+  assert.deepEqual(run.optionsOf("test-1-ux").model, models.testing);
+  assert.deepEqual(run.optionsOf("test-1-ux-alt1").model, alternate);
+  const crashed = { ...clean(), "test-1-ux": Error("tool crashed") };
+  const broken = start(crashed, [pick("approve"), pick("stop")], { models });
+  assert.throws(broken.result, /Stopped at test: ux failed: tool crashed/);
+});
+
+test("keeps two testers' different defects apart when they pick the same ID", () => {
+  const other = { ...bug, title: "Wrong colour" };
+  const ids = ["functional:BUG-1", "ux:BUG-1"];
+  const script = {
+    ...clean(),
+    "test-1-functional": tested("c1", [bug]),
+    "test-1-ux": tested("c1", [other]),
+    "validate-1": {
+      head: "c1",
+      decisions: ids.map((id) => ({ id, verdict: "invalid", rationale: "r" })),
+    },
+  };
+  const run = start(script, [pick("approve")]);
+  run.result();
+  assert.match(run.briefOf("validate-1"), /"id":"functional:BUG-1","title":"Crash on empty name"/);
+  assert.match(run.briefOf("validate-1"), /"id":"ux:BUG-1","title":"Wrong colour"/);
+});
+
+test("drops a rejected result so that it reaches neither the user nor the report", () => {
+  const scored = (head: string, score: number) => ({
+    head,
+    decisions: [{ id: "R1", score, reason: "x" }],
+  });
+  const rescored = {
+    ...build(1, "c1", [finding]),
+    "score-1": scored("old", 9),
+    "score-1-try2": scored("c1", 3),
+    ...tests(1, "c1"),
+    ...closing(),
+  };
+  const run = start(rescored, [pick("approve")]);
+  run.result();
+  assert.equal(run.briefOf("report-1").split('"gate":"review"').length, 2);
+  assert.match(run.briefOf("report-1"), /"score":3/);
+  const stale = { head: "old", decisions: both("inconclusive") };
+  const unsure = {
+    ...build(1, "c1"),
+    ...tests(1, "c1", [bug]),
+    "validate-1": stale,
+    "validate-1-try2": stale,
+  };
+  const quiet = start(unsure, [pick("approve"), pick("stop")]);
+  assert.throws(quiet.result, /stale or incomplete decisions/);
+  assert.deepEqual(
+    quiet.asks.map((ask) => ask.options.kind),
+    ["scope", "paused"],
+  );
+});
+
+test("reports only the tested commit and stops when the branch moved", () => {
+  const script = {
+    ...clean(),
+    "report-1": { head: "old", report: "# Old" },
+    "report-1-try2": { head: "c1", report: "# Done" },
+  };
+  const run = start(script, [pick("approve")]);
+  assert.equal(run.result().report, "# Done");
+  const tip: Tip = (head, calls) => (calls === 1 ? head : "c9");
+  const moved = start(clean(), [pick("approve"), pick("stop")], {}, { tip });
+  assert.throws(moved.result, /Stopped at report: branch orchestra\/run-1abcdefg moved after/);
+  assert.ok(!moved.names().includes("report-1"));
+});
+
+test("ends the run when the agents' working time passes the limit", () => {
+  const run = start(clean(), [pick("approve")], {}, { minutesPerTick: 100 });
+  assert.throws(run.result, RegExp("Stopped at review: run time limit\\. " + located + "c1"));
+  assert.deepEqual(run.names(), ["plan-1", "implement-1"]);
+  const idle = start(clean(), [pick("approve")], { requirements: "R1 greet" });
+  assert.equal(idle.result().head, "c1");
 });

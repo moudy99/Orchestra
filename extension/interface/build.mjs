@@ -44,7 +44,7 @@ function capture(command, args) {
 
 function hostVersion() {
   const launcher = '"' + join(homedir(), ".t3", "bin", "t3.cmd") + '"';
-  return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+/) ?? [""])[0];
+  return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+\S*/) ?? [""])[0];
 }
 
 function insertOnce(text, anchor, addition, before) {
@@ -99,16 +99,19 @@ function publish(work, out, version) {
 
 const root = resolve(here, "..", "..", "..");
 const version = option("t3", hostVersion());
-if (!/^\d+\.\d+\.\d+$/.test(version)) fail("could not read the installed T3 Code version");
+if (!/^\d+\.\d+\.\d+$/.test(version))
+  fail("T3 Code " + (version || "of an unknown version") + " is not a release this build supports");
+const kept = process.argv.includes("--work");
 const work = resolve(option("work", join(root, "build", "t3code-" + version)));
 const out = resolve(option("out", join(root, "interface", version)));
 const entry = resolve(option("entry", join(here, "..", "entry.md")));
 
+if (!kept) rmSync(work, { recursive: true, force: true });
 fetchSource(work, version);
 addButton(work, entry);
 build(work);
 publish(work, out, version);
-if (!process.argv.includes("--work")) rmSync(work, { recursive: true, force: true });
+if (!kept) rmSync(work, { recursive: true, force: true });
 console.log("\nThe Orchestra interface for T3 Code " + version + " is ready.");
 console.log(
   "In T3 Code choose View > Use Custom Frontend, paste this folder and choose Trust and Use:",
