@@ -48,4 +48,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [024-deliver-changes](024-deliver-changes/spec.md) · Isolate, verify and review a change · W08a–W09a · [Merged, T023 open](024-deliver-changes/progress.md)
 - [025-complete-runs](025-complete-runs/spec.md) · Complete a Full Team run and rebuild its view · W09b, W12b · [Implemented offline, views in review](025-complete-runs/progress.md)
 - [026-define-teams](026-define-teams/spec.md) · Version, compile and manage team definitions · W10a–W11a · [Implemented offline, library view waits for 001](026-define-teams/progress.md)
-- [027-author-teams](027-author-teams/spec.md) · Exchange teams and edit agents and routes · W11a–W11b · implementation pending
+- [027-author-teams](027-author-teams/spec.md) · Exchange teams and edit agents and routes · W11a–W11b · [Implemented offline, designer views wait for 001](027-author-teams/progress.md)

@@ -3,7 +3,12 @@ import { canonical } from "./canonical.ts";
 export type Permission = "read-only" | "isolated-test" | "edit-and-commit";
 export type ModelChoice = Readonly<{ primary: string; fallbacks: readonly string[] }>;
 export type Binding = Readonly<{ provider: string; model: string }>;
-export type Asset = Readonly<{ id: string; path: string; text: string }>;
+export type Asset = Readonly<{ id: string; path: string; text: string; requires?: Permission }>;
+export const permissionRank: Readonly<Record<Permission, number>> = {
+  "read-only": 0,
+  "isolated-test": 1,
+  "edit-and-commit": 2,
+};
 export type Role = Readonly<{
   id: string;
   name: string;
@@ -112,6 +117,8 @@ const messages = {
     "Asset paths must be relative, stay inside the workflow folder and avoid device names.",
   "ambiguous-path": "Another asset already uses this path, ignoring letter case.",
   "unsupported-schema": "Only workflow schema 2 is supported.",
+  "skill-exceeds-role": "This skill needs more access than its role allows.",
+  "duplicate-binding": "This alternate uses the same provider and model as an earlier candidate.",
 } as const;
 
 export function issue(code: keyof typeof messages, path: string): Diagnostic {
@@ -130,22 +137,31 @@ function duplicates(ids: readonly string[], path: (index: number) => string) {
 function checkModel(doc: WorkflowDocument, model: ModelChoice, path: string) {
   const slots = [model.primary, ...model.fallbacks];
   const found = duplicates(slots, (i) => path + (i ? "/fallbacks/" + (i - 1) : "/primary"));
+  const bound = new Set<string>();
   slots.forEach((slot, i) => {
-    if (Object.hasOwn(doc.modelSlots, slot)) return;
     const at = path + (i ? "/fallbacks/" + (i - 1) : "/primary");
-    found.push(issue("unknown-slot", at));
+    if (!Object.hasOwn(doc.modelSlots, slot)) return void found.push(issue("unknown-slot", at));
+    const binding = doc.modelSlots[slot];
+    if (!binding) return;
+    const pair = canonical([binding.provider, binding.model]);
+    if (bound.has(pair)) found.push(issue("duplicate-binding", at));
+    bound.add(pair);
   });
   return found;
 }
 
-function checkRoles(doc: WorkflowDocument, assets: ReadonlySet<string>) {
+function checkRoles(doc: WorkflowDocument) {
+  const assets = new Map(doc.assets.map((asset) => [asset.id, asset]));
   return doc.roles.flatMap((role, r) => {
     const at = "/roles/" + r;
     const found = [...checkModel(doc, role.model, at + "/model")];
     if (!assets.has(role.prompt)) found.push(issue("missing-asset", at + "/prompt"));
     found.push(...duplicates(role.skills, (i) => at + "/skills/" + i));
     role.skills.forEach((skill, i) => {
-      if (!assets.has(skill)) found.push(issue("missing-asset", at + "/skills/" + i));
+      const asset = assets.get(skill);
+      if (!asset) found.push(issue("missing-asset", at + "/skills/" + i));
+      else if (permissionRank[asset.requires ?? "read-only"] > permissionRank[role.permission])
+        found.push(issue("skill-exceeds-role", at + "/skills/" + i));
     });
     return found;
   });
@@ -214,13 +230,7 @@ function identityIssues(doc: WorkflowDocument) {
 
 export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
   if ((doc.schemaVersion as number) !== 2) return [issue("unsupported-schema", "/schemaVersion")];
-  const assets = new Set(doc.assets.map((asset) => asset.id));
-  return [
-    ...identityIssues(doc),
-    ...checkPaths(doc),
-    ...checkRoles(doc, assets),
-    ...checkAssignments(doc),
-  ];
+  return [...identityIssues(doc), ...checkPaths(doc), ...checkRoles(doc), ...checkAssignments(doc)];
 }
 
 function sortedRecord<T, V>(items: readonly T[], key: (item: T) => string, value: (item: T) => V) {
