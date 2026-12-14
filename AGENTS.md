@@ -65,3 +65,5 @@ Use `orchestra-t3` for host interfaces, `orchestra-workflow` for template and ru
 ## One spec per branch and PR
 
 Use [the contribution rules](CONTRIBUTING.md). Start each new spec on its own numbered branch with a matching directory and a dedicated PR. Document each step in progress.md. Keep the [documentation index](docs/README.md), [spec register](specs/README.md) and handoff current. Run npm run check before publishing. No feature work directly on main.
+
+Before every push, run a review subagent on the finished change and resolve its findings, as described in [the local review steps](docs/PR_REVIEW.md#current-status-automated-review-paused). The automated GitHub reviewer is paused, so this local review is the only review gate.

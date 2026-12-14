@@ -2,6 +2,21 @@
 
 [Documentation index](README.md) · [Spec 003](../specs/003-pr-review/spec.md) · [Validation](../.github/workflows/check.yml) · [Reviewer](../.github/workflows/review-agent.yml) · [Publisher](../.github/workflows/review.yml)
 
+## Current status: automated review paused
+
+Since 2026-12-14 the GitHub reviewer is paused at the owner's request. The **Reviewer agent** workflow is disabled, and `Orchestra / published review` is no longer a required check on main. Validation still runs. PRs need `verify (ubuntu-latest)`, `verify (windows-latest)` and `scope`. Auto-merge and the implementer only run from the disabled workflow, so neither runs now. With authorization, the author merges with `gh pr merge --rebase` once those checks pass and the local review below is resolved: every valid finding fixed and every rejected one recorded. Keep `REVIEW_BOOTSTRAP_SHA` unset, because the Validation `bootstrap` job still calls the reviewer when it matches a PR head.
+
+**Local review before every push.** When the code is complete, and before pushing it, run a review subagent on the change. It must not inherit the author's conclusions. In Claude Code use the `Agent` tool; in Codex use a spawned agent.
+1. Give it the diff against `origin/main`, the active spec, its contract and data model, and the [review skill](../.agents/skills/orchestra-review/SKILL.md) checklist. Add races, replays, error paths and tests that do not drive the real path.
+2. Ask for findings with severity, file, line and a concrete failure scenario.
+3. Verify each finding against the code. Fix the valid ones and add a failing-first test where behavior changes.
+4. Record the review and each rejected finding with its reason as one row in the spec's `progress.md`, or in the PR description when the change has no spec.
+5. Run `npm run check`, then push.
+
+**To resume** the automated reviewer, enable the workflow (`gh workflow enable "Reviewer agent"`), add `Orchestra / published review` back to the main ruleset, and rerun Validation on open PRs. Check `AUTO_MERGE_ENABLED` and `IMPLEMENTER_ENABLED` first, because enabling the workflow restores both.
+
+The sections below describe the reviewer while it is active.
+
 ## Contributor skills
 
 | Question | Codex | Claude Code |
@@ -35,7 +50,7 @@ Leave `REVIEW_TIMEOUT_MINUTES` unset for GitHub runner limits. An optional posit
 
 ## Merge requirements
 
-Require a PR and Actions checks `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review` on main. MEDIUM or higher blocks. LOW, SUGGESTION or no findings permit **WE CAN MERGE NOW**.
+While the reviewer is active, require a PR and Actions checks `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review` on main. While it is paused, the first three suffice (see Current status). MEDIUM or higher blocks. LOW, SUGGESTION or no findings permit **WE CAN MERGE NOW**.
 
 `AUTO_MERGE_ENABLED=true` enables [rebase](../.github/workflows/merge.yml) for non-draft owner PRs within this repository targeting main. Apply `agent:paused` before review. GitHub pins the head. Label and review changes after the final check cannot recall a merge. To resume, remove the label and rerun Validation.
 

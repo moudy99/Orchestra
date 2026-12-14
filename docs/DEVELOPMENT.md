@@ -49,7 +49,7 @@ Also available in both are `speckit-checklist`, `speckit-converge` and `speckit-
 - To move a spec onto main, create a branch from `origin/main` and cherry-pick only that spec's own commits. Resolve code conflicts by keeping both sides' intent, then run `npm run check`. Confirm that no `<<<<<<<` markers remain in any commit.
 - `docs/HANDOFF.md` and `specs/README.md` conflict on almost every rebase. Rebuild them from main's version plus the spec's own entry instead of merging markers.
 - Do not run Prettier over those two files or other existing docs. Main keeps compact Markdown tables, and reformatting them adds unrelated churn.
-- The automated reviewer reads about 60,000 characters of patch. A larger PR gets a partial review that cannot pass. Before pushing, keep the diff under that size, for example by condensing review logs in `progress.md`. The reviewer reviews each head commit only once, so a new commit is needed after a partial result.
+- While active, the automated reviewer reads about 60,000 characters of patch (it is [paused](PR_REVIEW.md#current-status-automated-review-paused) now). A larger PR gets a partial review that cannot pass. Before pushing, keep the diff under that size, for example by condensing review logs in `progress.md`. The reviewer reviews each head commit only once, so a new commit is needed after a partial result.
 - Merge requirements cannot be bypassed. Fix every MEDIUM or higher finding, or explain a disagreement on the PR and change the code if the reviewer repeats it.
 
 ## Tooling maintenance
