@@ -9,6 +9,7 @@ const allowed: Record<string, string[]> = {
   domain: ["domain"],
   application: ["application", "domain"],
   adapters: ["adapters", "application", "domain"],
+  presentation: ["presentation", "application", "domain"],
 };
 
 const adapterBuiltins = [

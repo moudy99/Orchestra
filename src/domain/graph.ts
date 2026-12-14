@@ -5,6 +5,7 @@ import {
   type FrozenRevision,
   type Input,
   type Permission,
+  permissionRank,
 } from "./revision.ts";
 
 export const completed = "completed";
@@ -37,11 +38,6 @@ export const policies: Readonly<Record<string, Policy>> = {
   },
   "validate-bugs": { report: "bugs", outcomes: ["fix", "pass"], members: "one", ceiling: read },
   summarize: { report: "final", outcomes: ["published"], members: "one", ceiling: read },
-};
-const rank: Readonly<Record<Permission, number>> = {
-  "read-only": 0,
-  "isolated-test": 1,
-  "edit-and-commit": 2,
 };
 const headBound = new Set(["implementation", "review", "scores", "test", "bugs"]);
 
@@ -77,7 +73,10 @@ function checkMembers(graph: Graph, id: string, policy: Policy) {
   const found = valid ? [] : [issue("invalid-assignments", graph.pointer("node:" + id))];
   const { assignments, roles } = graph.revision;
   for (const assignment of graph.revision.nodes[id].assignments)
-    if (rank[roles[assignments[assignment].role].permission] > rank[policy.ceiling])
+    if (
+      permissionRank[roles[assignments[assignment].role].permission] >
+      permissionRank[policy.ceiling]
+    )
       found.push(issue("invalid-permission", graph.pointer("assignment:" + assignment)));
   return found;
 }
