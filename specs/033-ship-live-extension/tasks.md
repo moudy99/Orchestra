@@ -4,7 +4,7 @@
 
 ## Setup
 
-- [x] T001 Record the 0.1.16 host findings and the owner's three decisions in `specs/001-t3-integration/research.md` and check the predecessors in `plan.md`.
+- [x] T001 Record the 0.1.16 host findings in `progress.md` and the decisions in `plan.md`, and check the predecessors. The 001 research page is updated by its own PR after this one, because one PR carries one spec.
 - [x] T002 Prove on the real host that a workflow file can import Orchestra code from outside the workflows folder, without running an agent.
 
 ## US1 · Run the Full Team on a real project
@@ -43,4 +43,5 @@
 
 - [x] T020 Run real runs on the throwaway repository and record each result, including failures, in `progress.md` (SC-002).
 - [x] T021 Run `npm run check`, `npm run demo`, the build and the prerequisite script. Run the local review before each push.
+- [x] T023 Resolve the local review: approval from the app only, questions that show their text, Git checks on the run branch, no second writer, time limit, dropped rejected results, installer lock, redirect and ownership checks, and the button built by default.
 - [ ] T022 Publish release 1 with the installer and its SHA-256 after the PR merges.

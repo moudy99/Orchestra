@@ -8,11 +8,18 @@ export type AgentModel = Readonly<{
   model: string;
   options?: readonly Readonly<{ id: string; value: string }>[];
 }>;
-export type AgentDone = Readonly<{ value: unknown; thread: unknown }>;
 export type AgentTried =
   | Readonly<{ outcome: "done"; value: unknown; thread: unknown }>
-  | Readonly<{ outcome: "failed"; reason: string }>;
-export type Answer = Readonly<{ value: Readonly<{ choice: string; reason?: string }> }>;
+  | Readonly<{ outcome: "failed"; reason: string; thread?: unknown }>;
+export type Answer = Readonly<{
+  value: Readonly<{ choice: string; reason?: string; answeredBySession?: string }>;
+}>;
+export type Host = Readonly<{
+  read: (ticket: string) => unknown;
+  commit: (root: string, ref: string) => string;
+  contains: (root: string, ancestor: string, ref: string) => boolean;
+  now: () => number;
+}>;
 export type Ticket = Readonly<{ ticket: string }>;
 export type Payload = Readonly<{
   project: string;
@@ -26,8 +33,7 @@ export type Runtime = Readonly<{
   T3: Readonly<{
     workflow: (name: string, options: Fields, body: unknown) => unknown;
     step: (name: string, options: Fields, effect: unknown) => Op<unknown>;
-    agent: ((name: string, options: Fields) => Op<AgentDone>) &
-      Readonly<{ try: (name: string, options: Fields) => Op<AgentTried> }>;
+    agent: Readonly<{ try: (name: string, options: Fields) => Op<AgentTried> }>;
     ask: (name: string, options: Fields) => Op<unknown>;
     title: (text: string) => Op<void>;
     stop: (reason: string) => Op<never>;

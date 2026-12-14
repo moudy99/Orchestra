@@ -25,8 +25,10 @@ Strict TypeScript with explicit `.ts` imports on Node 24. The workflow runs insi
 
 - **Request file instead of a JSON argument.** Requirements contain quotes, angle brackets and percent signs that Windows shells rewrite. The command carries only a ticket made of letters, digits and hyphens.
 - **Trust Git, not the report.** Run 2 on the real host showed an implementer reporting a commit that did not exist. The workflow now resolves the branch tip itself.
-- **Pause as a question.** T3 has no paused state that a workflow can enter and leave on purpose, so a pause is a retry-or-stop question.
-- **Local interface build.** T3's trademark policy forbids publishing a custom build under its branding. Building on the user's machine publishes nothing and keeps the button optional.
+- **Pause as a question.** T3 has no paused state that a workflow can enter and leave on purpose, so a pause is a retry-or-stop question. A failed agent pauses the same way.
+- **Approval from the app only.** T3 stamps an answer given in the app with the client session. A command-line or tool answer has none, so an approval without it is refused.
+- **No second writer.** A failed implementer may already have committed. Another model is never started behind it: the run pauses and the retry continues the same thread.
+- **Local interface build.** T3's trademark policy forbids publishing a custom build under its branding. Building on the user's machine publishes nothing. The installer builds by default and `--no-interface` skips it.
 - **Unsigned pilot.** No code-signing certificate is available. The installer says so and verifies each file against its manifest. The release publishes the executable's SHA-256.
 
 ## Risks

@@ -37,7 +37,7 @@ Write numbered requirements a tester can check: the behaviour to add or change, 
 
    Add these keys only when the user asked for them:
    - `"baseRef"`: a branch such as `"main"`. The team then works in a separate worktree started from it instead of the project folder.
-   - `"runtimeMode"`: `"full-access"`, `"auto"`, `"auto-accept-edits"` or `"approval-required"`. The project default applies when it is left out.
+   - `"runtimeMode"`: `"full-access"`, `"auto"`, `"auto-accept-edits"` or `"approval-required"`. It applies to the implementer and the testers. The project default applies to the other roles and when it is left out.
    - `"models"`: an object with any of the slots `reasoning`, `coding`, `testing` and `alternate`, each `{ "instanceId": "...", "model": "..." }`. The project default model applies to a slot that is left out.
 
 3. Run `start.cmd` from the folder that holds this file, with the ticket as its only argument.
@@ -53,6 +53,7 @@ Tell the user:
 
 - the run id that `start.cmd` printed;
 - that T3 Code now asks them to approve the scope, with the choices approve, revise and stop, and that no work starts before they approve;
+- that they must answer in the T3 Code app, because Orchestra refuses an approval sent by a tool or an agent;
 - that the team commits on a branch named `orchestra/` plus the start of the run id and never pushes;
 - that `t3 workflow show <run id>` shows progress, and that the run may ask them again when bug evidence is unclear or a step needs a retry.
 

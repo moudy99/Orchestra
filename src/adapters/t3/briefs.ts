@@ -20,6 +20,7 @@ export type Memo = {
   tested: string;
   rejection: string;
   attempt: number;
+  clock: number;
 };
 
 export function newMemo(request: string): Memo {
@@ -41,6 +42,7 @@ export function newMemo(request: string): Memo {
     tested: "",
     rejection: "",
     attempt: 1,
+    clock: 0,
   };
 }
 
@@ -94,7 +96,7 @@ export function schemas({ Schema }: Runtime) {
       ...head,
       decisions: Schema.Array(Schema.Struct({ id: text, verdict, rationale: text })),
     }),
-    reporter: Schema.Struct({ report: text }),
+    reporter: Schema.Struct({ ...head, report: text }),
   };
 }
 

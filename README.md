@@ -97,13 +97,13 @@ This illustrates the path in the [synthetic demo](scripts/example.ts). It does n
 Release 1 needs Windows, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
 
 1. Download `Orchestra-Setup-1.0.0-x64.exe` from [Releases](https://github.com/moudy99/Orchestra/releases) and compare its SHA-256 with the release notes. The pilot is not code-signed, so Windows asks before running it.
-2. Run it. It copies its files to `%LOCALAPPDATA%\Orchestra` and adds one workflow file to T3 Code's workflows folder. It never edits T3 Code settings.
+2. Run it once. It copies its files to `%LOCALAPPDATA%\Orchestra` and adds one workflow file to T3 Code's workflows folder. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and Node.js and takes about ten minutes. Without them Orchestra is still installed, and `--build-interface` adds the button later. `--no-interface` skips it. The installer never edits T3 Code settings.
 3. In T3 Code turn on **Settings → Labs → Workflows**.
-4. Optional, for the Orchestra button: run `Orchestra-Setup-1.0.0-x64.exe --build-interface`. It needs Git and Node.js, downloads T3 Code's public source for your version, adds the button and builds the interface on your machine in about ten minutes. Then choose **View → Use Custom Frontend** in T3 Code, paste the folder it prints and choose **Trust and Use**. **View → Restore Bundled Frontend** switches back. Rebuild after each T3 Code update.
+4. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. Run `--build-interface` again after a T3 Code update that a new Orchestra release supports.
 
 ### Use it
 
-Press **Orchestra** in the composer and type your request. Without the button, start your message with the line the installer printed. The agent in that thread acts as the analyst: it asks what is unclear, writes numbered requirements and starts the run. T3 Code then asks you to approve, revise or stop. Nothing is planned or changed before you approve.
+Press **Orchestra** in the composer and type your request. Without the button, start your message with the line the installer printed. The agent in that thread acts as the analyst: it asks what is unclear, writes numbered requirements and starts the run. T3 Code then shows the requirements and asks you to approve, revise or stop. Nothing is planned or changed before you approve, and Orchestra accepts the approval only from the T3 Code app.
 
 After approval a planner, an implementer, a reviewer, a staff engineer, three testers and a reporter work in their own threads. The implementer commits on a branch named `orchestra/` plus the start of the run id and never pushes. T3 Code's workflow view shows progress, and `t3 workflow show <run id>` prints it. The run asks you again when bug evidence is unclear or a step needs a retry.
 
@@ -116,7 +116,8 @@ Run `Orchestra-Setup-1.0.0-x64.exe --uninstall`. It removes only files it wrote 
 ### Limits of the pilot
 
 - Only T3 Code 0.1.16 is supported. The installer refuses other versions, and a T3 Code update needs a new Orchestra release.
-- Any agent on your machine can use the `t3` command line, including the command that answers a workflow question. The analyst is told never to do that, but T3 Code does not prevent it.
+- Any agent on your machine can use the `t3` command line, including the command that answers a workflow question. Orchestra refuses a scope approval that did not come from the T3 Code app, but such a command can still send revise, stop or retry.
+- T3 Code 0.1.16 has no read-only mode for an agent. The analyst, planner, reviewer, staff engineer and reporter are told not to change files and run in your project's default mode.
 - Each run uses your own provider accounts and models. A Full Team run starts at least seven agent threads.
 - Orchestra is an independent project. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc. It publishes no copy of the T3 Code interface.
 

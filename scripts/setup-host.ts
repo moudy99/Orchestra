@@ -13,7 +13,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { InstallDeps } from "../installer/windows/install.ts";
 import { orchestraRoot, type Architecture } from "../installer/windows/manifest.ts";
@@ -36,8 +36,12 @@ export const workflowName = "orchestra-full-team";
 export const interfaceMarker = "orchestra-interface.json";
 const workflowFile = workflowName + ".ts";
 const generated = ["build", "interface"];
-const unsettled = new Set(["running", "waiting", "paused"]);
+const unsettled = ["running", "waiting", "paused"];
+const pageSize = 500;
 const marker = /^const orchestra = (\{.*\});$/m;
+const versionName = /^\d+\.\d+\.\d+$/;
+const registrationName = /^[a-z0-9.-]+$/;
+const runName = /^[A-Za-z0-9_-]+$/;
 
 export function digest(text: string) {
   return "sha256:" + createHash("sha256").update(text, "latin1").digest("hex");
@@ -47,11 +51,25 @@ function read(path: string) {
   return readFileSync(path, "latin1");
 }
 
+function entry(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false });
+}
+
+function unlinked(places: Places, path: string) {
+  let current = places.root;
+  for (const part of ["", ...relative(places.root, path).split(sep)]) {
+    current = join(current, part);
+    if (entry(current)?.isSymbolicLink())
+      throw new Error("Refusing a redirected location: " + current);
+  }
+  return path;
+}
+
 function inside(places: Places, path: string) {
   const parts = path.split("/");
   if (parts[0] !== orchestraRoot || parts.length < 2 || parts.includes(".."))
     throw new Error("Refusing a path outside the Orchestra folder: " + path);
-  return join(places.root, ...parts.slice(1));
+  return unlinked(places, join(places.root, ...parts.slice(1)));
 }
 
 function walk(folder: string, prefix: string, visit: Visit, skip: readonly string[] = []) {
@@ -72,14 +90,25 @@ function shimPath(places: Places) {
 
 function registrations(places: Places): Registration[] {
   const path = shimPath(places);
-  if (!existsSync(path)) return [];
-  const found = marker.exec(readFileSync(path, "utf8"));
-  if (!found) return [];
-  const { registrationId, version } = JSON.parse(found[1]) as Registration;
-  return [{ registrationId, version, active: true }];
+  if (!entry(path)?.isFile()) return [];
+  const text = readFileSync(path, "utf8");
+  try {
+    const { registrationId, version } = JSON.parse(marker.exec(text)?.[1] ?? "") as Registration;
+    const named = registrationName.test(registrationId) && versionName.test(version);
+    if (!named || text !== shim(places, registrationId, version)) return [];
+    return [{ registrationId, version, active: true }];
+  } catch {
+    return [];
+  }
+}
+
+export function foreignWorkflow(places: Places) {
+  const path = shimPath(places);
+  return entry(path) && !registrations(places).length ? path : undefined;
 }
 
 function snapshot(places: Places): HostSnapshot {
+  unlinked(places, places.root);
   const files: Record<string, string> = {};
   const add: Visit = (key, path, link) => {
     if (!link) files[key] = digest(read(path));
@@ -107,14 +136,15 @@ export function shim(places: Places, registrationId: string, version: string) {
   const url = (...parts: string[]) => JSON.stringify(pathToFileURL(join(lib, ...parts)).href);
   return [
     "import { defineFullTeam } from " + url("adapters", "t3", "full-team.js") + ";",
-    "import { requestReader } from " + url("adapters", "t3", "requests.js") + ";",
-    "import { resolveCommit } from " + url("adapters", "git", "head.js") + ";",
+    "import { now, requestReader } from " + url("adapters", "t3", "requests.js") + ";",
+    "import { containsCommit, resolveCommit } from " + url("adapters", "git", "head.js") + ";",
     "import team from " + url("full-team.json") + ' with { type: "json" };',
     "",
     "const orchestra = " + JSON.stringify({ registrationId, version }) + ";",
     "const requests = " + JSON.stringify(join(places.root, "data", "requests")) + ";",
     "",
-    "const host = { read: requestReader(requests), commit: resolveCommit };",
+    "const read = requestReader(requests);",
+    "const host = { read, commit: resolveCommit, contains: containsCommit, now };",
     "defineFullTeam({ T3, Effect, Schema, Option }, team, host);",
     "",
   ].join("\n");
@@ -122,11 +152,10 @@ export function shim(places: Places, registrationId: string, version: string) {
 
 function register(places: Places, registrationId: string, version: string) {
   const path = shimPath(places);
-  if (existsSync(path) && !marker.test(readFileSync(path, "utf8")))
-    throw new Error(path + " exists and was not written by Orchestra");
+  if (foreignWorkflow(places)) throw new Error(path + " exists and was not written by Orchestra");
   mkdirSync(dirname(path), { recursive: true });
-  mkdirSync(join(places.root, "data", "requests"), { recursive: true });
-  const draft = join(places.root, "data", "installer", workflowFile + ".new");
+  mkdirSync(unlinked(places, join(places.root, "data", "requests")), { recursive: true });
+  const draft = join(installerFolder(places), workflowFile + ".new");
   writeFileSync(draft, shim(places, registrationId, version), "utf8");
   renameSync(draft, path);
 }
@@ -144,7 +173,7 @@ function selfTest(places: Places, stagedRoot: string) {
 
 function installerFolder(places: Places) {
   const folder = join(places.root, "data", "installer");
-  mkdirSync(join(folder, "manifests"), { recursive: true });
+  mkdirSync(unlinked(places, join(folder, "manifests")), { recursive: true });
   return folder;
 }
 
@@ -174,14 +203,18 @@ export function installDeps(places: Places): InstallDeps {
   };
 }
 
+function listed(places: Places, status: string) {
+  const limit = String(pageSize);
+  const text = places.cli(["workflow", "list", "--json", "--status", status, "--limit", limit]);
+  const runs = JSON.parse(text ?? "") as { runId: string; workflow: string }[];
+  if (runs.length >= pageSize) throw new Error("More runs than one page");
+  return runs.filter((run) => run.workflow === workflowName);
+}
+
 function workers(places: Places): Worker[] {
-  const listed = places.cli(["workflow", "list", "--json", "--limit", "500"]);
-  if (listed === undefined) return [];
   try {
-    const runs = JSON.parse(listed) as { runId: string; workflow: string; status: string }[];
-    return runs
-      .filter((run) => run.workflow === workflowName && unsettled.has(run.status))
-      .map((run) => ({ workerId: run.runId, owned: true, state: "running" }));
+    const runs = unsettled.flatMap((status) => listed(places, status));
+    return runs.map((run) => ({ workerId: run.runId, owned: true, state: "running" }));
   } catch {
     return [{ workerId: "t3-workflow-list", owned: true, state: "uncertain" }];
   }
@@ -196,10 +229,13 @@ function links(places: Places) {
 }
 
 function removeOwned(places: Places, path: string, expected: string) {
-  const target = inside(places, path);
-  const stat = lstatSync(target, { throwIfNoEntry: false });
-  if (!stat) return "missing";
-  if (stat.isSymbolicLink()) return "redirected";
+  const target = join(places.root, ...path.split("/").slice(1));
+  try {
+    inside(places, path);
+  } catch {
+    return "redirected";
+  }
+  if (!entry(target)) return "missing";
   if (digest(read(target)) !== expected) return "changed";
   unlinkSync(target);
   return "removed";
@@ -208,7 +244,7 @@ function removeOwned(places: Places, path: string, expected: string) {
 function unregister(places: Places, registrationId: string, version: string) {
   const [mine] = registrations(places);
   const path = shimPath(places);
-  if (!existsSync(path)) return "removed";
+  if (!entry(path)) return "removed";
   if (mine?.registrationId !== registrationId || mine.version !== version) return "changed";
   unlinkSync(path);
   return "removed";
@@ -216,7 +252,8 @@ function unregister(places: Places, registrationId: string, version: string) {
 
 function requests(places: Places): EvidenceItem[] {
   const items: EvidenceItem[] = [];
-  walk(join(places.root, "data", "requests"), "requests", (key, path, link) => {
+  const folder = unlinked(places, join(places.root, "data", "requests"));
+  walk(folder, "requests", (key, path, link) => {
     if (!link) items.push({ evidenceId: key, digest: digest(read(path)) });
   });
   return items;
@@ -225,14 +262,19 @@ function requests(places: Places): EvidenceItem[] {
 function removeRequests(places: Places, items: readonly EvidenceItem[]) {
   const current = new Map(requests(places).map((item) => [item.evidenceId, item.digest]));
   const removable = items.filter((item) => current.get(item.evidenceId) === item.digest);
-  for (const item of removable) unlinkSync(join(places.root, "data", item.evidenceId));
+  for (const item of removable)
+    unlinkSync(unlinked(places, join(places.root, "data", item.evidenceId)));
   return removable.map((item) => item.evidenceId);
+}
+
+export function lockFile(places: Places) {
+  return join(installerFolder(places), "lock");
 }
 
 function lock(places: Places, holder: string) {
   const lease = holder + ":" + randomUUID();
   try {
-    writeFileSync(join(installerFolder(places), "lock"), lease, { flag: "wx" });
+    writeFileSync(lockFile(places), lease, { flag: "wx" });
     return lease;
   } catch {
     return undefined;
@@ -240,7 +282,7 @@ function lock(places: Places, holder: string) {
 }
 
 function unlock(places: Places, lease: string) {
-  const path = join(installerFolder(places), "lock");
+  const path = lockFile(places);
   if (existsSync(path) && readFileSync(path, "utf8") === lease) unlinkSync(path);
 }
 
@@ -257,7 +299,7 @@ export function uninstallDeps(places: Places): UninstallDeps {
     unlock: async (lease) => unlock(places, lease),
     workers: async () => workers(places),
     stop: async (workerId) => {
-      if (places.stopRuns) places.cli(["workflow", "cancel", workerId]);
+      if (places.stopRuns && runName.test(workerId)) places.cli(["workflow", "cancel", workerId]);
     },
     host: async () => snapshot(places),
     links: async () => links(places),
@@ -274,11 +316,11 @@ export function uninstallDeps(places: Places): UninstallDeps {
 export function removeGenerated(places: Places) {
   const removed: string[] = [];
   const builds = join(places.root, "interface");
-  const mine = existsSync(builds)
+  const mine = entry(builds)?.isDirectory()
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))
     : [];
   for (const path of [join(places.root, "build"), ...mine.map((name) => join(builds, name))]) {
-    if (!existsSync(path)) continue;
+    if (!entry(path)?.isDirectory()) continue;
     rmSync(path, { recursive: true, force: true });
     removed.push(path);
   }
@@ -286,13 +328,17 @@ export function removeGenerated(places: Places) {
 }
 
 function prune(folder: string) {
-  if (!existsSync(folder) || !lstatSync(folder).isDirectory()) return;
+  if (!entry(folder)?.isDirectory()) return;
   for (const name of readdirSync(folder)) prune(join(folder, name));
   if (!readdirSync(folder).length) rmdirSync(folder);
 }
 
+export function sweep(places: Places) {
+  prune(places.root);
+}
+
 export function tidy(places: Places, removeData: boolean) {
-  const folder = join(places.root, "data", "installer");
+  const folder = unlinked(places, join(places.root, "data", "installer"));
   rmSync(join(folder, "manifests"), { recursive: true, force: true });
   if (removeData) rmSync(folder, { recursive: true, force: true });
   prune(places.root);
