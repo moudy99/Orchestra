@@ -46,4 +46,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [022-own-runs](022-own-runs/spec.md) · Own and persist each run durably · W04b · [Offline checks](022-own-runs/progress.md)
 - [023-connect-and-plan](023-connect-and-plan/spec.md) · Connect agents, clarify scope and plan work · W06a, W07a, W07b · [Offline checks](023-connect-and-plan/progress.md)
 - [024-deliver-changes](024-deliver-changes/spec.md) · Isolate, verify and review a change · W08a–W09a · [Merged, T023 open](024-deliver-changes/progress.md)
-- [025-complete-runs](025-complete-runs/spec.md) · Complete a Full Team run and rebuild its view · W09b, W12b · [Journey in review](025-complete-runs/progress.md)
+- [025-complete-runs](025-complete-runs/spec.md) · Complete a Full Team run and rebuild its view · W09b, W12b · [Journey merged, completion in review](025-complete-runs/progress.md)
