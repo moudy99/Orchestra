@@ -54,3 +54,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [030-inspect-history](030-inspect-history/spec.md) · Inspect and rerun run history · W13a–W13b · [Implemented offline, views wait for 001](030-inspect-history/progress.md)
 - [031-records-and-install](031-records-and-install/spec.md) · Export and remove run records and install Orchestra · W13b, W14a · [Implemented offline, live install waits for 001](031-records-and-install/progress.md)
 - [032-qualify-pilot](032-qualify-pilot/spec.md) · Upgrade, uninstall and qualify the Windows pilot · W14b, W15a · [Implemented offline, pilot unqualified until 001](032-qualify-pilot/progress.md)
+- [033-ship-live-extension](033-ship-live-extension/spec.md) · Ship the live Full Team extension for Windows · W15b · [Pilot, observed on T3 Code 0.1.16](033-ship-live-extension/progress.md)

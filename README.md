@@ -10,7 +10,7 @@ Starting with **T3 Code** · Plan, implement, review and test as one team.
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 [![Node 24](https://img.shields.io/badge/Node.js-24.12%2B-368348)](package.json)
 
-[Full Team](#the-full-team-workflow) · [Try the demo](#run-it-locally) · [Documentation](docs/README.md) · [Roadmap](docs/FULL_PLAN.md) · [Contribute](CONTRIBUTING.md)
+[Full Team](#the-full-team-workflow) · [Install on Windows](#install-on-windows-pilot) · [Try the demo](#run-it-locally) · [Documentation](docs/README.md) · [Roadmap](docs/FULL_PLAN.md) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -18,7 +18,7 @@ Describe a feature once. A requirements analyst asks the missing questions. You 
 
 Orchestra is designed to coordinate that team **inside the coding application you already use**. Each specialist can have a name, instructions, skills, a primary model and backup models. Each handoff includes evidence the next agent can inspect.
 
-> **Developer preview** · The Full Team template, TypeScript simulator and automated checks run locally today. The T3 button, workflow editor, live agents and Windows installer are planned. Automatic integration with the original composer still needs a supported extension point. Try the workflow without T3 or a model subscription.
+> **Windows pilot** · Release 1 runs the Full Team on real projects inside T3 Code 0.1.16 through T3's Labs workflows. It is unsigned and supports only that T3 Code version. The team designer, history views and other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
 
 ## The Full Team workflow
 
@@ -91,6 +91,34 @@ Imagine you request **“Let me save an unfinished workflow and resume it tomorr
 This illustrates the path in the [synthetic demo](scripts/example.ts). It does not modify files or generate real reviews.
 
 **Loops are bounded.** Defaults allow three review correction rounds, three bug-fix rounds, five total corrections and two fixes per issue. Missing evidence, an outdated commit or an exhausted budget stops progress for intervention.
+
+## Install on Windows (pilot)
+
+Release 1 needs Windows, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
+
+1. Download `Orchestra-Setup-1.0.0-x64.exe` from [Releases](https://github.com/moudy99/Orchestra/releases) and compare its SHA-256 with the release notes. The pilot is not code-signed, so Windows asks before running it.
+2. Run it. It copies its files to `%LOCALAPPDATA%\Orchestra` and adds one workflow file to T3 Code's workflows folder. It never edits T3 Code settings.
+3. In T3 Code turn on **Settings → Labs → Workflows**.
+4. Optional, for the Orchestra button: run `Orchestra-Setup-1.0.0-x64.exe --build-interface`. It needs Git and Node.js, downloads T3 Code's public source for your version, adds the button and builds the interface on your machine in about ten minutes. Then choose **View → Use Custom Frontend** in T3 Code, paste the folder it prints and choose **Trust and Use**. **View → Restore Bundled Frontend** switches back. Rebuild after each T3 Code update.
+
+### Use it
+
+Press **Orchestra** in the composer and type your request. Without the button, start your message with the line the installer printed. The agent in that thread acts as the analyst: it asks what is unclear, writes numbered requirements and starts the run. T3 Code then asks you to approve, revise or stop. Nothing is planned or changed before you approve.
+
+After approval a planner, an implementer, a reviewer, a staff engineer, three testers and a reporter work in their own threads. The implementer commits on a branch named `orchestra/` plus the start of the run id and never pushes. T3 Code's workflow view shows progress, and `t3 workflow show <run id>` prints it. The run asks you again when bug evidence is unclear or a step needs a retry.
+
+By default the team works in the project folder, which switches it to the run branch. Ask for a separate worktree from a branch when you want your folder left alone.
+
+### Remove it
+
+Run `Orchestra-Setup-1.0.0-x64.exe --uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too, and `--stop-runs` to cancel runs that are still active. `--status` shows what is installed.
+
+### Limits of the pilot
+
+- Only T3 Code 0.1.16 is supported. The installer refuses other versions, and a T3 Code update needs a new Orchestra release.
+- Any agent on your machine can use the `t3` command line, including the command that answers a workflow question. The analyst is told never to do that, but T3 Code does not prevent it.
+- Each run uses your own provider accounts and models. A Full Team run starts at least seven agent threads.
+- Orchestra is an independent project. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc. It publishes no copy of the T3 Code interface.
 
 ## Planned T3 experience
 

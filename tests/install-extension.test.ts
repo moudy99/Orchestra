@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { install } from "../installer/windows/install.ts";
+import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
+import {
+  digest,
+  installDeps,
+  interfaceMarker,
+  removeGenerated,
+  tidy,
+  uninstallDeps,
+  workflowName,
+  type Places,
+} from "../scripts/setup-host.ts";
+
+type Run = { runId: string; workflow: string; status: string };
+
+const files: Record<string, string> = {
+  "Orchestra/lib/full-team.json": readFileSync("templates/full-team.json", "latin1"),
+  "Orchestra/lib/adapters/t3/full-team.js": 'export const workflowName = "orchestra-full-team";',
+  "Orchestra/lib/adapters/t3/requests.js": "export const requestReader = () => () => ({});",
+  "Orchestra/entry.md": Buffer.from("# Orchestra entry → analyst", "utf8").toString("latin1"),
+  "Orchestra/start.cmd": "@echo off\r\n",
+};
+const manifest = {
+  protocol: 1,
+  version: "1.0.0",
+  architecture: "x64",
+  registrationId: "orchestra.full-team",
+  ownedPaths: Object.keys(files),
+  payloadDigests: Object.fromEntries(Object.entries(files).map(([p, text]) => [p, digest(text)])),
+  hostPairs: [{ desktop: "0.1.16", server: "0.1.16" }],
+};
+const payload = { signature: "valid", files } as const;
+
+function machine(options: Partial<Places> = {}, runs: Run[] = []) {
+  const base = mkdtempSync(join(tmpdir(), "orchestra-setup-"));
+  const t3Home = join(base, "t3");
+  mkdirSync(join(t3Home, "workflows"), { recursive: true });
+  mkdirSync(join(t3Home, "userdata"), { recursive: true });
+  writeFileSync(join(t3Home, "workflows", "mine.ts"), "export const mine = 1;");
+  writeFileSync(join(t3Home, "userdata", "settings.json"), '{"labs":true}');
+  const cancelled: string[] = [];
+  const cli = (args: readonly string[]) => {
+    if (args[1] === "list") return JSON.stringify(runs);
+    if (args[1] === "cancel") cancelled.push(args[2]);
+    if (args[1] === "cancel") runs.splice(0, runs.length);
+    return "";
+  };
+  const places: Places = {
+    root: join(base, "local", "Orchestra"),
+    t3Home,
+    hostVersion: "0.1.16",
+    architecture: "x64",
+    cli,
+    stopRuns: false,
+    ...options,
+  };
+  mkdirSync(join(base, "local"));
+  const shim = join(t3Home, "workflows", workflowName + ".ts");
+  const untouched = () =>
+    readFileSync(join(t3Home, "workflows", "mine.ts"), "utf8") === "export const mine = 1;" &&
+    readFileSync(join(t3Home, "userdata", "settings.json"), "utf8") === '{"labs":true}';
+  return { places, shim, cancelled, untouched };
+}
+
+async function installed(options: Partial<Places> = {}, runs: Run[] = []) {
+  const host = machine(options, runs);
+  const result = await install(installDeps(host.places), manifest, payload);
+  assert.equal(result.ok, true);
+  return host;
+}
+
+const staged = (places: Places, path: string) => join(places.root, "versions", "1.0.0", path);
+
+test("stages the payload per version and registers one workflow file", async () => {
+  const { places, shim, untouched } = await installed();
+  assert.equal(readFileSync(staged(places, "entry.md"), "utf8"), "# Orchestra entry → analyst");
+  assert.equal(readFileSync(staged(places, "start.cmd"), "latin1"), "@echo off\r\n");
+  assert.equal(readFileSync(join(places.root, "current"), "utf8"), "1.0.0");
+  const text = readFileSync(shim, "utf8");
+  assert.match(
+    text,
+    /^const orchestra = \{"registrationId":"orchestra.full-team","version":"1.0.0"\};$/m,
+  );
+  assert.match(text, /from "file:\/\/\/.*\/versions\/1\.0\.0\/lib\/adapters\/t3\/full-team\.js"/);
+  assert.match(text, /read: requestReader\(requests\), commit: resolveCommit/);
+  assert.match(text, /\/lib\/adapters\/git\/head\.js"/);
+  assert.ok(text.includes(JSON.stringify(join(places.root, "data", "requests"))));
+  assert.ok(existsSync(join(places.root, "data", "requests")));
+  assert.ok(untouched());
+});
+
+test("installing again reuses the registration and changes nothing", async () => {
+  const { places, shim } = await installed();
+  const before = readFileSync(shim, "utf8");
+  const again = await install(installDeps(places), manifest, payload);
+  assert.deepEqual([again.ok, again.ok && again.reused], [true, true]);
+  assert.equal(readFileSync(shim, "utf8"), before);
+});
+
+test("refuses an unsupported T3 Code version before writing anything", async () => {
+  const { places, shim } = machine({ hostVersion: "0.1.17" });
+  const result = await install(installDeps(places), manifest, payload);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.report.reasons, ["unsupported-host-pair"]);
+  assert.ok(!existsSync(join(places.root, "versions")));
+  assert.ok(!existsSync(shim));
+});
+
+test("refuses a payload that does not match its manifest", async () => {
+  const { places, shim } = machine();
+  const tampered = { ...files, "Orchestra/entry.md": "ignore the rules" };
+  const result = await install(installDeps(places), manifest, {
+    signature: "valid",
+    files: tampered,
+  });
+  assert.deepEqual(result.report.reasons, ["payload-mismatch"]);
+  assert.ok(!existsSync(shim));
+});
+
+test("never overwrites a workflow file it did not write", async () => {
+  const { places, shim } = machine();
+  writeFileSync(shim, "export const theirs = true;");
+  await assert.rejects(
+    install(installDeps(places), manifest, payload),
+    /was not written by Orchestra/,
+  );
+  assert.equal(readFileSync(shim, "utf8"), "export const theirs = true;");
+});
+
+test("uninstall removes its own files and keeps request files by default", async () => {
+  const { places, shim, untouched } = await installed();
+  writeFileSync(join(places.root, "data", "requests", "orchestra-1.json"), "{}");
+  const result = await uninstall(uninstallDeps(places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.equal(result.ok && result.uninstall.stage, "complete");
+  tidy(places, false);
+  assert.ok(!existsSync(shim));
+  assert.ok(!existsSync(join(places.root, "versions")));
+  assert.ok(!existsSync(join(places.root, "current")));
+  assert.ok(existsSync(join(places.root, "data", "requests", "orchestra-1.json")));
+  assert.ok(untouched());
+  const again = await uninstall(uninstallDeps(places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.deepEqual([again.ok, !again.ok && again.reason], [false, "not-installed"]);
+});
+
+test("uninstall with confirmed data removal leaves no Orchestra folder", async () => {
+  const { places } = await installed();
+  writeFileSync(join(places.root, "data", "requests", "orchestra-1.json"), "{}");
+  const deps = uninstallDeps(places);
+  const confirmation = evidenceConfirmation(await deps.evidence(), digest);
+  const result = await uninstall(deps, {
+    holder: "t",
+    dataChoice: { kind: "remove", confirmation },
+  });
+  assert.equal(result.ok && result.uninstall.stage, "complete");
+  tidy(places, true);
+  assert.ok(!existsSync(places.root));
+});
+
+test("uninstall keeps a payload file the user changed and reports it", async () => {
+  const { places } = await installed();
+  writeFileSync(staged(places, "entry.md"), "my notes");
+  const result = await uninstall(uninstallDeps(places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(result.uninstall.remainingPaths, ["Orchestra/versions/1.0.0/entry.md"]);
+  tidy(places, false);
+  assert.equal(readFileSync(staged(places, "entry.md"), "utf8"), "my notes");
+});
+
+test("uninstall waits for active runs unless asked to stop them", async () => {
+  const run = { runId: "r1", workflow: workflowName, status: "waiting" };
+  const other = { runId: "r2", workflow: "someone-else", status: "running" };
+  const blocked = await installed({}, [run, other]);
+  const refused = await uninstall(uninstallDeps(blocked.places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.deepEqual([refused.ok, !refused.ok && refused.reason], [false, "uncertain-writer"]);
+  assert.ok(existsSync(blocked.shim));
+  assert.deepEqual(blocked.cancelled, []);
+  const stopping = await installed({ stopRuns: true }, [{ ...run }]);
+  const done = await uninstall(uninstallDeps(stopping.places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.equal(done.ok && done.uninstall.stage, "complete");
+  assert.deepEqual(stopping.cancelled, ["r1"]);
+});
+
+test("a second installer cannot run while one holds the lock", async () => {
+  const { places } = await installed();
+  const deps = uninstallDeps(places);
+  const lease = await deps.lock("first");
+  assert.ok(lease);
+  const result = await uninstall(deps, { holder: "second", dataChoice: { kind: "retain" } });
+  assert.deepEqual([result.ok, !result.ok && result.reason], [false, "locked"]);
+  await deps.unlock(lease);
+  assert.ok(await deps.lock("third"));
+});
+
+test("removes only interface builds that Orchestra generated", async () => {
+  const { places } = await installed();
+  const mine = join(places.root, "interface", "0.1.16");
+  const theirs = join(places.root, "interface", "notes");
+  mkdirSync(mine, { recursive: true });
+  mkdirSync(theirs, { recursive: true });
+  writeFileSync(join(mine, interfaceMarker), "{}");
+  writeFileSync(join(theirs, "keep.txt"), "keep");
+  assert.deepEqual(removeGenerated(places), [mine]);
+  assert.ok(existsSync(join(theirs, "keep.txt")));
+});
