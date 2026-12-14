@@ -10,8 +10,9 @@ export type QuestionEvent = Readonly<{
 export type Card = Readonly<{
   question: QuestionEvent;
   feedback: string;
+  feedbackFor?: string;
   scrollTop: number;
-  pending?: string;
+  pending?: Readonly<{ requestId: string; questionId: string }>;
   closed?: "answered" | "answered-elsewhere";
 }>;
 export type CardEvent =
@@ -21,35 +22,40 @@ export type CardEvent =
   | Readonly<{ type: "reply"; requestId: string; reply: Reply }>;
 
 export function openCard(question: QuestionEvent): Card {
-  return { question, feedback: "", scrollTop: 0, ...(question.open ? {} : { closed: "answered" }) };
+  return {
+    question,
+    feedback: "",
+    scrollTop: 0,
+    ...(question.open ? {} : { closed: "answered-elsewhere" }),
+  };
 }
 
 function newer(card: Card, question: QuestionEvent) {
-  if (question.questionId !== card.question.questionId)
-    return question.version > card.question.version;
+  if (question.runId !== card.question.runId) return false;
   if (question.version !== card.question.version) return question.version > card.question.version;
-  return card.question.open && !question.open;
+  return question.questionId === card.question.questionId && card.question.open && !question.open;
 }
 
 function onQuestion(card: Card, question: QuestionEvent): Card {
   if (!newer(card, question)) return card;
-  if (question.questionId !== card.question.questionId)
-    return { ...openCard(question), scrollTop: card.scrollTop };
-  if (question.open) return { ...card, question };
-  const { pending, ...rest } = card;
-  return {
-    ...rest,
-    question,
-    closed: card.closed ?? (pending ? "answered" : "answered-elsewhere"),
-  };
+  if (question.open) {
+    const { closed, ...rest } = card;
+    return question.questionId === card.question.questionId
+      ? { ...card, question }
+      : { ...rest, question };
+  }
+  if (card.pending) return { ...card, question };
+  return { ...card, question, closed: card.closed ?? "answered-elsewhere" };
 }
 
 function onReply(card: Card, requestId: string, reply: Reply): Card {
-  if (card.pending !== requestId) return card;
+  if (card.pending?.requestId !== requestId) return card;
   const { pending, ...rest } = card;
-  if (reply.ok) return { ...rest, question: { ...card.question, open: false }, closed: "answered" };
+  if (pending.questionId !== card.question.questionId) return rest;
+  const closedQuestion = { ...card.question, open: false };
+  if (reply.ok) return { ...rest, question: closedQuestion, closed: "answered" };
   if (reply.reason === "stale")
-    return { ...rest, question: { ...card.question, open: false }, closed: "answered-elsewhere" };
+    return { ...rest, question: closedQuestion, closed: "answered-elsewhere" };
   return rest;
 }
 
@@ -58,7 +64,7 @@ export function reduceCard(card: Card, event: CardEvent): Card {
     case "question":
       return onQuestion(card, event.question);
     case "feedback":
-      return { ...card, feedback: event.text };
+      return { ...card, feedback: event.text, feedbackFor: card.question.digest };
     case "scroll":
       return { ...card, scrollTop: event.top };
     case "reply":
@@ -73,6 +79,7 @@ export function submitCard(
 ): Readonly<{ card: Card; answer?: Answer }> {
   if (card.closed || card.pending || !card.question.open) return { card };
   const { runId, questionId, version, digest } = card.question;
+  if (choice === "revise" && card.feedbackFor !== digest) return { card };
   const answer: Answer = {
     requestId,
     runId,
@@ -82,5 +89,5 @@ export function submitCard(
     choice,
     ...(choice === "revise" ? { feedback: card.feedback } : {}),
   };
-  return { card: { ...card, pending: requestId }, answer };
+  return { card: { ...card, pending: { requestId, questionId } }, answer };
 }

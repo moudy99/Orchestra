@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Change, JournalEvent } from "../src/application/ports/journal.ts";
 import { fold, genesis } from "../src/application/run.ts";
 import { checkAction, projectWorkflow, type WorkflowContext } from "../src/application/views.ts";
+import type { Barrier, Mode } from "../src/domain/control.ts";
 import { splitGroup, acceptReport, type TestGroup } from "../src/domain/test-group.ts";
 import {
   pinVisit,
@@ -39,7 +40,25 @@ function journal(list: readonly Change[], runId = "R"): JournalEvent[] {
 
 function snapshotOf(events: readonly JournalEvent[], context: Partial<WorkflowContext> = {}) {
   const state = fold(genesis("P", "R"), events);
-  return projectWorkflow(state, events, { limits: { reviewFixes: 3 }, head: "H3", ...context });
+  return projectWorkflow(state, events, {
+    limits: { reviewFixes: 3 },
+    head: "H3",
+    actorId: "owner",
+    ownerId: "owner",
+    ...context,
+  });
+}
+
+function barrier(mode: Mode, unsettledKeys: readonly string[] = []): Barrier {
+  return {
+    runId: "R",
+    version: 1,
+    actorId: "owner",
+    requestId: "c1",
+    mode,
+    unsettledKeys,
+    resumed: [],
+  };
 }
 
 function testGroup(): TestGroup {
@@ -71,7 +90,7 @@ test("US4: an earlier Planner visit stays selected while graph and list agree on
   const graph = selectedVisit(snapshot, selection);
   selection = switchLayout(selection, "list");
   assert.deepEqual([selectedVisit(snapshot, selection), selection.layout], [graph, "list"]);
-  assert.equal(graph?.attemptIds[0], "plan-1");
+  assert.deepEqual([graph?.operationKeys, graph?.attemptIds], [["plan-1"], []]);
   assert.deepEqual(
     [snapshot.current, snapshot.active, snapshot.head, snapshot.remaining],
     ["R/12", ["test-functional/a1", "test-ux/a1"], "H3", { reviewFixes: 1 }],
@@ -90,7 +109,7 @@ for (const round of [1, 2]) {
         if (checked.ok) sent++;
         return checked;
       };
-      const pausing = snapshotOf(events, { mode: "pausing", unsettledKeys: ["test-ux/a1"] });
+      const pausing = snapshotOf(events, { barrier: barrier("pausing", ["test-ux/a1"]) });
       const before = structuredClone(pausing);
       assert.deepEqual(request(pausing, "resume"), {
         ok: false,
@@ -107,7 +126,10 @@ for (const round of [1, 2]) {
       });
       assert.equal(sent, 0);
       assert.deepEqual(pausing, before);
-      assert.deepEqual(checkAction(snapshotOf(events, { mode: "cancelled" }), "resume").ok, false);
+      assert.deepEqual(
+        checkAction(snapshotOf(events, { barrier: barrier("cancelled") }), "resume").ok,
+        false,
+      );
     },
   );
 }
@@ -132,6 +154,75 @@ for (const round of ["fresh", "repeat"]) {
   });
 }
 
+test("review: join is never offered and a joined group waits for nobody", () => {
+  const events = journal(changes);
+  const group = testGroup();
+  const full = acceptReport(group, {
+    assignmentId: "test-ux",
+    attemptId: "a1",
+    reportDigest: "sha256:u",
+    outcome: "passed",
+    head: "H3",
+  });
+  assert.equal(full.kind, "accepted");
+  for (const mode of ["running", "paused", "cancelled"] as const) {
+    const snapshot = snapshotOf(events, { barrier: barrier(mode), group: full.group });
+    assert.ok(!snapshot.allowedActions.includes("join"));
+    assert.deepEqual(snapshot.waitingFor.join, []);
+    assert.deepEqual(checkAction(snapshot, "join"), {
+      ok: false,
+      action: "join",
+      reason: "not-available",
+      assignments: [],
+    });
+  }
+});
+
+test("review: controls follow the engine for owners, pauses without unsettled work and other actors", () => {
+  const events = journal(changes);
+  assert.deepEqual(snapshotOf(events, { barrier: barrier("pausing", []) }).allowedActions, [
+    "resume",
+    "cancel",
+  ]);
+  assert.deepEqual(snapshotOf(events, { barrier: barrier("paused") }).allowedActions, [
+    "resume",
+    "cancel",
+  ]);
+  assert.deepEqual(snapshotOf(events, { barrier: barrier("cancelled") }).allowedActions, []);
+  assert.deepEqual(snapshotOf(events, { actorId: "guest" }).allowedActions, []);
+  assert.deepEqual(snapshotOf(events, { ownerId: undefined }).allowedActions, []);
+});
+
+test("review: visits report attempt IDs separately from operation keys", () => {
+  const snapshot = snapshotOf(journal(changes), {
+    attempts: { "test-ux/a1": ["ux-attempt-1", "ux-attempt-2"] },
+  });
+  const testing = snapshot.visits.find((v) => v.nodeId === "test");
+  assert.deepEqual(
+    [testing?.operationKeys, testing?.attemptIds],
+    [
+      ["test-functional/a1", "test-ux/a1"],
+      ["ux-attempt-1", "ux-attempt-2"],
+    ],
+  );
+});
+
+test("review: replayed, future and out-of-order journal events never add visits", () => {
+  const events = journal(changes);
+  const state = fold(genesis("P", "R"), events);
+  const context = { limits: { reviewFixes: 3 }, head: "H3", actorId: "owner", ownerId: "owner" };
+  const future: JournalEvent = {
+    runId: "R",
+    sequence: events.length + 1,
+    from: "fixture",
+    change: { type: "advanced", to: "done", intents: [] },
+  };
+  const noisy = [...events.slice(6), ...events, ...events.slice(0, 6), future].reverse();
+  assert.deepEqual(projectWorkflow(state, noisy, context), projectWorkflow(state, events, context));
+  const conflict = { ...events[1], change: { type: "started", cursor: "elsewhere" } as const };
+  assert.throws(() => projectWorkflow(state, [...events, conflict], context), /sequence 2/);
+});
+
 test("SC-010: visits reopen with the same IDs and ignore another run", () => {
   const events = journal(changes);
   const reconnect = [...events.slice(0, 5), ...journal(changes, "other"), ...events.slice(5)];
@@ -139,6 +230,7 @@ test("SC-010: visits reopen with the same IDs and ignore another run", () => {
     projectWorkflow(fold(genesis("P", "R"), events), reconnect, {
       limits: { reviewFixes: 3 },
       head: "H3",
+      actorId: "owner",
     }).visits,
     snapshotOf(events).visits,
   );
