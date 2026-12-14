@@ -55,3 +55,4 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 
 **021-bind-models** · [Scope](../specs/021-bind-models/spec.md) · [Offline checks](../specs/021-bind-models/progress.md). The run owner supplies trusted activity intervals and grants. Preserve that boundary during persistence. After merge run `git switch 022-own-runs` and read T001.
 **022-own-runs** · [Scope](../specs/022-own-runs/spec.md) · [Offline checks](../specs/022-own-runs/progress.md). No owner is proven, so live writes stay disabled. The local bridge tasks wait for 001.
+**023-connect-and-plan** · [Scope](../specs/023-connect-and-plan/spec.md) · [Start at T001](../specs/023-connect-and-plan/tasks.md) · [Prerequisites](../specs/023-connect-and-plan/progress.md). Implementation pending.
