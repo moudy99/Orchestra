@@ -1,3 +1,4 @@
+import type { Budget } from "../../domain/budget.ts";
 import type { Binding, Failure, Route } from "../../domain/binding.ts";
 export type AttemptStatus =
   "pending" | "claimed" | "sending" | "acknowledged" | "uncertain" | "settled";
@@ -50,6 +51,12 @@ export type Dispatcher = {
 };
 export type OperationStore = {
   get(projectId: string, operationKey: string): Promise<Operation | undefined>;
+  // Routed stores apply the budget update and operation CAS in one transaction.
+  finish?(
+    expected: Operation,
+    next: Operation,
+    close: (budget: Budget, now: number) => Budget,
+  ): Promise<boolean>;
   compareAndSet(
     expected: Pick<Operation, "projectId" | "operationKey" | "status" | "claimToken" | "attemptId">,
     next: Operation,

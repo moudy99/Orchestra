@@ -28,4 +28,7 @@
 | A14 | Lost reservations blocked sends. Missing and stale lookup evidence held recovery. |
 | A17 | Unsupported skills, options and permissions refused. Synthetic private text absent from diagnostics. |
 
-The owner must close activity intervals on confirmed stops and waits. After restart, reconcile open intervals before supplying live work. Persistent storage is deferred to 022. Live enforcement still needs 001.
+The owner closes activity for human waits. After restart, reconcile open intervals before supplying live work. Persistent storage is deferred to 022. Live enforcement still needs 001.
+
+2026-12-14 · PR 29. Reproduced REV-001 with two failing tests. Routed stores now close the matching interval atomically with confirmed completion, refusal or unsent release, including recovery. Acknowledgement and uncertain delivery keep it open. REV-002 routes authorized retries through the same guarded transition as other claims.
+All 14 focused and 228 total tests, lint, build and both demos passed offline. Next check the published review.

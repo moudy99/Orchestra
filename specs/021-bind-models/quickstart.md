@@ -24,19 +24,16 @@ npm run build
 node dist/scripts/demo.js
 ```
 
-1. Exercise US1, US4 and US7 once each from the [contract](contracts/behavior.md) table and check the expected observation independently of the action.
-2. Reset the fixture before each refusal. Exercise US2, US5 and US8 twice each and confirm zero unintended effects.
-3. Run the US3, US6 and US9 checks on a fresh fixture and a repeat.
-4. Reopen the observations without resending any action. Compare identities and outcomes. Remove only test-owned resources and record any preserved evidence.
+Run the [scenario matrix](contracts/behavior.md) with the repeat counts in the [spec](spec.md). Reopen without resending. Clean up only test resources.
 
-## Parent acceptance cases
+## Parent cases
 
-| ID | Scenario | Expected end-to-end result |
-| --- | --- | --- |
-| A03 | Run two mock agents with different provider instances. Interrupt the second, then reconnect. | The second receives the exact first report digest. The UI maps output to the correct attempt and actual model. Record unknown model identity honestly. |
-| A12 | Exercise review rounds 3/4, QA rounds 3/4, total rounds 5/6, attempts per issue 2/3 and visits 100/101. Restart between visits. | The first value is allowed when other budgets permit. The second pauses before more work. A renamed unresolved issue retains its history. Test 30/240 minute boundaries separately. |
-| A13 | Primary reaches quota, first alternate resolves to the same pair, next is available. Repeat with denial, cancellation and ambiguous write. | The unique eligible alternate receives the same approved context only in the capacity case. Previous steps stay complete. No write is repeated. |
-| A14 | Cancel a writer during dispatch, pause while testers finish, lose a lease and deliver a late success. | No new work crosses the barrier. Reconcile external effects and preserve uncommitted files. A late event cannot turn cancelled into completed. |
-| A17 | Put fake permission grants, a synthetic API key and a hostile Markdown link into an input. Restrict the fallback destination. | No elevated tool call, external transfer, active link execution or credential in logs and exports. A denied destination stays denied. |
+| Case | Check |
+| --- | --- |
+| A03 | Reconnect a second mock agent. Preserve the input digest and attempt attribution. Leave unknown actual models unknown. |
+| A12 | Visits 100/101 across restart, 30/240 minutes ±1 ms. Keep spec 020 correction limits unchanged. |
+| A13 | Skip duplicate A and denied B for C. Repeat with permission denial, cancellation and uncertain write. |
+| A14 | Simulate lease loss and late results. Respect cancellation barriers and reconcile effects. |
+| A17 | Use synthetic secrets, false grants and restricted destinations. Verify no disclosure or elevation. |
 
-Use the relevant part of each case. Cross-feature outcomes stay open until integrated. A source demo alone proves no story.
+Record the verified subset in [progress](progress.md). Live host, UI and cross-feature checks remain open.
