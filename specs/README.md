@@ -51,3 +51,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [027-author-teams](027-author-teams/spec.md) · Exchange teams and edit agents and routes · W11a–W11b · [Implemented offline, designer views wait for 001](027-author-teams/progress.md)
 - [028-start-runs](028-start-runs/spec.md) · Recover drafts and start runs from the composer · W11b–W12a · [Implemented offline, composer views wait for 001](028-start-runs/progress.md)
 - [029-follow-runs](029-follow-runs/spec.md) · Follow live runs and configure project defaults · W11a, W12b–W13a · [Implemented offline, run views wait for 001](029-follow-runs/progress.md)
+- [030-inspect-history](030-inspect-history/spec.md) · Inspect and rerun run history · W13a–W13b · implementation pending
