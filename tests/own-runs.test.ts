@@ -79,6 +79,30 @@ test("US1 US4 restart after a committed answer restores one plan with one owner"
   }
 });
 
+test("REV-001 a receipt that disagrees with the committed state is refused", async () => {
+  const path = fresh();
+  await answered(path);
+  const journal = owner(path);
+  try {
+    const state = await journal.journal.read("P", "R");
+    assert.ok(state);
+    const { next, events } = prepare(state, [{ type: "settled", intentId: "dispatch-plan-1" }]);
+    const receipt = {
+      ...ctx,
+      requestKey: "settle-1",
+      digest: D,
+      runId: "R",
+      version: 9,
+      sequence: 6,
+    };
+    await assert.rejects(journal.journal.commit(2, next, events, receipt));
+    assert.equal(await journal.journal.receipt("P", "owner", "settle-1"), undefined);
+    assert.equal((await journal.journal.read("P", "R"))?.version, 2);
+  } finally {
+    journal.close();
+  }
+});
+
 test("US1 a run refuses a mid-run switch to another owner", async () => {
   const path = fresh();
   await answered(path);
@@ -211,6 +235,7 @@ test("US9 fragmented and combined frames decode exactly and oversize is refused 
   const oversized = frameDecoder();
   assert.throws(() => oversized.push(header), FrameRefused);
   assert.throws(() => oversized.push(one), FrameRefused);
+  assert.throws(() => oversized.end(), FrameRefused);
   const malformed = Buffer.from([2, 0, 0, 0, 0xc3, 0x28]);
   assert.throws(() => frameDecoder().push(malformed), FrameRefused);
   const truncated = frameDecoder();
