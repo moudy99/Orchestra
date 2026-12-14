@@ -7,6 +7,7 @@ export type EditorDraft = Readonly<{
   projectId: string;
   actorId: string;
   workflowId: string;
+  draftId: string;
   parentRevision: number;
   generation: number;
   savedGeneration: number;
@@ -24,13 +25,15 @@ export type RecoverDeps = Readonly<{
   drafts: DraftStore;
   publish: (ctx: LibraryContext, draft: Draft) => Promise<LibraryResult>;
   copy: (ctx: LibraryContext, name: string, document: WorkflowDocument) => Promise<LibraryResult>;
+  newDraftId: () => string;
 }>;
+export type Expected = Readonly<{ draftId?: string; generation: number }>;
 export type DraftView = Readonly<{ draft: EditorDraft; dirty: boolean }>;
 export type DraftRefusal = "not-found" | "stale-generation" | "no-conflict" | "contention";
 export type DraftResult =
   Readonly<{ ok: true; view: DraftView }> | Readonly<{ ok: false; reason: DraftRefusal }>;
 export type Edit = Readonly<{
-  expectedGeneration: number;
+  expected: Expected;
   parentRevision: number;
   document: WorkflowDocument;
   selectedId: string | null;
@@ -42,17 +45,26 @@ function view(draft: EditorDraft): DraftView {
   return { draft, dirty: draft.generation !== draft.savedGeneration };
 }
 
-async function change(
-  deps: RecoverDeps,
-  key: DraftKey,
-  apply: Change,
-): Promise<DraftResult | undefined> {
+function stale(current: EditorDraft | undefined, expected: Expected) {
+  return (
+    current?.draftId !== expected.draftId || (current?.generation ?? 0) !== expected.generation
+  );
+}
+
+function guarded(expected: Expected, apply: (current: EditorDraft) => ReturnType<Change>): Change {
+  return (current) => {
+    if (!current) return "not-found";
+    return stale(current, expected) ? "stale-generation" : apply(current);
+  };
+}
+
+async function change(deps: RecoverDeps, key: DraftKey, apply: Change): Promise<DraftResult> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const stored = await deps.drafts.read(key);
     const next = apply(stored && structuredClone(stored.draft));
     if (typeof next === "string") return { ok: false, reason: next };
     if (await deps.drafts.replace(key, stored?.version ?? 0, next))
-      return next ? { ok: true, view: view(next) } : undefined;
+      return next ? { ok: true, view: view(next) } : { ok: false, reason: "not-found" };
   }
   return { ok: false, reason: "contention" };
 }
@@ -70,11 +82,21 @@ export async function restoreDraft(
   return stored && view(stored.draft);
 }
 
-export async function discardDraft(deps: RecoverDeps, ctx: LibraryContext, workflowId: string) {
-  return (await change(deps, keyOf(ctx, workflowId), () => undefined)) ?? { ok: true };
+export async function discardDraft(
+  deps: RecoverDeps,
+  ctx: LibraryContext,
+  workflowId: string,
+  expected: Expected,
+): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; reason: DraftRefusal }>> {
+  const result = await change(
+    deps,
+    keyOf(ctx, workflowId),
+    guarded(expected, () => undefined),
+  );
+  return result.ok || result.reason === "not-found" ? { ok: true } : result;
 }
 
-export async function recordEdit(
+export function recordEdit(
   deps: RecoverDeps,
   ctx: LibraryContext,
   workflowId: string,
@@ -82,33 +104,35 @@ export async function recordEdit(
 ): Promise<DraftResult> {
   const key = keyOf(ctx, workflowId);
   const document = structuredClone(edit.document);
-  const result = await change(deps, key, (current) => {
-    if ((current?.generation ?? 0) !== edit.expectedGeneration) return "stale-generation";
-    const base = current ?? { ...key, parentRevision: edit.parentRevision, savedGeneration: 0 };
+  const fresh = { ...key, draftId: deps.newDraftId(), parentRevision: edit.parentRevision };
+  return change(deps, key, (current) => {
+    if (stale(current, edit.expected)) return "stale-generation";
+    const base = current ?? { ...fresh, savedGeneration: 0 };
     return {
       ...base,
-      generation: edit.expectedGeneration + 1,
+      generation: edit.expected.generation + 1,
       document,
       selectedId: edit.selectedId,
     };
   });
-  return result ?? { ok: false, reason: "not-found" };
 }
 
-function settle(generation: number, parent: number, result: LibraryResult): Change {
+function settle(started: EditorDraft, result: LibraryResult): Change {
+  const { draftId, generation, parentRevision } = started;
   return (current) => {
-    if (!current || current.parentRevision !== parent) return current;
-    const { pending, conflict, failure, ...rest } = current;
-    const settled = pending === generation ? rest : { ...rest, ...(pending ? { pending } : {}) };
+    if (!current || current.draftId !== draftId) return current;
+    const { pending, ...unpended } = current;
+    const kept = pending === generation ? unpended : current;
+    const ignored = current.parentRevision !== parentRevision;
+    if (ignored || (!result.ok && generation !== current.generation)) return kept;
+    const { conflict, failure, ...clean } = kept;
     if (result.ok) {
       const savedGeneration = Math.max(current.savedGeneration, generation);
-      return { ...settled, parentRevision: result.revision, savedGeneration };
+      return { ...clean, parentRevision: result.revision, savedGeneration };
     }
-    if (generation !== current.generation)
-      return { ...settled, ...(conflict ? { conflict } : {}), ...(failure ? { failure } : {}) };
     if (result.reason === "stale-parent" && result.current)
-      return { ...settled, conflict: result.current };
-    return { ...settled, failure: result.reason };
+      return { ...clean, conflict: result.current };
+    return { ...clean, failure: result.reason };
   };
 }
 
@@ -116,44 +140,49 @@ export async function saveDraft(
   deps: RecoverDeps,
   ctx: LibraryContext,
   workflowId: string,
+  expected: Expected,
 ): Promise<DraftResult> {
   const key = keyOf(ctx, workflowId);
-  let started: EditorDraft | undefined;
-  const begun = await change(deps, key, (current) => {
-    if (!current) return "not-found";
-    started = { ...current, pending: current.generation };
-    return started;
-  });
-  if (!begun?.ok || !started) return begun ?? { ok: false, reason: "not-found" };
-  const { generation, parentRevision, document } = started;
+  const begun = await change(
+    deps,
+    key,
+    guarded(expected, (current) => ({ ...current, pending: current.generation })),
+  );
+  if (!begun.ok) return begun;
+  const started = begun.view.draft;
+  const { parentRevision, document } = started;
   const result = await deps.publish(ctx, { workflowId, expectedParent: parentRevision, document });
-  const settled = await change(deps, key, settle(generation, parentRevision, result));
-  return settled ?? { ok: false, reason: "not-found" };
+  return change(deps, key, settle(started, result));
 }
 
-export async function reapplyDraft(
+export function reapplyDraft(
   deps: RecoverDeps,
   ctx: LibraryContext,
   workflowId: string,
+  expected: Expected,
 ): Promise<DraftResult> {
-  const result = await change(deps, keyOf(ctx, workflowId), (current) => {
-    if (!current) return "not-found";
-    if (!current.conflict) return "no-conflict";
-    const { conflict, failure, ...rest } = current;
-    return { ...rest, parentRevision: conflict.revision };
-  });
-  return result ?? { ok: false, reason: "not-found" };
+  return change(
+    deps,
+    keyOf(ctx, workflowId),
+    guarded(expected, (current) => {
+      if (!current.conflict) return "no-conflict";
+      const { conflict, failure, ...rest } = current;
+      return { ...rest, parentRevision: conflict.revision };
+    }),
+  );
 }
 
 export async function copyDraft(
   deps: RecoverDeps,
   ctx: LibraryContext,
   workflowId: string,
+  expected: Expected,
   name: string,
-): Promise<LibraryResult | Readonly<{ ok: false; reason: "not-found" | "no-conflict" }>> {
+): Promise<LibraryResult | Readonly<{ ok: false; reason: DraftRefusal }>> {
   const key = keyOf(ctx, workflowId);
   const stored = await deps.drafts.read(key);
   if (!stored) return { ok: false, reason: "not-found" };
+  if (stale(stored.draft, expected)) return { ok: false, reason: "stale-generation" };
   if (!stored.draft.conflict) return { ok: false, reason: "no-conflict" };
   const copied = await deps.copy(ctx, name, stored.draft.document);
   if (copied.ok) await deps.drafts.replace(key, stored.version, undefined);

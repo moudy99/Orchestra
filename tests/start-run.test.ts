@@ -165,6 +165,7 @@ test("reopened start records show subject only and stay scoped to the actor", as
     revision: 3,
     head: "H0",
     snapshotDigest: D,
+    digest: f.store.state().receipts[0].digest,
   });
   const version = f.store.state().version;
   assert.deepEqual(await readStart(f.deps, { ...ctx, actorId: "other" }, "K1"), {
