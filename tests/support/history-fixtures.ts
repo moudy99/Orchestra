@@ -28,6 +28,7 @@ export function historyFixture() {
     ["Q", true],
   ]);
   let sequence = 0;
+  let duringRead: (() => void) | undefined;
   const record = (value: RunSummary) => {
     versions.push({ sequence: ++sequence, summary: structuredClone(value) });
     if (!runs.has(value.runId))
@@ -46,8 +47,12 @@ export function historyFixture() {
   };
   const deps: HistoryDeps = {
     authorized: async (ctx) => access.get(ctx.projectId) === true && ctx.actorId === "owner",
-    versions: async () => structuredClone(versions),
+    versions: async () => {
+      duringRead?.();
+      return structuredClone(versions);
+    },
     run: async (projectId, runId) => {
+      duringRead?.();
       const run = runs.get(runId);
       return run?.projectId === projectId ? structuredClone(run) : undefined;
     },
@@ -57,6 +62,7 @@ export function historyFixture() {
     deps,
     record,
     revoke: (projectId: string) => void access.set(projectId, false),
+    revokeDuringRead: (projectId: string) => void (duringRead = () => access.set(projectId, false)),
     rebuild: () => versions.reverse(),
     state: () => JSON.stringify([versions, [...runs]]),
   };

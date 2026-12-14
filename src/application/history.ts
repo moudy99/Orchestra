@@ -130,6 +130,7 @@ export async function listHistory(
           runId: last.runId,
         }
       : undefined;
+  if (!(await deps.authorized(ctx))) return { ok: false, reason: "unavailable" };
   const page = { projectId: ctx.projectId, filterDigest: digest, snapshotSequence: sequence };
   return { ok: true, page: { ...page, items, nextCursor: next ? JSON.stringify(next) : null } };
 }
@@ -138,6 +139,7 @@ export async function openRun(deps: HistoryDeps, ctx: HistoryContext, runId: str
   if (!(await deps.authorized(ctx))) return { ok: false, reason: "unavailable" } as const;
   const run = await deps.run(ctx.projectId, runId);
   if (!run || run.projectId !== ctx.projectId) return { ok: false, reason: "not-found" } as const;
+  if (!(await deps.authorized(ctx))) return { ok: false, reason: "unavailable" } as const;
   const { workflowId, revision, snapshotDigest, head } = run;
   const snapshotCopy = structuredClone(run.snapshot);
   return {
