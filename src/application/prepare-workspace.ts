@@ -37,8 +37,7 @@ const refOf = (runId: string) => "refs/heads/" + branchOf(runId);
 const safeRun = /^[A-Za-z0-9_-]{1,64}$/;
 
 function inside(path: string, top: string): boolean {
-  const lower = (value: string) => value.toLowerCase().replaceAll("\\", "/");
-  return lower(path) === lower(top) || lower(path).startsWith(lower(top) + "/");
+  return path === top || path.startsWith(top + "/") || path.startsWith(top + "\\");
 }
 
 async function located(git: Worktrees, request: WorkspaceRequest) {
