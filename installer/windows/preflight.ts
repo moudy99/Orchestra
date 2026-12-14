@@ -1,0 +1,60 @@
+import type { HostPair, PackageManifest } from "./manifest.ts";
+import type { HostSnapshot } from "./verify.ts";
+
+export type Worker = Readonly<{
+  workerId: string;
+  owned: boolean;
+  state: "idle" | "running" | "uncertain";
+}>;
+export type LifecycleDeps = Readonly<{
+  lock: (holder: string) => Promise<boolean>;
+  unlock: (holder: string) => Promise<void>;
+  workers: () => Promise<readonly Worker[]>;
+  stop: (workerId: string) => Promise<void>;
+}>;
+export type Quiesced =
+  | Readonly<{ ok: true; stopped: readonly string[] }>
+  | Readonly<{ ok: false; reason: "uncertain-writer"; item: string }>;
+
+export function hostPair(host: HostSnapshot): HostPair {
+  return { desktop: host.desktop, server: host.server };
+}
+
+export function samePair(a: HostPair, b: HostPair) {
+  return a.desktop === b.desktop && a.server === b.server;
+}
+
+export function supports(manifest: PackageManifest, host: HostSnapshot) {
+  return (
+    manifest.architecture === host.architecture &&
+    manifest.hostPairs.some((pair) => samePair(pair, hostPair(host)))
+  );
+}
+
+export async function quiesce(deps: LifecycleDeps): Promise<Quiesced> {
+  const owned = (await deps.workers()).filter((w) => w.owned);
+  const uncertain = owned.find((w) => w.state === "uncertain");
+  if (uncertain) return { ok: false, reason: "uncertain-writer", item: uncertain.workerId };
+  const running = owned
+    .filter((w) => w.state === "running")
+    .map((w) => w.workerId)
+    .sort();
+  for (const workerId of running) await deps.stop(workerId);
+  const unsettled = (await deps.workers()).find((w) => w.owned && w.state !== "idle");
+  if (unsettled) return { ok: false, reason: "uncertain-writer", item: unsettled.workerId };
+  return { ok: true, stopped: running };
+}
+
+export async function withLifecycle<T>(
+  deps: LifecycleDeps,
+  holder: string,
+  work: () => Promise<T>,
+  locked: T,
+): Promise<T> {
+  if (!(await deps.lock(holder))) return locked;
+  try {
+    return await work();
+  } finally {
+    await deps.unlock(holder);
+  }
+}

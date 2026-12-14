@@ -13,6 +13,7 @@
 | Contributor tools | [Developer setup](DEVELOPMENT.md) | A command, skill or toolchain changes |
 | Automated PR reviews | [Diagnosis, triage and setup](PR_REVIEW.md) | A review skill, provider setting or validation gate changes |
 | Documentation | [Writing and indexing](DOCUMENTATION.md) | A record or review convention changes |
+| Release decision | [Windows pilot qualification](RELEASE_QUALIFICATION.md) | A candidate, host build or acceptance result changes |
 | Current work | [Handoff](HANDOFF.md) | A task pauses, finishes or changes hands |
 | Development principles | [Constitution](../.specify/memory/constitution.md) | A governing principle changes |
 | Spec discovery | [Spec register](../specs/README.md) | A branch adds or updates a spec |
