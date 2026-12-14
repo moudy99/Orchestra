@@ -32,3 +32,19 @@ export function reserve(work: LiveWork, visit: Visit, attemptId: string) {
   if (budget.activeIntervals.some((i) => i.attemptId === attemptId)) return false;
   return work.begin({ ...budget, activeIntervals: [...budget.activeIntervals, span] });
 }
+
+export function closeAttempt(
+  budget: Budget,
+  subject: Visit,
+  attemptId: string,
+  now: number,
+): Budget {
+  // Validate scope and clock even when the limit was reached during execution.
+  admitWork(budget, subject, now, "dispatch");
+  const activeIntervals = budget.activeIntervals.map((span) => {
+    if (span.visitId !== subject.visitId || span.attemptId !== attemptId || span.end !== undefined)
+      return span;
+    return { ...span, end: now };
+  });
+  return { ...budget, activeIntervals };
+}

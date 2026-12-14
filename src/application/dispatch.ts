@@ -1,5 +1,5 @@
 import { alternate, type Failure } from "../domain/binding.ts";
-import { admitWork, reserve, type LiveWork } from "./admit-work.ts";
+import { admitWork, closeAttempt, reserve, type LiveWork } from "./admit-work.ts";
 import type {
   AttemptStatus,
   DispatchOutcome,
@@ -39,18 +39,29 @@ export type Moved =
         | NonNullable<ReturnType<typeof admitWork>["reason"]>;
     }>;
 
+// Only claim can authorize a new attempt after a proven capacity refusal.
+const capacityRetry = Symbol("capacity retry");
+const confirmedUnsent = Symbol("confirmed unsent");
+
 export async function move(
   store: OperationStore,
   current: Operation,
   next: Operation,
+  cause?: typeof capacityRetry | typeof confirmedUnsent,
 ): Promise<boolean> {
-  if (!forward[current.status].includes(next.status)) throw new Error("Backward attempt status");
+  const retrying =
+    cause === capacityRetry && current.status === "settled" && next.status === "claimed";
+  if (!retrying && !forward[current.status].includes(next.status))
+    throw new Error("Backward attempt status");
   if (next.projectId !== current.projectId || next.operationKey !== current.operationKey)
     throw new Error("Operation identity changed");
-  return replace(store, current, next);
-}
-function replace(store: OperationStore, current: Operation, next: Operation) {
   const { projectId, operationKey, status, claimToken, attemptId } = current;
+  if (current.route && (next.status === "settled" || cause === confirmedUnsent)) {
+    if (!store.finish || !attemptId) return false;
+    return store.finish(current, next, (budget, now) =>
+      closeAttempt(budget, current, attemptId, now),
+    );
+  }
   return store.compareAndSet({ projectId, operationKey, status, claimToken, attemptId }, next);
 }
 
@@ -98,7 +109,8 @@ export async function claim(
     claimToken: lease.token,
     claimExpiresAt: lease.now + lease.durationMs,
   };
-  return (await replace(store, operation, next)) ? { ok: true, operation: next } : lost();
+  const cause = operation.status === "settled" ? capacityRetry : undefined;
+  return (await move(store, operation, next, cause)) ? { ok: true, operation: next } : lost();
 }
 
 export type SendDeps = Readonly<{
@@ -144,6 +156,7 @@ export async function send(
     (operation.claimExpiresAt ?? 0) <= now
   )
     return { ok: false, reason: "superseded" };
+  if (operation.route && !store.finish) return { ok: false, reason: "paused" };
   const refused = checkAccess(guards, operation);
   if (refused) return { ok: false, reason: refused };
   const sending: Operation = { ...operation, status: "sending" };
@@ -171,10 +184,13 @@ export async function send(
     outcome = { kind: "uncertain" };
   }
   const next = settle(sending, outcome);
-  return (await move(store, sending, next)) ? { ok: true, operation: next } : lost();
+  const cause = outcome.kind === "unsent" ? confirmedUnsent : undefined;
+  return (await move(store, sending, next, cause)) ? { ok: true, operation: next } : lost();
 }
 
 export function settle(operation: Operation, outcome: DispatchOutcome): Operation {
+  if (operation.route && outcome.kind === "result")
+    return { ...operation, status: "settled", externalId: outcome.externalId };
   if (outcome.kind === "accepted" || outcome.kind === "result")
     return { ...operation, status: "acknowledged", externalId: outcome.externalId };
   if (outcome.kind === "refused")

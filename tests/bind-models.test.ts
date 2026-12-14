@@ -7,7 +7,7 @@ import type { Budget } from "../src/domain/budget.ts";
 import { createHash } from "node:crypto";
 import { resolveModel } from "../src/adapters/t3/models.ts";
 import { preflight } from "../src/application/preflight.ts";
-import { claim, send, type Guards } from "../src/application/dispatch.ts";
+import { claim, move, send, type Guards } from "../src/application/dispatch.ts";
 import type {
   Dispatcher,
   DispatchRequest,
@@ -182,12 +182,19 @@ function fixture(outcome: DispatchOutcome = quota, second = outcome) {
   };
   const requests: DispatchRequest[] = [];
   let ledger = budget;
+  const clock = { now: 110 };
   const begin = (next: Budget) => {
     ledger = next;
     return true;
   };
   const store: OperationStore = {
     get: async () => structuredClone(row),
+    finish: async (expected, next, close) => {
+      if (expected.status !== row.status || expected.attemptId !== row.attemptId) return false;
+      ledger = close(ledger, clock.now);
+      row = structuredClone(next);
+      return true;
+    },
     compareAndSet: async (expected, next) => {
       if (expected.status !== row.status || expected.attemptId !== row.attemptId) return false;
       row = structuredClone(next);
@@ -210,7 +217,16 @@ function fixture(outcome: DispatchOutcome = quota, second = outcome) {
     claim(store, guards, "P", "key", { attemptId, token: attemptId, now: 110, durationMs: 10 });
   const invoke = (token: string) =>
     send({ store, dispatcher, guards }, "P", "key", { token, now: 110 });
-  return { store, dispatcher, requests, start, invoke, guards, read: () => structuredClone(row) };
+  return {
+    clock,
+    store,
+    dispatcher,
+    requests,
+    start,
+    invoke,
+    guards,
+    read: () => structuredClone(row),
+  };
 }
 test("only one fresh attempt on C can succeed A, retaining evidence and stopping on exhaustion", async () => {
   for (const repeat of [1, 2]) {
@@ -286,10 +302,14 @@ test("rate limit permits the exact approved input on a new thread without replay
   await f.invoke("two");
   const saved = f.read();
   assert.equal(saved.externalId, "thread-C");
+  assert.equal(recoverBudget(f.guards.work().budget, subject, 120).reason, "reconcile-time");
   assert.equal(saved.route?.current.instanceId, "remote");
   assert.equal(saved.priorAttempts?.[0].binding?.model, "A");
   assert.equal((await f.start("three")).ok, false);
   assert.deepEqual(f.read(), saved);
+  f.clock.now = 130;
+  assert.ok(await move(f.store, saved, { ...saved, status: "settled" }));
+  assert.equal(recoverBudget(f.guards.work().budget, subject, 2000000).stepMs, 45);
 });
 test("a lost work reservation blocks disclosure", async () => {
   const f = fixture();
@@ -316,4 +336,32 @@ test("missing provider evidence after an interrupted send holds the routed attem
     assert.deepEqual(await f.start("two"), { ok: false, reason: "reconcile" });
   }
   assert.equal(f.requests.length, 0);
+});
+
+test("stopped attempts stop charging through a long idle wait", async () => {
+  for (const outcome of [
+    quota,
+    { kind: "unsent" } as const,
+    { kind: "result", externalId: "done" } as const,
+  ]) {
+    const f = fixture(outcome);
+    await f.start("one");
+    f.clock.now = 115;
+    await f.invoke("one");
+    const view = recoverBudget(f.guards.work().budget, subject, 2000000);
+    assert.equal(view.reason, undefined);
+    assert.equal(view.stepMs, 30);
+  }
+});
+test("recovery closes only a confirmed stop and cannot reopen it as a generic claim", async () => {
+  const f = fixture({ kind: "uncertain" });
+  await f.start("one");
+  await f.invoke("one");
+  assert.equal(recoverBudget(f.guards.work().budget, subject, 121).reason, "reconcile-time");
+  f.clock.now = 125;
+  f.dispatcher.lookup = async () => ({ kind: "refused", failure: "quota", attemptId: "one" });
+  await recover(f.store, f.dispatcher, "P", "key", 125);
+  const saved = f.read();
+  assert.equal(recoverBudget(f.guards.work().budget, subject, 2000000).stepMs, 40);
+  await assert.rejects(move(f.store, saved, { ...saved, status: "claimed" }), /Backward/);
 });
