@@ -12,8 +12,11 @@ import {
   score,
   test,
   validate,
+  fromApp,
   label,
   resolved,
+  runBranch,
+  tick,
   Held,
   type Ctx,
   type Produced,
@@ -47,19 +50,13 @@ const exhausted = new Set(["correction limit", "issue limit"]);
 
 function describe(ctx: Ctx, step: Step, reason: string, state = "Stopped") {
   const { run, memo } = ctx;
-  const open = run.fixes.length ? " Open issues: " + run.fixes.join(", ") + "." : "";
-  const branch = memo.branch ? " Branch " + memo.branch + "." : "";
+  const issues = run.fixes.length ? run.fixes : run.pending;
+  const kind = run.fixes.length ? " Open issues: " : " Undecided issues: ";
+  const open = issues.length ? kind + issues.join(", ") + "." : "";
+  const named = memo.branch || step.id === "implement";
+  const branch = named ? " Branch " + runBranch(ctx) + "." : "";
   const head = run.head ? " Head " + run.head + "." : "";
   return state + " at " + step.id + ": " + reason + "." + open + branch + head;
-}
-
-function* tick(ctx: Ctx, name: string, counted: boolean): Flow<number> {
-  const { rt, memo, host } = ctx;
-  const read = rt.Effect.sync(() => host.now());
-  const at = Number(yield* rt.T3.step(name, { returns: rt.Schema.Number }, read));
-  const minutes = counted ? Math.max(0, at - memo.clock) / 60_000 : 0;
-  memo.clock = at;
-  return minutes;
 }
 
 function* attempt(ctx: Ctx, step: Step): Flow<Produced> {
@@ -78,13 +75,14 @@ function* resumed(ctx: Ctx, step: Step, reason: string): Flow<boolean> {
     kind: "paused",
     title: describe(ctx, step, reason, "Paused"),
     choices: [
-      { value: "retry", description: "Run this step again with the reason attached" },
+      { value: "retry", description: "Run this step again. Counts only from the T3 Code app" },
       { value: "stop", description: "End this run and keep the branch as it is" },
     ],
     data: { step: step.id, reason, branch: memo.branch, head: ctx.run.head },
   });
   yield* tick(ctx, name + "-resumed", false);
-  return !rt.Option.isNone(answer) && (answer as Answer).value.choice === "retry";
+  if (rt.Option.isNone(answer) || !fromApp(answer)) return false;
+  return (answer as Answer).value.choice === "retry";
 }
 
 function* settle(ctx: Ctx, step: Step): Flow<string> {
@@ -95,7 +93,6 @@ function* settle(ctx: Ctx, step: Step): Flow<string> {
     const before = { ...memo, history: [...memo.history] };
     const produced = yield* attempt(ctx, step);
     const spent = yield* tick(ctx, label(ctx, step.id) + "-clock", step.agents.length > 0);
-    run.elapsed += spent;
     const held = "hold" in produced;
     if (!held) produced.minutes = spent;
     const decision = held ? { pause: produced.hold } : decide(run, produced, team, step.agents);

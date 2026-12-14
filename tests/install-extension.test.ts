@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +21,8 @@ import {
   foreignWorkflow,
   installDeps,
   interfaceMarker,
+  interfaceReady,
+  lockFile,
   removeGenerated,
   tidy,
   uninstallDeps,
@@ -66,6 +69,7 @@ function machine(options: Partial<Places> = {}, runs: Run[] = []) {
     root: join(base, "local", "Orchestra"),
     t3Home,
     hostVersion: "0.1.16",
+    serverVersion: "0.1.16",
     architecture: "x64",
     cli,
     stopRuns: false,
@@ -116,12 +120,18 @@ test("installing again reuses the registration and changes nothing", async () =>
 });
 
 test("refuses an unsupported T3 Code version before writing anything", async () => {
-  const { places, shim } = machine({ hostVersion: "0.1.17" });
-  const result = await install(installDeps(places), manifest, payload);
-  assert.equal(result.ok, false);
-  assert.deepEqual(result.report.reasons, ["unsupported-host-pair"]);
-  assert.ok(!existsSync(join(places.root, "versions")));
-  assert.ok(!existsSync(shim));
+  const versions = [
+    { hostVersion: "0.1.17", serverVersion: "0.1.17" },
+    { serverVersion: "0.1.15" },
+  ];
+  for (const version of [...versions, { hostVersion: "0.1.16-nightly.2" }]) {
+    const { places, shim } = machine(version);
+    const result = await install(installDeps(places), manifest, payload);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.report.reasons, ["unsupported-host-pair"]);
+    assert.ok(!existsSync(join(places.root, "versions")));
+    assert.ok(!existsSync(shim));
+  }
 });
 
 test("refuses a payload that does not match its manifest", async () => {
@@ -291,4 +301,35 @@ test("removes only interface builds that Orchestra generated", async () => {
   writeFileSync(join(theirs, "keep.txt"), "keep");
   assert.deepEqual(removeGenerated(places), [mine]);
   assert.ok(existsSync(join(theirs, "keep.txt")));
+});
+
+test("takes over a lock whose owner process is gone and keeps one that is alive", async () => {
+  const { places } = await installed();
+  const deps = uninstallDeps(places);
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  writeFileSync(lockFile(places), "setup:" + gone + ":x");
+  const lease = await deps.lock("next");
+  assert.ok(lease);
+  assert.equal(await deps.lock("other"), undefined);
+  await deps.unlock(lease);
+  writeFileSync(lockFile(places), "unreadable");
+  assert.equal(await deps.lock("third"), undefined);
+});
+
+test("reuses an interface build only for the same T3 Code version and entry file", async () => {
+  const { places } = await installed();
+  const folder = join(places.root, "interface", "0.1.16");
+  const entry = staged(places, "entry.md");
+  mkdirSync(folder, { recursive: true });
+  const note = (value: object) =>
+    writeFileSync(join(folder, interfaceMarker), JSON.stringify(value));
+  note({ host: "0.1.16", entry });
+  assert.equal(interfaceReady(places, "1.0.0"), false);
+  writeFileSync(join(folder, "index.html"), "<html></html>");
+  assert.equal(interfaceReady(places, "1.0.0"), true);
+  assert.equal(interfaceReady(places, "1.0.1"), false);
+  note({ host: "0.1.15", entry });
+  assert.equal(interfaceReady(places, "1.0.0"), false);
+  note({});
+  assert.equal(interfaceReady(places, "1.0.0"), false);
 });

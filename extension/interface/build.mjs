@@ -91,6 +91,7 @@ function publish(work, out, version) {
   cpSync(dist, out, { recursive: true, filter: (file) => !file.endsWith(".map") });
   const note = {
     host: version,
+    entry,
     source,
     notice: "Local unofficial build with the Orchestra button",
   };
