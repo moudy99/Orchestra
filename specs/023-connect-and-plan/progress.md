@@ -8,6 +8,7 @@
 | 2026-12-14 | T011–T018 scope | Baseline 242 tests. [Drafts](../../src/domain/requirements.ts) compare criteria by ID. [Publishing](../../src/application/interview.ts) supersedes the question, withdraws approval and refuses an answered topic. US5 twice: a D1 answer is stale and D2 stays current. US6 shows removed C2 and changed C3. Simulated. |
 | 2026-12-14 | T019–T026 plan | [Plan rules](../../src/domain/plan.ts) and [recording](../../src/application/record-plan.ts). US7 orders T1 before T2 with advisory R2 visible. US8 twice keeps the prior plan on a cycle, missing correction, scope expansion or missing dependency. US9 refuses a required advisory or repeated correction and keeps stable order. Paths cannot escape the project. |
 | 2026-12-14 | T027–T028 | Spec Kit, lint, architecture, 248 tests, build and both demos passed. |
+| 2026-12-14 | PR 34 review | REV-001: the draft owner comes from the run record, and an unknown run is denied. REV-002: plans are compared by field, so key order cannot cause a conflict. REV-003: the data model matches the implemented Draft and Plan. 248 tests passed. |
 
 **Status** — Scope and plan rules done offline. Open: T003–T010 (the T3 connection) wait for 001 to prove a supported interface, so no host wire format was invented. T013 Analyst inputs and requirements.md, T015 visit limits and T023 handoff and plan.md publication wait for live dispatch.
 

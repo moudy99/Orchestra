@@ -6,9 +6,9 @@
 | --- | --- |
 | HostTurn | `projectId`, `runId`, `operationKey`, `attemptId`, `threadRef`, `turnRef`, `requestedBinding`, `actualBinding` |
 | HostTurn.turnRef | unique trusted correlation to a single host session and attempt |
-| Draft | `draftId`, `parentDigest`, `goal`, `criteria`, `assumptions`, `exclusions`, `unresolved`, `questionId` |
+| Draft | `draftId`, `goal`, `criteria`, `assumptions`, `unresolved`. The published question carries the draft digest, and changes are computed against the previous draft |
 | Draft.criteria | unique stable IDs with an observable expected result and preserved history across revisions |
-| Plan | `planId`, `scopeDigest`, `expectedParent`, `criterionIds`, `requiredIssueIds`, `tasks`, `verification`, `rollback` |
+| Plan | `planId`, `scopeDigest`, `expectedParent`, `tasks`, `rollback`. Each task carries its own `verification`. Criterion and required issue IDs come from the approved scope (PlanScope), not the plan |
 | Plan.tasks | unique task IDs with existing acyclic prerequisites, authorized paths and criterion references |
 | Provenance | Bind to the authorized project and original subject before accepting the observation. Do not infer authority from display text. |
 | Accepted evidence | Both thread identities and actual models are recorded and the report digest matches. D2 shows the new criterion, what changed and no repeated question. Each criterion is mapped, R1 is required once and advisory R2 is visible outside required work. |

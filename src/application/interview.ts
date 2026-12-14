@@ -11,6 +11,8 @@ export type Presented = Readonly<{ question: Question; draft: Draft; changes: Dr
 
 // Serialize reads and writes together. An exception must roll back every change.
 export type InterviewTransaction = {
+  // The request owner recorded when the run started. Never taken from the caller.
+  owner(projectId: string, runId: string): string | undefined;
   current(projectId: string, runId: string): Presented | undefined;
   answered(projectId: string, runId: string): readonly string[];
   // Close the previous question, withdraw any approval and present the new draft together.
@@ -20,7 +22,6 @@ export type InterviewStore = { transact<T>(work: (tx: InterviewTransaction) => T
 export type Revision = Readonly<{
   projectId: string;
   runId: string;
-  ownerId: string;
   draft: Draft;
 }>;
 export type Published =
@@ -32,10 +33,12 @@ export function publishDraft(
   revision: Revision,
   digest: (draft: Draft) => string,
 ): Published {
-  const { projectId, runId, ownerId, draft } = revision;
+  const { projectId, runId, draft } = revision;
   return store.transact<Published>((tx) => {
+    const ownerId = tx.owner(projectId, runId);
     const prior = tx.current(projectId, runId);
-    if (prior && prior.question.ownerId !== ownerId) return { ok: false, reason: "denied" };
+    if (!ownerId || (prior && prior.question.ownerId !== ownerId))
+      return { ok: false, reason: "denied" };
     const draftDigest = digest(draft);
     if (prior?.question.digest === draftDigest)
       return { ok: true, presented: prior, replayed: true };
