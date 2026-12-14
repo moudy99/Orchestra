@@ -44,4 +44,4 @@
 - [x] T020 Run real runs on the throwaway repository and record each result, including failures, in `progress.md` (SC-002).
 - [x] T021 Run `npm run check`, `npm run demo`, the build and the prerequisite script. Run the local review before each push.
 - [x] T023 Resolve the local review: approval from the app only, questions that show their text, Git checks on the run branch, no second writer, time limit, dropped rejected results, installer lock, redirect and ownership checks, and the button built by default.
-- [ ] T022 Publish release 1 with the installer and its SHA-256 after the PR merges.
+- [x] T022 Publish release 1 with the installer and its SHA-256 after the PR merges.

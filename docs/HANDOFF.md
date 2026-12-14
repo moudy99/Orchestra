@@ -5,7 +5,7 @@
 | Work | Branch | State and next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Decided for T3 Code 0.1.16: Labs workflows own execution, the button needs a locally built custom frontend. Recheck on each new T3 Code version. T004 and T007 are partly open, T009 is open for a real version mismatch |
-| Live extension | `033-ship-live-extension` | Workflow, entry instructions, Orchestra button build and installer implemented and observed on T3 Code 0.1.16. Open: T019, the owner presses the button after trusting the built interface, and T022, publish release 1 |
+| Live extension | `033-ship-live-extension` | Workflow, entry instructions, Orchestra button build and installer implemented and observed on T3 Code 0.1.16. [Release 1](https://github.com/moudy99/Orchestra/releases/tag/v1.0.0) is published. Open: T019, the owner presses the button after trusting the built interface, and a scope approval clicked in the T3 Code app, which has not been observed yet |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
 | Review gate | `main` | Automated reviewer paused since 2026-12-14. Run a local review subagent before every push. With authorization, merge by rebase after Validation passes. See [the PR review guide](PR_REVIEW.md#current-status-automated-review-paused) |
 | Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. 024 merged in three PRs. 025 landed in three PRs: journey, completion, then views. Check open PRs first |

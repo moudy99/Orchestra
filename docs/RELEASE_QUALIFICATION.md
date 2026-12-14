@@ -20,7 +20,7 @@ No build is qualified. A future decision must be recorded as a new row for its o
 
 ## Owner-directed pilot pre-release
 
-On 2026-12-14 the project owner chose to publish release 1.0.0 as a pre-release for pilot use before qualification. It makes no support claim and does not change the decision above.
+On 2026-12-14 the project owner chose to publish release 1.0.0 as a pre-release for pilot use before qualification. On 2026-12-15 the owner asked for it to show on the repository page, so it is now marked as the latest release instead of a pre-release. It makes no support claim and does not change the decision above.
 
 | Field | Value |
 | --- | --- |
