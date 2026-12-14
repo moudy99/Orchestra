@@ -6,24 +6,24 @@ Test tasks for US1–US3 work in `tests/exercise-team.test.ts`, for US4–US6 in
 
 ## Setup and prerequisites
 
-- [ ] T001 Check the predecessors listed in `plan.md`. Record available evidence and baseline behavior in `specs/025-complete-runs/progress.md`. Check the constitution and current branch before editing.
-- [ ] T002 Define the independent fixtures from `specs/025-complete-runs/contracts/behavior.md` and exercise the existing public boundary first.
+- [x] T001 Check the predecessors listed in `plan.md`. Record available evidence and baseline behavior in `specs/025-complete-runs/progress.md`. Check the constitution and current branch before editing.
+- [x] T002 Define the independent fixtures from `specs/025-complete-runs/contracts/behavior.md` and exercise the existing public boundary first.
 
 ## US1 · Run the Full Team correction journey
 
-- [ ] T003 [US1] Add a failing example for FR-001 and FR-002.
-- [ ] T004 [US1] In `src/application/test-revision.ts` implement FR-001 against `data-model.md` → `Journey.groupIds` (plan step 1).
-- [ ] T005 [US1] In `src/application/full-team.ts` implement FR-002 and enforce `Journey.groupIds` (step 2).
+- [x] T003 [US1] Add a failing example for FR-001 and FR-002.
+- [x] T004 [US1] In `src/application/test-revision.ts` implement FR-001 against `data-model.md` → `Journey.groupIds` (plan step 1).
+- [x] T005 [US1] In `src/application/full-team.ts` implement FR-002 and enforce `Journey.groupIds` (step 2).
 
 ## US2 · Protect the correction journey
 
-- [ ] T006 [US2] Reproduce FR-003 from the US2 precondition.
-- [ ] T007 [US2] In `tests/support/rename-journey.ts` complete FR-003 and FR-013 for the journey (step 3).
+- [x] T006 [US2] Reproduce FR-003 from the US2 precondition.
+- [x] T007 [US2] In `tests/support/rename-journey.ts` complete FR-003 and FR-013 for the journey (step 3).
 
 ## US3 · One tester is sufficient when selected
 
-- [ ] T008 [US3] Add the SC-003 regression from the US3 check.
-- [ ] T009 [US3] Enforce FR-004 at the boundary of `rename-journey.ts` and its owning operation in `src/application/full-team.ts`.
+- [x] T008 [US3] Add the SC-003 regression from the US3 check.
+- [x] T009 [US3] Enforce FR-004 at the boundary of `rename-journey.ts` and its owning operation in `src/application/full-team.ts`.
 
 ## US4 · Produce a verified final report
 
