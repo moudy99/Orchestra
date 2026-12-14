@@ -198,6 +198,8 @@ export function openJournal(path: string, owner: string, steps = migrations) {
       const scoped =
         receipt.projectId === next.projectId &&
         receipt.runId === next.runId &&
+        receipt.version === next.version &&
+        receipt.sequence === next.sequence &&
         events.every((e) => e.runId === next.runId);
       if (!scoped) throw new Error("events and receipt must belong to the committed run");
       try {

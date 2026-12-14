@@ -42,6 +42,7 @@ export function frameDecoder() {
       return frames;
     },
     end() {
+      if (failed) refuse("Connection refused");
       if (buffered.length > 0) refuse("Truncated frame");
     },
   };
