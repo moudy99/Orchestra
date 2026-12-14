@@ -10,4 +10,4 @@
 - [x] CHK006 Technical choices and field rules are delegated to the plan and data model.
 - [x] CHK007 FR-004, FR-008 and FR-012 have explicit tests in US3, US6 and US9 and SC-003, SC-006 and SC-009.
 
-These checks cover the written specification only. Implementation tasks remain open.
+These checks cover the written specification only. See [progress](../progress.md) for implementation results.
