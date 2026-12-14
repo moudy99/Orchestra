@@ -1,0 +1,33 @@
+# Orchestra for T3 Code
+
+Run a Full Team of AI agents on one change inside [T3 Code](https://github.com/pingdotgg/t3code). An analyst agrees the scope with you. After you approve, a planner, an implementer, a reviewer, a staff engineer, three testers and a reporter do the work, each in its own thread.
+
+```
+npx @moudy99/orchestra@latest
+```
+
+## Requirements
+
+- Windows x64 and Node.js 24.12 or newer
+- T3 Code 0.1.16, opened at least once. Other versions are refused
+- Git, for the Orchestra button and for the project you want to change
+
+## Commands
+
+- `install` installs Orchestra and builds the Orchestra button. This is the default.
+- `status` shows what is installed.
+- `doctor` checks this machine and changes nothing.
+- `uninstall` removes Orchestra and keeps your request files.
+- `build-interface` builds or rebuilds the Orchestra button.
+
+Options: `--yes` uses the defaults without asking, `--no-interface` skips the button, `--stop-runs` lets uninstall cancel active runs, and `--remove-data` lets uninstall delete request files.
+
+## After installing
+
+1. In T3 Code turn on **Settings → Labs → Workflows**. Orchestra never edits T3 Code settings.
+2. For the button choose **View → Use Custom Frontend**, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back.
+3. Press **Orchestra** in the composer and type your request. Orchestra accepts the scope approval only from the T3 Code app.
+
+The button is built on your machine from T3 Code's public source and takes about ten minutes. No copy of the T3 Code interface is published.
+
+Orchestra is an independent project. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc. Source and limits: [github.com/moudy99/Orchestra](https://github.com/moudy99/Orchestra).

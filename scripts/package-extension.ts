@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkManifest, orchestraRoot } from "../installer/windows/manifest.ts";
 import { digest } from "./setup-host.ts";
 
-const version = "1.0.0";
+const version = "1.1.0";
+const packageName = "@moudy99/orchestra";
 const supportedHosts = ["0.1.16"];
-const fuse = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
-const out = resolve(".run", "release");
+const out = resolve(".run", "npm");
 const sources: Readonly<Record<string, string>> = {
   "lib/adapters/t3/full-team.js": "dist/src/adapters/t3/full-team.js",
   "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
@@ -53,29 +53,64 @@ function payload() {
   return { manifest, files };
 }
 
-function executable() {
-  const name = "Orchestra-Setup-" + version + "-" + process.arch + ".exe";
-  const config = {
-    main: "setup.cjs",
-    output: "setup.blob",
-    assets: { "payload.json": "payload.json" },
-  };
-  writeFileSync(
-    join(out, "sea.json"),
-    JSON.stringify({ ...config, disableExperimentalSEAWarning: true }),
-  );
+function npmPackage() {
   const entry = '"' + resolve("scripts", "setup.ts") + '"';
-  run("npx esbuild", [entry, "--bundle", "--platform=node", "--format=cjs", "--outfile=setup.cjs"]);
-  run('"' + process.execPath + '"', ["--experimental-sea-config", "sea.json"]);
-  copyFileSync(process.execPath, join(out, name));
-  run("npx postject", [name, "NODE_SEA_BLOB", "setup.blob", "--sentinel-fuse", fuse]);
-  const sum = digest(readFileSync(join(out, name), "latin1")).slice("sha256:".length);
-  writeFileSync(join(out, "SHA256SUMS.txt"), sum + "  " + name + "\n");
-  for (const file of ["sea.json", "setup.cjs", "setup.blob"]) rmSync(join(out, file));
-  console.log(name + " " + sum);
+  const bundleArgs = ["--bundle", "--platform=node", "--target=node24", "--format=cjs"];
+  const shebang = '"--banner:js=#!/usr/bin/env node"';
+  const meta = "--metafile=meta.json";
+  run("npx esbuild", [
+    entry,
+    ...bundleArgs,
+    shebang,
+    meta,
+    "--outfile=cli.cjs",
+    "--log-level=warning",
+  ]);
+  writeFileSync(join(out, "LICENSE"), readFileSync("LICENSE", "utf8") + notices());
+  rmSync(join(out, "meta.json"));
+  copyFileSync(resolve("extension", "npm", "README.md"), join(out, "README.md"));
+  writeFileSync(join(out, "package.json"), JSON.stringify(packageJson(), null, 2) + "\n");
+  console.log("Wrote " + packageName + "@" + version + " to " + out);
 }
 
+function notices() {
+  const meta = JSON.parse(readFileSync(join(out, "meta.json"), "utf8")) as { inputs: object };
+  const folders = new Set(
+    Object.keys(meta.inputs)
+      .map((path) => /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1])
+      .filter((folder): folder is string => !!folder),
+  );
+  const parts = [...folders].sort().map((folder) => {
+    const root = resolve(out, folder);
+    const { name, version: used } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const license = readdirSync(root).find((file) => /^licen[cs]e/i.test(file));
+    if (!license) throw new Error("No license file in " + name);
+    return "\n---\n\n" + name + " " + used + "\n\n" + readFileSync(join(root, license), "utf8");
+  });
+  return "\n\nThird-party software bundled in cli.cjs\n" + parts.join("");
+}
+
+function packageJson() {
+  return {
+    name: packageName,
+    version,
+    description:
+      "Run a Full Team of AI agents on one change inside T3 Code. Unofficial, not affiliated with T3 Code.",
+    keywords: ["t3code", "ai", "agents", "workflow", "orchestra"],
+    license: "MIT",
+    author: "moudy99",
+    homepage: "https://github.com/moudy99/Orchestra#readme",
+    bugs: { url: "https://github.com/moudy99/Orchestra/issues" },
+    repository: { type: "git", url: "git+https://github.com/moudy99/Orchestra.git" },
+    bin: { orchestra: "cli.cjs" },
+    files: ["cli.cjs", "payload.json"],
+    engines: { node: ">=24.12" },
+    os: ["win32"],
+    cpu: [process.arch],
+  };
+}
+
+rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "payload.json"), JSON.stringify(payload()));
-console.log("Wrote " + join(out, "payload.json"));
-if (process.argv.includes("--exe")) executable();
+npmPackage();

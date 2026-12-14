@@ -17,18 +17,18 @@
     "team:build": "node scripts/build-team.ts",
     "team:check": "node scripts/build-team.ts --check",
     "build": "tsc -p tsconfig.build.json",
-    "package": "npm run build && node scripts/package-extension.ts --exe"
+    "package": "npm run build && node scripts/package-extension.ts"
   },
   "dependencies": {
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@clack/prompts": "1.9.0",
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
     "esbuild": "0.25.12",
     "eslint": "10.17.0",
     "eslint-plugin-sonarjs": "4.2.3",
-    "postject": "1.0.0-alpha.6",
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0"
