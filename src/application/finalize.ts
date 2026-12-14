@@ -84,7 +84,10 @@ export async function finalizeRun(
   const verdict = checkCompletion(facts, claim, new Set(unavailable));
   if (!verdict.ok) return { kind: "paused", missing: verdict.missing };
   const saved = await saveArtifact(deps.artifacts, projectId, deps.render(verdict.index));
-  if (!saved.ok) return { kind: "held", reason: "save-failed" };
+  if (!saved.ok)
+    return saved.reason === "conflict"
+      ? { kind: "conflict" }
+      : { kind: "held", reason: "save-failed" };
   const report = { id: saved.artifact.artifactId, digest: saved.artifact.digest };
   const proofs = verdict.index.artifacts;
   return commit(deps, projectId, { runId, head, key: "complete:" + head, claim, report, proofs });
