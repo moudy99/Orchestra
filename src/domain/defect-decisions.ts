@@ -49,9 +49,10 @@ export function adjudicate(
   if (thin.length) unresolved.push({ ids: thin.map((d) => d.canonicalId), reason: "no-rationale" });
   if (unresolved.length) return { kind: "blocked", unresolved };
   const byId = new Map(dispositions.map((d) => [d.canonicalId, d]));
-  const defects = index.issues.flatMap((issue) => {
+  const defects = index.issues.map((issue) => {
     const disposition = byId.get(issue.canonicalId);
-    return disposition ? [defect(issue, disposition, head)] : [];
+    if (!disposition) throw Error("Coverage passed without a disposition for " + issue.canonicalId);
+    return defect(issue, disposition, head);
   });
   return { kind: "routed", defects, required: defects.filter((d) => d.decision === "valid") };
 }
