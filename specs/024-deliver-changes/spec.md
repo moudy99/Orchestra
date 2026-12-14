@@ -16,8 +16,6 @@ As a developer, I want the team to write in an isolated workspace that leaves my
 
 ### US2 · Refuse a competing workspace claim (P1)
 
-**Why required** — The same operation must be safe under a conflicting or incomplete input.
-
 **Independent test** — Given a second run requests the same writable location or the parent moves, when the writer attempts to claim access, verify FR-003.
 
 ### US3 · Workspace identity (P2)
@@ -30,8 +28,6 @@ As a developer, I want the team to write in an isolated workspace that leaves my
 
 ### US5 · Refuse an unverified commit (P1)
 
-**Why required** — The commit must be safe under a conflicting or incomplete input.
-
 **Independent test** — Given a hook fails, an extra path is staged or another writer changes HEAD, when the operation reaches its final check, verify FR-007.
 
 ### US6 · Changed tree proof (P2)
@@ -43,8 +39,6 @@ As a developer, I want the team to write in an isolated workspace that leaves my
 **Independent test** — Given H1 has R1 scored 8 and R2 scored 5, when the team fixes R1 in H2, verify FR-010.
 
 ### US8 · Hold testing without a recheck (P1)
-
-**Why required** — Testing must be safe under a conflicting or incomplete review.
 
 **Independent test** — Given the H2 reviewer omits the R1 recheck or replays H1 clearance, when the team requests testing, verify FR-011.
 
@@ -70,16 +64,8 @@ As a developer, I want the team to write in an isolated workspace that leaves my
 
 ## Edge cases and success criteria
 
-- **SC-001** · One controlled US1 run must satisfy every part of FR-002. Check the resulting evidence independently of the initiating action.
-- **SC-002** · Run US2 twice against the same starting conditions. Both runs must satisfy FR-003 with zero unintended effects.
-- **SC-003** · The independent workspace identity check must meet FR-004 on both a fresh fixture and a repeat.
-- **SC-004** · One controlled US4 run must satisfy every part of FR-006, checked independently of the initiating action.
-- **SC-005** · Run US5 twice against the same starting conditions. Both runs must satisfy FR-007 with zero unintended effects.
-- **SC-006** · The independent changed tree proof check must meet FR-008 on both a fresh fixture and a repeat.
-- **SC-007** · One controlled US7 run must satisfy every part of FR-010, checked independently of the initiating action.
-- **SC-008** · Run US8 twice against the same starting conditions. Both runs must satisfy FR-011 with zero unintended effects.
-- **SC-009** · The independent earlier fix regression check must meet FR-012 on both a fresh fixture and a repeat.
-- **SC-010** · Compare the original and reopened outcomes for US1, US2, US4, US5, US7 and US8. Each pair must agree on subject and disposition. No credential or unrelated project content may appear.
+- **SC-001 to SC-009** · Each story check meets its requirement: US1, US4 and US7 in one controlled run; US2, US5 and US8 in two runs from the same start with zero unintended effects; US3, US6 and US9 on a fresh fixture and a repeat. Check evidence independently of the initiating action.
+- **SC-010** · Original and reopened outcomes for US1, US2, US4, US5, US7 and US8 agree on subject and disposition. No credential or unrelated project content appears.
 
 ## Assumptions and boundaries
 

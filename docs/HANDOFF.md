@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
-| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. After merge start 024-deliver-changes T001. Check open PRs first |
+| Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. 024 lands in three PRs: workspace, then commit (T011), then review (T019). Check open PRs first |
 
 The pushed 016 to 020 branches are stacked on an older 015, so their history includes pre-review commits. Rebuild each one as described in [stacked branches](DEVELOPMENT.md#stacked-branches-and-review-limits) rather than rebasing it.
 
@@ -56,4 +56,4 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 **021-bind-models** · [Scope](../specs/021-bind-models/spec.md) · [Offline checks](../specs/021-bind-models/progress.md). The run owner supplies trusted activity intervals and grants. Preserve that boundary during persistence. After merge run `git switch 022-own-runs` and read T001.
 **022-own-runs** · [Scope](../specs/022-own-runs/spec.md) · [Offline checks](../specs/022-own-runs/progress.md). No owner is proven, so live writes stay disabled. The local bridge tasks wait for 001.
 **023-connect-and-plan** · [Scope](../specs/023-connect-and-plan/spec.md) · [Offline checks](../specs/023-connect-and-plan/progress.md). Drafts and plans are checked. The T3 connection waits for 001.
-**024-deliver-changes** · [Scope](../specs/024-deliver-changes/spec.md) · [Start at T001](../specs/024-deliver-changes/tasks.md) · [Prerequisites](../specs/024-deliver-changes/progress.md). Implementation pending.
+**024-deliver-changes** · [Scope](../specs/024-deliver-changes/spec.md) · [Progress](../specs/024-deliver-changes/progress.md). Workspace done. Next the commit from T011 on a new branch.

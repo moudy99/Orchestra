@@ -1,0 +1,43 @@
+import { realpath } from "node:fs/promises";
+import type { Worktree, Worktrees } from "../../application/prepare-workspace.ts";
+import { canonical, commitId, git, GitRefused, inspect } from "./inspect.ts";
+
+async function list(top: string): Promise<Worktree[]> {
+  const records = (await git(top, ["worktree", "list", "--porcelain", "-z"])).split("\0\0");
+  const entries: Worktree[] = [];
+  for (const record of records) {
+    const fields = new Map(
+      record
+        .split("\0")
+        .filter(Boolean)
+        .map((field) => [field.split(" ")[0], field.slice(field.indexOf(" ") + 1)] as const),
+    );
+    const path = fields.get("worktree");
+    if (!path) continue;
+    const real = await realpath(path).catch(() => path);
+    entries.push({
+      path: real,
+      head: fields.get("HEAD") ?? "",
+      branch: fields.get("branch") ?? "",
+    });
+  }
+  return entries;
+}
+
+export const gitWorktrees: Worktrees = {
+  inspect,
+  canonical,
+  commitId,
+  list,
+  async create(top, path, branch, base) {
+    await git(top, ["worktree", "add", "-b", branch, "--end-of-options", path, base]);
+  },
+  async clean(path) {
+    return (await git(path, ["status", "--porcelain", "--untracked-files=all"])).trim() === "";
+  },
+  async remove(top, path) {
+    await git(top, ["worktree", "remove", "--end-of-options", path]);
+  },
+};
+
+export { GitRefused };
