@@ -152,3 +152,29 @@ test("SC-010: reconnecting reopens the same registration and refusal without hos
   assert.deepEqual([counts.registered, refused.counts.registered], [1, 0]);
   assert.ok(!JSON.stringify(original).includes("Fix the login bug"));
 });
+
+test("Review: a reconnect after a host update rechecks the build and removes the action", () => {
+  let current = build;
+  const fake = fakeHost();
+  const host: ComposerHost = { ...fake.host, build: () => current };
+  const surfaces = composerSurfaces(host, supported);
+  assert.equal(surfaces.connect("composer", P).registered, true);
+  current = { ...build, server: "0.1.16" };
+  assert.deepEqual(surfaces.connect("composer", P), {
+    registered: false,
+    surfaceId: "composer",
+    reason: "unverified-host",
+  });
+  assert.deepEqual([fake.counts.listeners, fake.counts.disposed], [0, 1]);
+});
+
+test("Review: overlapping surface managers share one registration per host surface", () => {
+  const { host, counts } = fakeHost();
+  const first = composerSurfaces(host, supported);
+  const second = composerSurfaces(host, supported);
+  assert.deepEqual(second.connect("composer", Q), { ...first.connect("composer", P), ...Q });
+  assert.deepEqual([counts.registered, counts.listeners], [1, 1]);
+  first.disconnect("composer");
+  second.disconnect("composer");
+  assert.deepEqual([counts.disposed, counts.listeners], [1, 0]);
+});

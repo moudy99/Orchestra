@@ -40,20 +40,41 @@ function verified(build: HostBuild, verdict: RegistrationVerdict | undefined) {
   );
 }
 
+type Active = { contribution: Contribution; dispose: () => void };
+
+const registries = new WeakMap<ComposerHost, Map<string, Active>>();
+
+function registryOf(host: ComposerHost) {
+  const existing = registries.get(host);
+  if (existing) return existing;
+  const created = new Map<string, Active>();
+  registries.set(host, created);
+  return created;
+}
+
 export function composerSurfaces(host: ComposerHost, verdict: RegistrationVerdict | undefined) {
-  const active = new Map<string, { contribution: Contribution; dispose: () => void }>();
+  const active = registryOf(host);
+
+  function disconnect(surfaceId: string) {
+    const existing = active.get(surfaceId);
+    active.delete(surfaceId);
+    existing?.dispose();
+  }
 
   function connect(surfaceId: string, scope: SurfaceScope): Contribution | SurfaceRefusal {
+    const build = host.build();
+    const refuse = (reason: SurfaceRefusal["reason"]) =>
+      ({ registered: false, surfaceId, reason }) as const;
+    if (!verified(build, verdict)) {
+      disconnect(surfaceId);
+      return refuse("unverified-host");
+    }
     const existing = active.get(surfaceId);
     if (existing) {
       const contribution = { ...existing.contribution, ...scope };
       active.set(surfaceId, { ...existing, contribution });
       return contribution;
     }
-    const build = host.build();
-    const refuse = (reason: SurfaceRefusal["reason"]) =>
-      ({ registered: false, surfaceId, reason }) as const;
-    if (!verified(build, verdict)) return refuse("unverified-host");
     const handle = host.contribute(surfaceId);
     if (!handle) return refuse("unsupported");
     if (!handle.exclusiveSend) {
@@ -69,12 +90,6 @@ export function composerSurfaces(host: ComposerHost, verdict: RegistrationVerdic
     };
     active.set(surfaceId, { contribution, dispose: handle.dispose });
     return contribution;
-  }
-
-  function disconnect(surfaceId: string) {
-    const existing = active.get(surfaceId);
-    active.delete(surfaceId);
-    existing?.dispose();
   }
 
   return { connect, disconnect };

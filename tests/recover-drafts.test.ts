@@ -40,20 +40,27 @@ async function fixture(held = true) {
   const library = libraryStore();
   const created = ok(await createWorkflow(library.deps, ctx, "Mine", starter()));
   const drafts = draftStore();
+  let drafted = 0;
   const publisher = heldPublish(library.deps);
   const deps: RecoverDeps = {
     drafts: drafts.store,
     publish: held ? publisher.publish : (c, d) => publishRevision(library.deps, c, d),
     copy: (c, name, document) => createWorkflow(library.deps, c, name, document),
+    newDraftId: () => "draft-" + ++drafted,
   };
   return { library, drafts, publisher, deps, workflowId: created.entry.workflowId };
+}
+
+async function at(deps: RecoverDeps, workflowId: string) {
+  const current = await restoreDraft(deps, ctx, workflowId);
+  return { draftId: current?.draft.draftId, generation: current?.draft.generation ?? 0 };
 }
 
 async function editTo(deps: RecoverDeps, workflowId: string, from: number, to: number) {
   for (let g = from; g < to; g++)
     viewOf(
       await recordEdit(deps, ctx, workflowId, {
-        expectedGeneration: g,
+        expected: await at(deps, workflowId),
         parentRevision: 1,
         document: version(g + 1),
         selectedId: "step-" + (g + 1),
@@ -64,7 +71,7 @@ async function editTo(deps: RecoverDeps, workflowId: string, from: number, to: n
 test("US1: an edit made during an earlier save stays dirty and can be restored or discarded", async () => {
   const { library, publisher, deps, workflowId } = await fixture();
   await editTo(deps, workflowId, 0, 7);
-  const saving = saveDraft(deps, ctx, workflowId);
+  const saving = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
   await tick();
   assert.equal(publisher.calls.length, 1);
   await editTo(deps, workflowId, 7, 8);
@@ -82,7 +89,7 @@ test("US1: an edit made during an earlier save stays dirty and can be restored o
     [reloaded?.dirty, reloaded?.draft.document, reloaded?.draft.selectedId],
     [true, version(8), "step-8"],
   );
-  await discardDraft(deps, ctx, workflowId);
+  await discardDraft(deps, ctx, workflowId, await at(deps, workflowId));
   assert.equal(await restoreDraft(deps, ctx, workflowId), undefined);
   assert.equal(await readRevision(library.deps, ctx, workflowId, 3), undefined);
   assert.deepEqual((await readRevision(library.deps, ctx, workflowId, 2))?.document, version(7));
@@ -102,7 +109,9 @@ async function conflicted() {
   const back = await restoreDraft(f.deps, ctx, f.workflowId);
   assert.deepEqual([back?.dirty, back?.draft.document], [true, version(1)]);
   const before = f.library.snapshot(ctx.projectId);
-  const refused = viewOf(await saveDraft(f.deps, ctx, f.workflowId));
+  const refused = viewOf(
+    await saveDraft(f.deps, ctx, f.workflowId, await at(f.deps, f.workflowId)),
+  );
   assert.equal(f.library.snapshot(ctx.projectId), before);
   assert.deepEqual(
     [refused.dirty, refused.draft.conflict?.revision, refused.draft.document],
@@ -117,9 +126,23 @@ for (const round of [1, 2]) {
     "US2 round " + round + ": a stale parent keeps both versions and offers both repairs",
     async () => {
       const reapplied = await conflicted();
-      const ready = viewOf(await reapplyDraft(reapplied.deps, ctx, reapplied.workflowId));
+      const ready = viewOf(
+        await reapplyDraft(
+          reapplied.deps,
+          ctx,
+          reapplied.workflowId,
+          await at(reapplied.deps, reapplied.workflowId),
+        ),
+      );
       assert.deepEqual([ready.draft.parentRevision, ready.draft.conflict], [2, undefined]);
-      const saved = viewOf(await saveDraft(reapplied.deps, ctx, reapplied.workflowId));
+      const saved = viewOf(
+        await saveDraft(
+          reapplied.deps,
+          ctx,
+          reapplied.workflowId,
+          await at(reapplied.deps, reapplied.workflowId),
+        ),
+      );
       assert.deepEqual([saved.dirty, saved.draft.parentRevision], [false, 3]);
       const library = reapplied.library.deps;
       const id = reapplied.workflowId;
@@ -127,7 +150,13 @@ for (const round of [1, 2]) {
       assert.deepEqual((await readRevision(library, ctx, id, 3))?.document, version(1));
 
       const copied = await conflicted();
-      const copy = await copyDraft(copied.deps, ctx, copied.workflowId, "Mine (my version)");
+      const copy = await copyDraft(
+        copied.deps,
+        ctx,
+        copied.workflowId,
+        await at(copied.deps, copied.workflowId),
+        "Mine (my version)",
+      );
       assert.ok(copy.ok);
       assert.deepEqual(
         (await readRevision(copied.library.deps, ctx, copy.entry.workflowId, 1))?.document,
@@ -148,10 +177,10 @@ for (const round of ["fresh", "repeat"]) {
     async () => {
       const { publisher, deps, workflowId } = await fixture();
       await editTo(deps, workflowId, 0, 7);
-      const seventh = saveDraft(deps, ctx, workflowId);
+      const seventh = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
       await tick();
       await editTo(deps, workflowId, 7, 8);
-      const eighth = saveDraft(deps, ctx, workflowId);
+      const eighth = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
       await tick();
       assert.equal(publisher.calls.length, 2);
       await publisher.deliver(1);
@@ -187,7 +216,7 @@ test("SC-010: drafts reopen unchanged, stay with their author and refuse a stale
     assert.equal(await restoreDraft(f.deps, other, f.workflowId), undefined);
   const before = f.drafts.snapshot();
   const stale = await recordEdit(f.deps, ctx, f.workflowId, {
-    expectedGeneration: 0,
+    expected: { generation: 0 },
     parentRevision: 1,
     document: version(9),
     selectedId: null,
@@ -195,4 +224,68 @@ test("SC-010: drafts reopen unchanged, stay with their author and refuse a stale
   assert.deepEqual(stale, { ok: false, reason: "stale-generation" });
   assert.equal(f.drafts.snapshot(), before);
   assert.ok(!JSON.stringify(original).includes("Unrelated"));
+});
+
+test("Review: a late save never settles a draft discarded and recreated meanwhile", async () => {
+  const { publisher, deps, workflowId } = await fixture();
+  await editTo(deps, workflowId, 0, 1);
+  const saving = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
+  await tick();
+  assert.ok((await discardDraft(deps, ctx, workflowId, await at(deps, workflowId))).ok);
+  viewOf(
+    await recordEdit(deps, ctx, workflowId, {
+      expected: { generation: 0 },
+      parentRevision: 1,
+      document: version(5),
+      selectedId: null,
+    }),
+  );
+  await publisher.deliver(0);
+  await saving;
+  const replacement = await restoreDraft(deps, ctx, workflowId);
+  assert.deepEqual(
+    [replacement?.dirty, replacement?.draft.parentRevision, replacement?.draft.document],
+    [true, 1, version(5)],
+  );
+});
+
+test("Review: a stale window cannot discard or publish newer edits", async () => {
+  const { publisher, drafts, deps, workflowId } = await fixture();
+  await editTo(deps, workflowId, 0, 1);
+  const seen = await at(deps, workflowId);
+  await editTo(deps, workflowId, 1, 2);
+  const before = drafts.snapshot();
+  assert.deepEqual(await discardDraft(deps, ctx, workflowId, seen), {
+    ok: false,
+    reason: "stale-generation",
+  });
+  assert.deepEqual(await saveDraft(deps, ctx, workflowId, seen), {
+    ok: false,
+    reason: "stale-generation",
+  });
+  assert.equal(publisher.calls.length, 0);
+  assert.equal(drafts.snapshot(), before);
+});
+
+test("Review: overlapping saves settled oldest first leave no pending save", async () => {
+  const { publisher, deps, workflowId } = await fixture();
+  await editTo(deps, workflowId, 0, 7);
+  const seventh = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
+  await tick();
+  await editTo(deps, workflowId, 7, 8);
+  const eighth = saveDraft(deps, ctx, workflowId, await at(deps, workflowId));
+  await tick();
+  await publisher.deliver(0);
+  await publisher.deliver(1);
+  await Promise.all([seventh, eighth]);
+  const settled = await restoreDraft(deps, ctx, workflowId);
+  assert.deepEqual(
+    [
+      settled?.dirty,
+      settled?.draft.pending,
+      settled?.draft.parentRevision,
+      settled?.draft.conflict,
+    ],
+    [true, undefined, 2, undefined],
+  );
 });

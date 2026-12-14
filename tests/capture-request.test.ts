@@ -4,11 +4,13 @@ import { routeKey, type KeyInput } from "../src/adapters/t3/surface.ts";
 import { readStart, startRun, type StartDeps } from "../src/application/start.ts";
 import {
   clearAccepted,
+  createSender,
   prepareSubmission,
   submitRequest,
   type ComposerDraft,
   type LiveScope,
   type Preflight,
+  type StartLookup,
   type SubmitDeps,
 } from "../src/application/submit.ts";
 import { runStore } from "./support/run-store.ts";
@@ -18,13 +20,19 @@ const ctx = { projectId: "P", actorId: "U" };
 const D = "sha256:" + "d".repeat(64);
 const selected = { threadId: "T1", workflowId: "full-team", revision: 1, consentRef: "grant-1" };
 const draft: ComposerDraft = {
+  projectId: "P",
+  threadId: "T1",
   generation: 3,
   text: "Add login",
   attachments: [{ id: "doc", digest: D }],
 };
 
-function fixture(preflight: () => Promise<Preflight> = async () => ({ ok: true })) {
+function fixture(
+  preflight: () => Promise<Preflight> = async () => ({ ok: true }),
+  lookup?: () => Promise<StartLookup>,
+) {
   const store = runStore();
+  const requestTexts = new Map<string, string>();
   let requests = 0;
   let runs = 0;
   let lose = 0;
@@ -36,7 +44,8 @@ function fixture(preflight: () => Promise<Preflight> = async () => ({ ok: true }
         ? { workflowId, revision, digest: D, definition: { steps: ["interview"] } }
         : undefined,
     head: () => "H0",
-    verified: (_p, ref) => ref.id === "doc" && ref.digest === D,
+    verified: (_p, ref) =>
+      (ref.id === "doc" && ref.digest === D) || requestTexts.has(ref.id + ref.digest),
     newRunId: () => "run-" + ++runs,
   };
   const deps: SubmitDeps = {
@@ -53,12 +62,18 @@ function fixture(preflight: () => Promise<Preflight> = async () => ({ ok: true }
       }
       return started;
     },
-    lookup: (c, requestId) => readStart(startDeps, c, requestId),
+    lookup: lookup ?? ((c, requestId) => readStart(startDeps, c, requestId)),
+    saveRequest: async (_c, text) => {
+      const ref = { id: "request", digest: hash(text) };
+      requestTexts.set(ref.id + ref.digest, text);
+      return ref;
+    },
   };
   return {
     store,
     deps,
     startDeps,
+    requestTexts,
     loseNext: (n: number) => void (lose = n),
     move: (scope: LiveScope) => void (live = scope),
   };
@@ -71,13 +86,17 @@ function key(overrides: Partial<KeyInput> = {}): KeyInput {
 test("US7: two sends during a lost response start one run and clear only the sent draft", async () => {
   const f = fixture();
   assert.equal(routeKey(key(), { ready: true, pending: false }), "claim");
-  const submission = prepareSubmission(f.deps, ctx, selected, draft);
-  assert.equal(routeKey(key(), { ready: true, pending: true }), "hold");
+  const sender = createSender(f.deps);
   f.loseNext(1);
-  const [lost, retried] = await Promise.all([
-    submitRequest(f.deps, ctx, submission),
-    submitRequest(f.deps, ctx, submission),
-  ]);
+  const sends = [sender.send(ctx, selected, draft), sender.send(ctx, selected, draft)];
+  assert.equal(routeKey(key(), { ready: true, pending: true }), "hold");
+  const [lost, retried] = await Promise.all(sends);
+  const submission = prepareSubmission(
+    { newRequestId: () => "req-1", head: () => "H0" },
+    ctx,
+    selected,
+    draft,
+  );
   assert.equal(lost.status, "accepted");
   assert.deepEqual(retried, lost);
   assert.equal(f.store.state().runs.length, 1);
@@ -86,6 +105,8 @@ test("US7: two sends during a lost response start one run and clear only the sen
   const typed = { ...draft, generation: 4, text: "Add login and logout" };
   assert.deepEqual(clearAccepted(typed, submission, lost), typed);
   assert.deepEqual(clearAccepted(draft, submission, lost), {
+    projectId: "P",
+    threadId: "T1",
     generation: 4,
     text: "",
     attachments: [],
@@ -194,4 +215,46 @@ test("SC-010: an accepted start reopens by receipt and stays in its project", as
     await submitRequest(missing.deps, ctx, again),
     await submitRequest(missing.deps, ctx, again),
   );
+});
+
+test("Review: a lost response is accepted only for the same request and a live run", async () => {
+  const f = fixture();
+  const submission = prepareSubmission(f.deps, ctx, selected, draft);
+  assert.equal((await submitRequest(f.deps, ctx, submission)).status, "accepted");
+  f.loseNext(1);
+  const changed = await submitRequest(f.deps, ctx, { ...submission, text: "Changed" });
+  assert.deepEqual(changed, { status: "refused", requestId: "req-1", reason: "key-conflict" });
+  assert.deepEqual(clearAccepted(draft, submission, changed), draft);
+
+  const orphan = fixture(undefined, async () => ({ status: "missing-run", runId: "run-1" }));
+  orphan.loseNext(1);
+  const missing = await submitRequest(
+    orphan.deps,
+    ctx,
+    prepareSubmission(orphan.deps, ctx, selected, draft),
+  );
+  assert.equal(missing.status === "refused" && missing.reason, "missing-run");
+  assert.deepEqual(clearAccepted(draft, submission, missing), draft);
+});
+
+test("Review: acceptance never clears another thread's draft", async () => {
+  const f = fixture();
+  const submission = prepareSubmission(f.deps, ctx, selected, draft);
+  const accepted = await submitRequest(f.deps, ctx, submission);
+  const other = { ...draft, threadId: "T2", text: "Other thread notes" };
+  assert.deepEqual(clearAccepted(other, submission, accepted), other);
+});
+
+test("Review: the sent text reaches the run as a verified input", async () => {
+  const f = fixture();
+  const sender = createSender(f.deps);
+  const accepted = await sender.send(ctx, selected, draft);
+  assert.equal(accepted.status, "accepted");
+  const [run] = f.store.state().runs;
+  const request = run.inputRefs.find((ref) => ref.id === "request");
+  assert.ok(request);
+  assert.equal(f.requestTexts.get(request.id + request.digest), "Add login");
+  const reopened = await readStart(f.startDeps, ctx, accepted.requestId);
+  assert.ok(!JSON.stringify(reopened).includes("Add login"));
+  assert.equal((await sender.send(ctx, selected, draft)).requestId, "req-2");
 });

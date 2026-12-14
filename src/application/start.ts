@@ -127,7 +127,7 @@ export function readStart(deps: Pick<StartDeps, "transact">, ctx: StartContext, 
     if (!run) return { status: "missing-run", runId: receipt.runId } as const;
     const { workflowId, revision, head, snapshotDigest } = run;
     const subject = { requestId, runId: run.runId, workflowId, revision, head, snapshotDigest };
-    return { status: "found", ...subject } as const;
+    return { status: "found", ...subject, digest: receipt.digest } as const;
   });
 }
 
