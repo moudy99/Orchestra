@@ -1,11 +1,7 @@
 import { Buffer } from "node:buffer";
 import { sha256 } from "../../src/adapters/artifacts/store.ts";
-import type { Bundle, ExportDeps } from "../../src/application/export-run.ts";
-import type {
-  RemovalDeps,
-  RemovalIntent,
-  RemovalProgress,
-} from "../../src/application/remove-history.ts";
+import { manifestFile, type Bundle, type ExportDeps } from "../../src/application/export-run.ts";
+import type { RemovalDeps, RemovalProgress } from "../../src/application/remove-history.ts";
 import type { ExportItem } from "../../src/domain/export-policy.ts";
 import type { Inventory, OwnedRecord, RunRecord } from "../../src/domain/retention.ts";
 import type { InstallDeps, InstallStep } from "../../installer/windows/install.ts";
@@ -24,7 +20,7 @@ export function exportFixture() {
     item("review", "review", "# Review\nPrivate reviewer notes"),
     item("spec-doc", "attachment", "Spec from /home/alice/specs/pay.md"),
   ];
-  const summary = {
+  let summary: Record<string, unknown> = {
     runId: "R",
     workflowId: "wf-1",
     teamName: "Checkout team",
@@ -32,7 +28,7 @@ export function exportFixture() {
     initiator: "alice@example.com",
     prompt: "secret instructions",
   };
-  const targets = new Map<string, Bundle | string>();
+  const targets = new Map<string, Bundle["files"] | string>();
   let authorized = true;
   let publishes = 0;
   const deps: ExportDeps = {
@@ -41,15 +37,13 @@ export function exportFixture() {
       projectId === "P" && runId === "R" ? structuredClone({ runId, summary, items }) : undefined,
     publish: async (targetRef, bundle) => {
       publishes++;
-      const existing = targets.get(targetRef);
-      if (existing === undefined) {
-        targets.set(targetRef, structuredClone(bundle));
-        return "created";
-      }
-      return typeof existing !== "string" &&
-        existing.manifest.manifestDigest === bundle.manifest.manifestDigest
-        ? "identical"
-        : "occupied";
+      if (targets.has(targetRef)) return "occupied";
+      targets.set(targetRef, [...structuredClone(bundle.files), manifestFile(bundle)]);
+      return "created";
+    },
+    inspect: async (targetRef) => {
+      const found = targets.get(targetRef);
+      return typeof found === "string" ? [{ path: "file", text: found }] : structuredClone(found);
     },
     hash: sha256,
     byteLength: (text) => Buffer.byteLength(text, "utf8"),
@@ -65,6 +59,15 @@ export function exportFixture() {
       items[index] = { ...items[index], text, digest };
     },
     sentinel: (targetRef: string, text: string) => void targets.set(targetRef, text),
+    summary: (extra: Record<string, unknown>) => void (summary = { ...summary, ...extra }),
+    corrupt: (targetRef: string, path: string, text: string) => {
+      const files = targets.get(targetRef);
+      if (typeof files !== "string" && files)
+        targets.set(
+          targetRef,
+          files.map((f) => (f.path === path ? { path, text } : f)),
+        );
+    },
   };
 }
 
@@ -80,40 +83,50 @@ export function removalFixture() {
     { artifactId: "old/test", ownerRunId: "old", consumers: ["old"], location: "owned" },
     { artifactId: "old/worktree", ownerRunId: "old", consumers: ["old"], location: "outside" },
   ];
-  const journals = new Map<string, { intent: RemovalIntent; progress: RemovalProgress }>();
+  const journals = new Map<string, RemovalProgress>();
+  const removedBy = new Map<string, string>();
   const unlinked: string[] = [];
   let crashAfter: number | undefined;
+  let crashAfterUnlink = false;
+  let beforeTombstone: (() => void) | undefined;
   const deps: RemovalDeps = {
     authorized: async (ctx) => ctx.projectId === "P" && ctx.actorId === "owner",
     inventory: async (): Promise<Inventory> => structuredClone({ runs, records }),
     journal: {
-      read: async (_p, digest) => structuredClone(journals.get(digest)?.progress),
-      begin: async (intent) =>
-        void journals.set(intent.confirmationDigest, {
-          intent: structuredClone(intent),
-          progress: { done: [], retained: [] },
-        }),
-      settle: async (_p, digest, id, retained) => {
-        const entry = journals.get(digest);
-        if (!entry) throw new Error("No journal");
-        entry.progress = {
-          done: [...entry.progress.done, id],
-          retained: retained ? [...entry.progress.retained, retained] : entry.progress.retained,
-        };
-      },
+      read: async (_p, digest) => structuredClone(journals.get(digest)),
+      write: async (_p, digest, progress) => void journals.set(digest, structuredClone(progress)),
     },
-    tombstone: async (_p, ids) => {
-      for (const run of runs) if (ids.includes(run.runId)) Object.assign(run, { removed: true });
+    tombstone: async (_p, digest, expected) => {
+      const hook = beforeTombstone;
+      beforeTombstone = undefined;
+      hook?.();
+      const ids = Object.keys(expected);
+      const chosen = runs.filter((r) => ids.includes(r.runId));
+      const ours = (r: RunRecord) => r.removed && removedBy.get(r.runId) === digest;
+      const fits = (r: RunRecord) =>
+        ours(r) || (!r.removed && !r.active && r.version === expected[r.runId]);
+      if (chosen.length !== ids.length || !chosen.every(fits)) return "conflict";
+      for (const run of chosen) {
+        Object.assign(run, { removed: true });
+        removedBy.set(run.runId, digest);
+      }
+      return "tombstoned";
     },
-    unlink: async (_p, id) => {
+    unlink: async (_p, id, keep) => {
       if (crashAfter !== undefined && unlinked.length >= crashAfter) {
         crashAfter = undefined;
         throw new Error("interrupted");
       }
       const index = records.findIndex((r) => r.artifactId === id);
       if (index < 0) return "missing";
+      const retained = keep(structuredClone({ runs, records }));
+      if (retained) return retained;
       records.splice(index, 1);
       unlinked.push(id);
+      if (crashAfterUnlink) {
+        crashAfterUnlink = false;
+        throw new Error("interrupted after unlink");
+      }
       return "removed";
     },
     hash: sha256,
@@ -132,6 +145,13 @@ export function removalFixture() {
       if (record) Object.assign(record, { consumers: [...record.consumers, runId] });
     },
     crashAfter: (count: number) => void (crashAfter = count),
+    crashAfterUnlink: () => void (crashAfterUnlink = true),
+    beforeTombstone: (work: () => void) => void (beforeTombstone = work),
+    bump: (runId: string) => {
+      const run = runs.find((r) => r.runId === runId);
+      if (run) Object.assign(run, { version: run.version + 1 });
+    },
+    journal: (digest: string) => structuredClone(journals.get(digest)),
   };
 }
 
@@ -143,20 +163,23 @@ export const payload: Payload = {
   },
 };
 
-export function manifest(overrides: Partial<PackageManifest> = {}): PackageManifest {
+export function manifestFor(files: Payload, version = "1.0.0"): PackageManifest {
   const payloadDigests = Object.fromEntries(
-    Object.entries(payload.files).map(([path, text]) => [path, sha256(text)]),
+    Object.entries(files.files).map(([path, text]) => [path, sha256(text)]),
   );
   return {
     protocol: 1,
-    version: "1.0.0",
+    version,
     architecture: "x64",
     registrationId: "orchestra.composer-action",
-    ownedPaths: Object.keys(payload.files),
+    ownedPaths: Object.keys(files.files),
     payloadDigests,
     hostPairs: [{ desktop: "0.9.4", server: "0.9.4" }],
-    ...overrides,
   };
+}
+
+export function manifest(overrides: Partial<PackageManifest> = {}): PackageManifest {
+  return { ...manifestFor(payload), ...overrides };
 }
 
 export function hostFixture() {
@@ -176,6 +199,8 @@ export function hostFixture() {
   };
   const steps: InstallStep[] = [];
   let failActivation = false;
+  let ignoreActivation = false;
+  let selfTestPasses = true;
   const deps: InstallDeps = {
     host: async () => structuredClone(state),
     write: async (path, text) => void (state.files = { ...state.files, [path]: sha256(text) }),
@@ -183,18 +208,24 @@ export function hostFixture() {
       state.files = Object.fromEntries(Object.entries(state.files).filter(([p]) => p !== path));
     },
     register: async (registrationId, version) => {
-      state.registrations = [...state.registrations, { registrationId, version, active: false }];
+      const known = state.registrations.some((r) => r.registrationId === registrationId);
+      state.registrations = known
+        ? state.registrations.map((r) =>
+            r.registrationId === registrationId ? { ...r, version } : r,
+          )
+        : [...state.registrations, { registrationId, version, active: false }];
     },
     activate: async (registrationId) => {
       if (failActivation) {
         failActivation = false;
         throw new Error("interrupted");
       }
+      if (ignoreActivation) return;
       state.registrations = state.registrations.map((r) =>
         r.registrationId === registrationId ? { ...r, active: true } : r,
       );
     },
-    selfTest: async () => true,
+    selfTest: async () => selfTestPasses,
     record: async (_id, step) => void steps.push(step),
     hash: sha256,
   };
@@ -206,6 +237,10 @@ export function hostFixture() {
     restartChat: () =>
       state.files["T3/history/chat-1.json"] === sha256("hello from an earlier chat"),
     interruptActivation: () => void (failActivation = true),
+    ignoreActivation: () => void (ignoreActivation = true),
+    failSelfTest: () => void (selfTestPasses = false),
+    register: (registrationId: string, version: string, active: boolean) =>
+      void (state.registrations = [...state.registrations, { registrationId, version, active }]),
     state: () => structuredClone(state),
   };
 }

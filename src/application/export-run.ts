@@ -20,7 +20,8 @@ export type Bundle = Readonly<{
 export type ExportDeps = Readonly<{
   authorized: (ctx: ExportContext) => Promise<boolean>;
   source: (projectId: string, runId: string) => Promise<ExportSource | undefined>;
-  publish: (targetRef: string, bundle: Bundle) => Promise<"created" | "identical" | "occupied">;
+  publish: (targetRef: string, bundle: Bundle) => Promise<"created" | "occupied">;
+  inspect: (targetRef: string) => Promise<ExportPlan["files"] | undefined>;
   hash: (text: string) => string;
   byteLength: (text: string) => number;
 }>;
@@ -41,10 +42,9 @@ export type Previewed =
   | Readonly<{ ok: false; reason: "changed-source"; itemId: string }>;
 export type Exported =
   | Readonly<{ ok: true; manifestDigest: string; replayed: boolean }>
-  | Readonly<{ ok: false; reason: "preview-changed"; preview?: ExportPreview }>
+  | Readonly<{ ok: false; reason: "preview-changed"; preview: ExportPreview }>
   | Readonly<{ ok: false; reason: "destination-exists" }>
-  | Exclude<Previewed, { ok: true } | { reason: "changed-source" }>
-  | Readonly<{ ok: false; reason: "changed-source"; itemId: string }>;
+  | Exclude<Previewed, { ok: true }>;
 
 const maxTargetRef = 200;
 
@@ -114,7 +114,25 @@ export async function confirmExport(
     return { ok: false, reason: "preview-changed", preview };
   if (!(await deps.authorized(ctx))) return { ok: false, reason: "unavailable" };
   const manifest = { runId, manifestDigest: preview.manifestDigest, entries: preview.entries };
-  const published = await deps.publish(targetRef, { manifest, files });
-  if (published === "occupied") return { ok: false, reason: "destination-exists" };
-  return { ok: true, manifestDigest: preview.manifestDigest, replayed: published === "identical" };
+  const bundle = { manifest, files };
+  if ((await deps.publish(targetRef, bundle)) === "created")
+    return { ok: true, manifestDigest: preview.manifestDigest, replayed: false };
+  const found = await deps.inspect(targetRef);
+  const expected = [...files, manifestFile(bundle)];
+  if (!found || !sameFiles(deps, found, expected))
+    return { ok: false, reason: "destination-exists" };
+  return { ok: true, manifestDigest: preview.manifestDigest, replayed: true };
+}
+
+export function manifestFile(bundle: Bundle) {
+  return { path: "manifest.json", text: JSON.stringify(bundle.manifest, null, 2) + "\n" };
+}
+
+function sameFiles(deps: ExportDeps, found: ExportPlan["files"], expected: ExportPlan["files"]) {
+  const key = (files: ExportPlan["files"]) =>
+    files
+      .map((f) => f.path + "\u0000" + deps.hash(f.text) + "\u0000" + deps.byteLength(f.text))
+      .sort()
+      .join("\n");
+  return key(found) === key(expected);
 }

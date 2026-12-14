@@ -14,6 +14,7 @@ import {
   exportFixture,
   hostFixture,
   manifest,
+  manifestFor,
   payload,
   removalFixture,
   token,
@@ -45,23 +46,28 @@ test("US1: the confirmed export matches its manifest and keeps only redacted rel
   assert.equal(approved.redactions, 3);
   const done = await confirmExport(f.deps, ctx, approved);
   assert.deepEqual(done, { ok: true, manifestDigest: approved.manifestDigest, replayed: false });
-  const bundle = f.targets.get(request.targetRef) as Bundle;
+  const written = f.targets.get(request.targetRef);
+  assert.ok(Array.isArray(written));
+  const files = written.filter((x) => x.path !== "manifest.json");
+  const manifestText = written.find((x) => x.path === "manifest.json")?.text ?? "{}";
+  const stored = JSON.parse(manifestText) as Bundle["manifest"];
   assert.deepEqual(
-    bundle.files.map((x) => x.path),
+    files.map((x) => x.path),
     ["summary.json", "items/001-plan.md", "items/003-attachment.md"],
   );
   assert.deepEqual(
-    bundle.manifest.entries,
-    bundle.files.map((x) => ({
+    stored.entries,
+    files.map((x) => ({
       path: x.path,
       digest: sha256(x.text),
       bytes: Buffer.byteLength(x.text, "utf8"),
     })),
   );
-  const text = JSON.stringify(bundle);
+  assert.equal(stored.manifestDigest, approved.manifestDigest);
+  const text = JSON.stringify(written);
   for (const leak of [token, "alice", "C:\\\\Users", "/home/", "secret instructions", "Private"])
     assert.ok(!text.includes(leak), leak);
-  assert.ok(bundle.files.every((x) => !x.path.startsWith("/") && !x.path.includes("..")));
+  assert.ok(written.every((x) => !x.path.startsWith("/") && !x.path.includes("..")));
 });
 
 for (const round of [1, 2]) {
@@ -118,6 +124,7 @@ test("US4: removing inactive history deletes only its exclusive owned records", 
     ok: true,
     removed: ["old/plan", "old/test"],
     retained: intent.retainedIds,
+    missing: [],
   });
   assert.deepEqual(f.records(), ["old/shared", "old/worktree"]);
   assert.deepEqual(
@@ -162,6 +169,7 @@ for (const round of ["fresh", "repeat"]) {
       ok: true,
       removed: ["old/plan"],
       retained: [...intent.retainedIds, { id: "old/test", reason: "shared" }],
+      missing: [],
     });
     assert.deepEqual(f.records(), ["old/shared", "old/test", "old/worktree"]);
   });
@@ -184,7 +192,12 @@ test("US7: installing twice leaves one action and the original chat, sessions an
   );
   assert.deepEqual(
     Object.keys(after.files).sort(),
-    [...Object.keys(before.files), ...Object.keys(payload.files)].sort(),
+    [
+      ...Object.keys(before.files),
+      "Orchestra/current",
+      "Orchestra/versions/1.0.0/app/orchestra.js",
+      "Orchestra/versions/1.0.0/manifest.json",
+    ].sort(),
   );
 });
 
@@ -275,4 +288,122 @@ test("SC-010: reopened exports, removals and installs agree and expose nothing p
   const refused = await install(host.deps, manifest(), { ...payload, signature: "missing" });
   const again = await install(host.deps, manifest(), { ...payload, signature: "missing" });
   assert.deepEqual(refused, again);
+});
+
+test("review: redaction removes whole keys, spaced paths and private data inside public fields", async () => {
+  const f = exportFixture();
+  const key = "-----BEGIN RSA PRIVATE KEY-----\nMIIEkeybody0123\n-----END RSA PRIVATE KEY-----";
+  f.edit(
+    "plan",
+    "Key\n" +
+      key +
+      '\nSee "C:\\Users\\Alice Smith\\Private\\report.md" and C:\\Users\\Bob Jones\\x.md',
+  );
+  f.summary({ roles: ["planner", { name: "reviewer", prompt: "private instructions" }] });
+  const approved = await preview(f);
+  assert.equal((await confirmExport(f.deps, ctx, approved)).ok, true);
+  const text = JSON.stringify(f.targets.get(request.targetRef));
+  for (const leak of ["MIIEkeybody0123", "Smith", "Private", "Jones", "private instructions"])
+    assert.ok(!text.includes(leak), leak);
+  assert.ok(
+    approved.omissions.some((o) => o.id === "summary/roles" && o.reason === "invalid-field"),
+  );
+});
+
+test("review: a corrupted destination is not accepted as a replay", async () => {
+  const f = exportFixture();
+  const approved = await preview(f);
+  assert.equal((await confirmExport(f.deps, ctx, approved)).ok, true);
+  f.corrupt(request.targetRef, "items/001-plan.md", "tampered");
+  assert.deepEqual(await confirmExport(f.deps, ctx, approved), {
+    ok: false,
+    reason: "destination-exists",
+  });
+});
+
+test("review: removal rechecks activity, versions and sharing at the moment of each change", async () => {
+  const active = removalFixture();
+  const first = await intentFor(active);
+  active.beforeTombstone(() => active.activate("old"));
+  const stopped = await confirmRemoval(active.deps, ctx, first);
+  assert.ok(!stopped.ok && stopped.reason === "inventory-changed");
+  assert.deepEqual(active.unlinked, []);
+
+  const shared = removalFixture();
+  const second = await intentFor(shared);
+  shared.beforeTombstone(() => shared.share("old/test", "other"));
+  const kept = await confirmRemoval(shared.deps, ctx, second);
+  assert.ok(kept.ok);
+  assert.deepEqual(kept.removed, ["old/plan"]);
+  assert.ok(shared.records().includes("old/test"));
+
+  const bumped = removalFixture();
+  const third = await intentFor(bumped);
+  bumped.beforeTombstone(() => {
+    throw new Error("interrupted before tombstone");
+  });
+  await assert.rejects(confirmRemoval(bumped.deps, ctx, third), /before tombstone/);
+  bumped.bump("old");
+  const refused = await confirmRemoval(bumped.deps, ctx, third);
+  assert.ok(!refused.ok && refused.reason === "inventory-changed");
+  assert.deepEqual(bumped.unlinked, []);
+});
+
+test("review: mixed selections, completed replays and an interruption after unlink settle correctly", async () => {
+  const f = removalFixture();
+  const mixed = await previewRemoval(f.deps, ctx, ["old", "live"]);
+  assert.ok(mixed.ok);
+  f.crashAfterUnlink();
+  await assert.rejects(confirmRemoval(f.deps, ctx, mixed.intent), /after unlink/);
+  const resumed = await confirmRemoval(f.deps, ctx, mixed.intent);
+  assert.ok(resumed.ok);
+  assert.deepEqual([resumed.removed, resumed.missing], [["old/plan", "old/test"], []]);
+  assert.ok(resumed.retained.some((r) => r.id === "live" && r.reason === "active"));
+  const unlinked = f.unlinked.length;
+  assert.deepEqual(await confirmRemoval(f.deps, ctx, mixed.intent), resumed);
+  assert.equal(f.unlinked.length, unlinked);
+});
+
+test("review: a failed upgrade keeps the installed version and registration", async () => {
+  const host = hostFixture();
+  assert.equal((await install(host.deps, manifest(), payload)).ok, true);
+  const installed = host.state();
+  const next = { ...payload, files: { ...payload.files, "Orchestra/app/orchestra.js": "v2\n" } };
+  host.failSelfTest();
+  const failed = await install(host.deps, manifestFor(next, "1.1.0"), next);
+  assert.ok(!failed.ok);
+  assert.deepEqual(failed.report.reasons, ["self-test-failed"]);
+  assert.deepEqual(host.state(), installed);
+});
+
+test("review: registration must end as one active action for the installed version", async () => {
+  const upgraded = hostFixture();
+  upgraded.register("orchestra.composer-action", "0.9.0", true);
+  const result = await install(upgraded.deps, manifest(), payload);
+  assert.ok(result.ok && result.reused);
+  assert.deepEqual(upgraded.state().registrations, [
+    { registrationId: "orchestra.composer-action", version: "1.0.0", active: true },
+  ]);
+  const silent = hostFixture();
+  silent.ignoreActivation();
+  const refused = await install(silent.deps, manifest(), payload);
+  assert.ok(!refused.ok);
+  assert.deepEqual(refused.report.reasons, ["registration-mismatch"]);
+});
+
+test("review: empty payloads and Windows path aliases are refused before any change", async () => {
+  const cases = [
+    { ...manifest(), payloadDigests: {} },
+    manifestFor({ ...payload, files: { "Orchestra/app.js": "a", "Orchestra/APP.js": "b" } }),
+    manifestFor({ ...payload, files: { "Orchestra/con.txt": "a" } }),
+    manifestFor({ ...payload, files: { "Orchestra/app.": "a" } }),
+  ];
+  for (const input of cases) {
+    const host = hostFixture();
+    const before = host.snapshot();
+    const refused = await install(host.deps, input, { signature: "valid", files: {} });
+    assert.ok(!refused.ok);
+    assert.deepEqual(refused.report.reasons, ["invalid-manifest"]);
+    assert.equal(host.snapshot(), before);
+  }
 });

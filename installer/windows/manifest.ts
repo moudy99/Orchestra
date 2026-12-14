@@ -28,14 +28,19 @@ const semver = /^\d+\.\d+\.\d+$/;
 const identifier = /^orchestra\.[a-z0-9-]{1,64}$/;
 const digest = /^sha256:[0-9a-f]{64}$/;
 const segment = /^[A-Za-z0-9._-]{1,64}$/;
+const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+
+function validSegment(part: string) {
+  return segment.test(part) && !part.endsWith(".") && !reserved.test(part);
+}
 
 export function ownedPath(path: string): boolean {
   const parts = path.split("/");
-  return (
-    parts[0] === orchestraRoot &&
-    parts.length > 1 &&
-    parts.every((p) => segment.test(p) && p !== "." && p !== "..")
-  );
+  return parts[0] === orchestraRoot && parts.length > 1 && parts.every(validSegment);
+}
+
+export function pathIdentity(path: string) {
+  return path.toLowerCase();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,9 +69,13 @@ function pathIssues(m: Record<string, unknown>): ManifestIssue[] {
   owned.forEach((p, i) => {
     if (!ownedPath(p)) issues.push({ code: "outside-root", path: "/ownedPaths/" + i });
   });
-  if (new Set(owned).size !== owned.length) issues.push({ code: "duplicate", path: "/ownedPaths" });
+  if (new Set(owned.map(pathIdentity)).size !== owned.length)
+    issues.push({ code: "duplicate", path: "/ownedPaths" });
   const payload = isRecord(m.payloadDigests) ? m.payloadDigests : undefined;
   if (!payload) return [...issues, { code: "invalid", path: "/payloadDigests" }];
+  const keys = Object.keys(payload);
+  if (keys.length !== owned.length || owned.some((p) => !Object.hasOwn(payload, p)))
+    issues.push({ code: "payload-paths", path: "/payloadDigests" });
   for (const [path, value] of Object.entries(payload)) {
     if (!owned.includes(path)) issues.push({ code: "unowned-payload", path: "/payloadDigests" });
     if (typeof value !== "string" || !digest.test(value))
