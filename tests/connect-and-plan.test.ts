@@ -28,6 +28,7 @@ function scopeStore() {
     transact: (work) =>
       transact((draft) =>
         work({
+          owner: (_p, runId) => (runId === "R" ? "owner" : undefined),
           current: () => draft.presented,
           answered: () => draft.answered,
           publish(next) {
@@ -75,7 +76,7 @@ const d2: Draft = {
   unresolved: [],
 };
 const revise = (store: ReturnType<typeof scopeStore>, draft: Draft) =>
-  publishDraft(store.interview, { projectId: "P", runId: "R", ownerId: "owner", draft }, digest);
+  publishDraft(store.interview, { projectId: "P", runId: "R", draft }, digest);
 const answer = (presented: Presented, choice: "approve" | "revise") => ({
   requestId: "q-" + presented.question.id,
   runId: "R",
@@ -109,11 +110,8 @@ test("US4 a revision shows the new criterion and asks nothing already answered",
   assert.deepEqual(second.presented.changes, { added: ["C3"], changed: [], removed: [] });
   assert.equal(second.presented.question.version, 2);
   assert.deepEqual(revise(store, d2), { ...second, replayed: true });
-  const other = publishDraft(
-    store.interview,
-    { projectId: "P", runId: "R", ownerId: "intruder", draft: { ...d2, draftId: "D9" } },
-    digest,
-  );
+  assert.equal(second.presented.question.ownerId, "owner");
+  const other = publishDraft(store.interview, { projectId: "P", runId: "R2", draft: d1 }, digest);
   assert.deepEqual(other, { ok: false, reason: "denied" });
 });
 
@@ -196,6 +194,8 @@ test("US7 an approved scope becomes an ordered plan with optional advisory findi
     replayed: false,
   });
   assert.deepEqual(recordPlan(store.plans, "P", "R", decoded), { ...recorded, replayed: true });
+  const reordered = Object.fromEntries(Object.entries(decoded).reverse()) as unknown as Plan;
+  assert.deepEqual(recordPlan(store.plans, "P", "R", reordered), { ...recorded, replayed: true });
   const changed = { ...decoded, rollback: "Other" };
   assert.deepEqual(recordPlan(store.plans, "P", "R", changed), {
     ok: false,

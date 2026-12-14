@@ -6,6 +6,26 @@ import {
   type PlanScope,
 } from "../domain/plan.ts";
 
+function samePlan(a: Plan, b: Plan): boolean {
+  const view = (plan: Plan) =>
+    JSON.stringify([
+      plan.planId,
+      plan.scopeDigest,
+      plan.expectedParent,
+      plan.rollback,
+      plan.tasks.map((t) => [
+        t.id,
+        t.dependsOn,
+        t.criterionIds,
+        t.issueIds,
+        t.paths,
+        t.outcome,
+        t.verification,
+      ]),
+    ]);
+  return view(a) === view(b);
+}
+
 export type RecordedPlan = Readonly<{ plan: Plan; checked: CheckedPlan }>;
 
 // Serialize reads and writes together. An exception must roll back every change.
@@ -32,8 +52,7 @@ export function recordPlan(
     if (!scope) return { ok: false, reason: "not-approved" };
     const prior = tx.plan(projectId, runId);
     if (prior?.plan.planId === plan.planId && prior.plan.scopeDigest === scope.scopeDigest) {
-      if (JSON.stringify(prior.plan) !== JSON.stringify(plan))
-        return { ok: false, reason: "key-conflict" };
+      if (!samePlan(prior.plan, plan)) return { ok: false, reason: "key-conflict" };
       return { ok: true, checked: prior.checked, replayed: true };
     }
     const checked = checkPlan(plan, scope);
