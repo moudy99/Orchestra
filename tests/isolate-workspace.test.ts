@@ -187,3 +187,15 @@ test("PR 35 review 3 a released run reopens its kept branch and case is exact of
   const upper = await prepare(f, f.request("R2", join(f.base, "REPO")));
   assert.equal(upper.ok, process.platform !== "win32");
 });
+
+test("PR 35 review 4 release ignores the base and a missing parent folder resolves", async () => {
+  const f = await fixture();
+  const deep = f.request("R1", join(f.base, "work", "new", "deep", "ws"));
+  const opened = await prepare(f, deep);
+  assert.ok(opened.ok);
+  const gone = { ...deep, base: "no-such-ref" };
+  assert.equal(await releaseWorkspace(gitWorktrees, f.leases, gone), "released");
+  assert.equal(f.owned.size, 0);
+  const nested = f.request("R2", join(f.root, "missing", "ws"));
+  assert.deepEqual(await prepare(f, nested), { ok: false, reason: "inside-project" });
+});
