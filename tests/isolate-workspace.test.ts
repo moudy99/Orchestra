@@ -276,5 +276,7 @@ test("PR 35 review 10 an ignored file keeps the workspace and a file at the path
   writeFileSync(join(f.base, "work", "file"), "user\n");
   const file = f.request("R2", join(f.base, "work", "file"));
   assert.deepEqual(await prepare(f, file), { ok: false, reason: "occupied" });
+  const through = f.request("R3", join(f.base, "work", "file", "sub"));
+  assert.deepEqual(await prepare(f, through), { ok: false, reason: "occupied" });
   assert.equal(f.owned.size, 1);
 });

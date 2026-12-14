@@ -13,7 +13,6 @@ const allowed: Record<string, string[]> = {
 
 const adapterBuiltins = [
   "node:buffer",
-  "node:child_process",
   "node:crypto",
   "node:fs",
   "node:fs/promises",
@@ -46,6 +45,8 @@ function dependencies(path: string) {
 
 function adapterException(path: string, dependency: string): boolean {
   if (dependency === "zod" || adapterBuiltins.includes(dependency)) return true;
+  if (dependency === "node:child_process")
+    return relative(resolve("src/adapters/git"), path).split(sep)[0] !== "..";
   const target = resolve(dirname(path), dependency);
   return relative(resolve("templates"), target).split(sep)[0] !== ".." && target.endsWith(".json");
 }
