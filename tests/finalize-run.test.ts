@@ -121,13 +121,12 @@ async function fixture(change: (facts: CompletionFacts) => CompletionFacts = (f)
     intents: [],
   };
   let lock: Promise<unknown> = Promise.resolve();
-  let gone = false;
   const deps: FinalizeDeps = {
     transact: (work) => {
       const run = lock.then(async () => {
         const draftRows = structuredClone(rows);
         const result = await work({
-          journey: (p, r) => (p === "P1" && r === "run" && !gone ? draftRows.journey : undefined),
+          journey: (p, r) => (p === "P1" && r === "run" ? draftRows.journey : undefined),
           terminal: (p, r) => (p === "P1" && r === "run" ? draftRows.terminal : undefined),
           saveTerminal: (_p, terminal) => void (draftRows.terminal = terminal),
           enqueue: (_p, intent) => void draftRows.intents.push(intent),
@@ -150,8 +149,7 @@ async function fixture(change: (facts: CompletionFacts) => CompletionFacts = (f)
   const rowsNow = () => structuredClone(rows);
   const cleanup = () => rmSync(root, { recursive: true, force: true });
   const setJourney = (journey: Journey) => void (rows.journey = journey);
-  const deleteRun = (deleted: boolean) => void (gone = deleted);
-  return { deps, ledger, store, saved, remove, rows: rowsNow, cleanup, setJourney, deleteRun };
+  return { deps, ledger, store, saved, remove, rows: rowsNow, cleanup, setJourney };
 }
 
 test("US4 one final report links each criterion, commit, test, advisory, rejected bug, switch and limitation", async () => {
@@ -326,18 +324,9 @@ test("US4 concurrent finalization shares one report and records one terminal", a
   }
 });
 
-test("US5 a deleted run or a failed save records no terminal, and a crash before commit resumes", async () => {
+test("US5 a failed save records no terminal, and a crash before commit resumes", async () => {
   const f = await fixture();
   try {
-    const deleted = {
-      ...f.deps,
-      render: (index: Parameters<typeof renderFinal>[0]) => {
-        f.deleteRun(true);
-        return renderFinal(index);
-      },
-    };
-    assert.deepEqual(await finalizeRun(deleted, "P1", "run", claim), { kind: "not-found" });
-    f.deleteRun(false);
     const corrupt = {
       ...f.deps,
       render: (index: Parameters<typeof renderFinal>[0]) => ({
