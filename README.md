@@ -18,7 +18,7 @@ Describe a feature once. A requirements analyst asks the missing questions. You 
 
 Orchestra is designed to coordinate that team **inside the coding application you already use**. Each specialist can have a name, instructions, skills, a primary model and backup models. Each handoff includes evidence the next agent can inspect.
 
-> **Windows pilot** · Orchestra runs the Full Team on real projects inside T3 Code 0.1.16 through T3's Labs workflows. Install it with `npx @moudy99/orchestra@latest` once 1.1.0 is on npm. Until then use the 1.0.0 executable on [Releases](https://github.com/moudy99/Orchestra/releases). It supports only that T3 Code version. The team designer, history views and other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
+> **Windows pilot** · Orchestra runs the Full Team on real projects inside T3 Code 0.1.16 through T3's Labs workflows. Install it with `npx @moudy99/orchestra@latest`. It supports only that T3 Code version. The team designer, history views and other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
 
 ## The Full Team workflow
 

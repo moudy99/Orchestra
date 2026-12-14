@@ -17,7 +17,7 @@
 ## US3 · Publish from GitHub
 
 - [x] T007 [US3] `.github/workflows/publish.yml` with the tag check and trusted publishing (FR-007).
-- [ ] T008 [US3] First publish of 1.1.0, then the trusted publisher on npm, and `npx @moudy99/orchestra@latest doctor` from the registry (SC-003).
+- [x] T008 [US3] First publish of 1.1.0, then the trusted publisher on npm, and `npx @moudy99/orchestra@latest doctor` from the registry (SC-003).
 
 ## Close
 

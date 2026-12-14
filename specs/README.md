@@ -55,4 +55,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [031-records-and-install](031-records-and-install/spec.md) · Export and remove run records and install Orchestra · W13b, W14a · [Implemented offline, live install waits for 001](031-records-and-install/progress.md)
 - [032-qualify-pilot](032-qualify-pilot/spec.md) · Upgrade, uninstall and qualify the Windows pilot · W14b, W15a · [Implemented offline, pilot unqualified until 001](032-qualify-pilot/progress.md)
 - [033-ship-live-extension](033-ship-live-extension/spec.md) · Ship the live Full Team extension for Windows · W15b · [Pilot, observed on T3 Code 0.1.16](033-ship-live-extension/progress.md)
-- [034-npm-installer](034-npm-installer/spec.md) · Install Orchestra from npm with an interactive terminal · W15b · [Implemented, first npm publish open](034-npm-installer/progress.md)
+- [034-npm-installer](034-npm-installer/spec.md) · Install Orchestra from npm with an interactive terminal · W15b · [Published as 1.1.0 on npm](034-npm-installer/progress.md)
