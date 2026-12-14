@@ -17,7 +17,7 @@
 
 - [x] T006 [US2] In `tests/isolate-workspace.test.ts` reproduce FR-003: a second run requests the same writable location or the parent moves, and the writer attempts to claim access. Assert that the competing write is refused and existing work is preserved.
 - [x] T007 [US2] In `src/adapters/git/workspace.ts` complete FR-003 and FR-013 as in plan step 3. Never delete a dirty or unowned directory.
-- [ ] T008 [US2] Exercise repeated and reopened observations for US1 and US2 in `tests/isolate-workspace.test.ts`. Compare subject, disposition and effects against SC-001, SC-002 and SC-010. Check redaction and isolation.
+- [x] T008 [US2] Exercise repeated and reopened observations for US1 and US2 in `tests/isolate-workspace.test.ts`. Compare subject, disposition and effects against SC-001, SC-002 and SC-010. Check redaction and isolation.
 
 ## US3 · Workspace identity
 
