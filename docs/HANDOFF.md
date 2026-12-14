@@ -1,10 +1,11 @@
 # Project handoff
 
-**Current state · 2026-12-14** · Specs 007 to 020 are merged. The official T3 installation remains untouched. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
+**Current state · 2026-12-14** · Specs 007 to 032 are merged. The Full Team runs live on T3 Code 0.1.16 through a T3 Labs workflow, installed by a Windows pilot installer (033). T3 Code's own files and settings are never edited. See [the full plan](FULL_PLAN.md) and [documentation](README.md).
 
 | Work | Branch | State and next action |
 | --- | --- | --- |
 | Integration feasibility | `001-t3-integration` | Check matching host tags and confirm stock composer capabilities |
+| Live extension | `033-ship-live-extension` | Workflow, entry instructions, Orchestra button build and installer implemented and observed on T3 Code 0.1.16. Open: T019, the owner presses the button after trusting the built interface, and T022, publish release 1 |
 | Role library | `002-full-team` | Checked offline. Verify host prompt support through spec 001 |
 | Review gate | `main` | Automated reviewer paused since 2026-12-14. Run a local review subagent before every push. With authorization, merge by rebase after Validation passes. See [the PR review guide](PR_REVIEW.md#current-status-automated-review-paused) |
 | Later specs | `021-bind-models` to `032-qualify-pilot` | 12 specs are specified on their own branches in build order: each depends only on lower numbers. 021 to 023 implemented offline. 024 merged in three PRs. 025 landed in three PRs: journey, completion, then views. Check open PRs first |
@@ -18,7 +19,7 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 3. Use [developer setup](DEVELOPMENT.md) to select an existing spec. Check requirements, tasks, progress and evidence. Update the affected reference before handing off.
 4. Keep each spec in its own branch and PR. Agent commits use Moudy-Agent alone without model attribution.
 
-**Unverified** · Live agents, actual system prompt support, provider limits, approval identity, streaming, real Git effects by the product, persistence, automatic composer integration and desktop installation.
+**Unverified** · The Orchestra button pressed inside T3 Code, a T3 restart or update during a run, the model identity each provider actually used, provider limit fallback on a real limit, and every view from the offline specs. The pilot uses T3 Code's workflow view instead of Orchestra's own run views.
 
 **003-pr-review and 005-review-skills** · See [the operations guide](PR_REVIEW.md). On branch `005-review-skills`, verify the current PR head against the published bot review after Validation. Check the separate Reviewer agent run if a report is missing. Local tests cannot confirm a provider response. Record live evidence on the PR to avoid triggering an extra review.
 
@@ -66,3 +67,5 @@ The pushed 016 to 020 branches are stacked on an older 015, so their history inc
 **030-inspect-history** · [Scope](../specs/030-inspect-history/spec.md) · [Progress](../specs/030-inspect-history/progress.md). Report tracing, consistent history pages and restart choices are implemented offline. T005, T009, T012, T016, T021 and T023 need the `.tsx` views from 001. After merge run `git switch 031-records-and-install` and read T001.
 **031-records-and-install** · [Scope](../specs/031-records-and-install/spec.md) · [Progress](../specs/031-records-and-install/progress.md). Redacted export, retention-safe removal and an offline installer with a fixture host are implemented. T007, T009, T014 and T016 need the `.tsx` previews from 001, and a real install needs a signed package, a positive 001 verdict and explicit authorization. After merge run `git switch 032-qualify-pilot` and read T001.
 **032-qualify-pilot** · [Scope](../specs/032-qualify-pilot/spec.md) · [Progress](../specs/032-qualify-pilot/progress.md). Upgrade with verified backup and forward repair, safe uninstall and the release decision are implemented offline against a fixture host. The pilot is recorded as unqualified in [release qualification](RELEASE_QUALIFICATION.md). Live qualification needs a positive 001 verdict, a signed candidate and explicit authorization. After merge, every later spec is offline-complete, so the next action is spec 001.
+
+**033-ship-live-extension** · [Scope](../specs/033-ship-live-extension/spec.md) · [Progress](../specs/033-ship-live-extension/progress.md). `src/adapters/t3` registers the `orchestra-full-team` workflow and feeds each step's result to the domain's `decide`. `scripts/setup.ts` is the installer, built into one executable by `npm run package`. Real runs on the throwaway repository found three defects that offline tests had not: a tester blocking on checks that cannot apply, approval wording leaking from the analyst's text, and an implementer reporting a commit that did not exist. All three are fixed and covered by tests. To change the workflow, edit the adapter, run `npm run package`, uninstall and reinstall, and start a run with `start.cmd`. Bump `workflowVersion` when runs of the old version may still be active. After a T3 Code update, recheck [001 research](../specs/001-t3-integration/research.md), add the version to `supportedHosts` in `scripts/package-extension.ts` only after a real run passes, and rebuild the interface.

@@ -16,7 +16,19 @@ This page records the supported-build decision before Orchestra is offered to an
 | Failing cases | A01 to A25 are all `missing` live evidence. Every case has fixture coverage only |
 | Recovery owner | release maintainer, after 001 verifies a supported surface |
 
-Nothing may be distributed under this decision. A future decision must be recorded as a new row for its own pairing.
+No build is qualified. A future decision must be recorded as a new row for its own pairing.
+
+## Owner-directed pilot pre-release
+
+On 2026-12-14 the project owner chose to publish release 1.0.0 as a pre-release for pilot use before qualification. It makes no support claim and does not change the decision above.
+
+| Field | Value |
+| --- | --- |
+| Candidate | `Orchestra-Setup-1.0.0-x64.exe`, unsigned. Its SHA-256 is in the release notes |
+| Desktop and server builds | T3 Code 0.1.16 for both, the only pairing the installer accepts |
+| Observed on that pairing | Install, status, uninstall and reinstall. Three real Full Team runs on a throwaway repository, recorded in [033 progress](../specs/033-ship-live-extension/progress.md) |
+| Not observed | Upgrade in place, rollback, a T3 update, a restart during a run, export and retention, and the A01 to A25 cases as written |
+| Recovery | Run the installer with `--uninstall`. View → Restore Bundled Frontend returns T3 Code's own interface |
 
 ## How a decision is made
 
@@ -51,6 +63,6 @@ Rolling back restores the pre-upgrade backup and reselects the previous payload 
 
 ## Limitations
 
-- Every result so far is fixture or simulated evidence. The host ports are fakes until 001 verifies a supported surface.
+- The qualification cases have fixture or simulated evidence only. The pilot installer implements the install and uninstall ports for real. Upgrade, rollback and repair still run only against fakes.
 - The first release targets a single authorized user in a local T3 Code project.
 - Evidence removal on uninstall delegates to the confirmed retention policy from spec 031.
