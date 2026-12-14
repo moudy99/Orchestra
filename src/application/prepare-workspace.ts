@@ -101,9 +101,9 @@ export async function releaseWorkspace(
   leases: Leases,
   request: WorkspaceRequest,
 ): Promise<"released" | "held" | "dirty"> {
-  const { top, lease } = await located(git, request);
-  const held = await leases.holder(lease.repositoryKey, lease.workspace);
-  if (held?.runId !== lease.runId || held.leaseToken !== lease.leaseToken) return "held";
+  const { top, key } = await git.inspect(request.root);
+  const held = await leases.holder(key, await git.canonical(request.path));
+  if (held?.runId !== request.runId || held.leaseToken !== request.leaseToken) return "held";
   const ours = (await git.list(top)).find(
     (w) => w.path === held.workspace && w.branch === refOf(held.runId),
   );
