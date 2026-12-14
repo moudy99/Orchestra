@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { listHistory, openRun, type HistoryPage } from "../src/application/history.ts";
-import { followParent, openReport, traceReport } from "../src/application/read-report.ts";
 import {
+  followParent,
+  openReport,
+  traceReport,
+  type ReportView,
+} from "../src/application/read-report.ts";
+import {
+  approvalSubject,
   compareRestart,
   confirmRestart,
   restartChoices,
   type RestartChoice,
 } from "../src/application/restart.ts";
 import { openHistory, reduceNav } from "../src/presentation/run/history-nav.ts";
-import { reducePane, type ReportPane } from "../src/presentation/run/report-pane.ts";
+import { openPane, reducePane, type ReportPane } from "../src/presentation/run/report-pane.ts";
 import { historyFixture, summary } from "./support/history-fixtures.ts";
 import { hostile, reportFixture } from "./support/report-fixtures.ts";
 import { ctx, restartFixture } from "./support/restart-fixtures.ts";
@@ -26,7 +32,7 @@ test("US1: following the final report reaches the right evaluation with its role
   const report = await openReport(f.deps, ctx, final);
   assert.equal(report.availability, "verified");
   assert.deepEqual(report.parentIds, ["review", "test"]);
-  const review = await followParent(f.deps, ctx, report, "review");
+  const review = await followParent(f.deps, ctx, final, "review");
   assert.ok(review.availability === "verified");
   assert.deepEqual(
     [review.kind, review.visitId, review.producer.roleName, review.producer.revision],
@@ -36,7 +42,7 @@ test("US1: following the final report reaches the right evaluation with its role
     [review.parentIds, review.producer.actualModel, review.digest.startsWith("sha256:")],
     [["plan"], { instanceId: "local-b", model: "medium" }, true],
   );
-  const ux = await followParent(f.deps, ctx, report, "test");
+  const ux = await followParent(f.deps, ctx, final, "test");
   assert.ok(ux.availability === "verified");
   assert.deepEqual([ux.producer.roleName, ux.producer.actualModel], ["UX", "unknown"]);
   const trail = await traceReport(f.deps, ctx, final);
@@ -53,18 +59,18 @@ for (const round of [1, 2]) {
     async () => {
       const f = reportFixture();
       const ledger = f.ledger();
-      const report = await openReport(f.deps, ctx, final);
+      assert.equal((await openReport(f.deps, ctx, final)).availability, "verified");
       f.replace("review", "# Review report\nRejected");
       f.remove("test");
-      assert.deepEqual(await followParent(f.deps, ctx, report, "review"), {
+      assert.deepEqual(await followParent(f.deps, ctx, final, "review"), {
         availability: "changed",
         artifactId: "review",
       });
-      assert.deepEqual(await followParent(f.deps, ctx, report, "test"), {
+      assert.deepEqual(await followParent(f.deps, ctx, final, "test"), {
         availability: "missing",
         artifactId: "test",
       });
-      assert.deepEqual(await followParent(f.deps, ctx, report, "secret-q"), {
+      assert.deepEqual(await followParent(f.deps, ctx, final, "secret-q"), {
         availability: "denied",
         artifactId: "secret-q",
       });
@@ -86,25 +92,40 @@ for (const round of [1, 2]) {
 for (const round of ["fresh", "repeat"]) {
   test("US3 " + round + ": revoking access after the first parent clears the pane", async () => {
     const f = reportFixture();
-    let pane: ReportPane = { projectId: "P", trail: [] };
+    let pane: ReportPane = openPane("P");
+    const show = (view: ReportView, generation = pane.generation) =>
+      (pane = reducePane(pane, { type: "opened", projectId: "P", generation, view }));
     const report = await openReport(f.deps, ctx, final);
-    pane = reducePane(pane, { type: "opened", projectId: "P", view: report });
-    const review = await followParent(f.deps, ctx, report, "review");
-    pane = reducePane(pane, { type: "opened", projectId: "P", view: review });
+    show(report);
+    show(await followParent(f.deps, ctx, final, "review"));
     assert.equal(pane.trail.length, 2);
     f.revoke();
     const opened = f.opened.length;
-    const next = await followParent(f.deps, ctx, report, "test");
+    const next = await followParent(f.deps, ctx, final, "test");
     assert.deepEqual(next, { availability: "unavailable" });
-    pane = reducePane(pane, { type: "opened", projectId: "P", view: next });
-    assert.deepEqual(pane, { projectId: "P", trail: [], notice: "unavailable" });
+    const before = pane.generation;
+    show(next);
+    assert.deepEqual(pane, {
+      projectId: "P",
+      generation: before + 1,
+      trail: [],
+      notice: "unavailable",
+    });
+    show(report, before);
+    assert.equal(pane.trail.length, 0);
     assert.equal(f.opened.length, opened);
     assert.deepEqual(await traceReport(f.deps, ctx, final), [{ availability: "unavailable" }]);
-    const switched = reducePane(
-      reducePane({ projectId: "P", trail: [] }, { type: "opened", projectId: "P", view: report }),
-      { type: "project", projectId: "Q" },
-    );
-    assert.deepEqual(switched, { projectId: "Q", trail: [] });
+    let switching = openPane("P");
+    const pending = switching.generation;
+    switching = reducePane(switching, { type: "project", projectId: "Q" });
+    for (const projectId of ["P", "Q"])
+      switching = reducePane(switching, {
+        type: "opened",
+        projectId,
+        generation: pending,
+        view: report,
+      });
+    assert.deepEqual(switching, { projectId: "Q", generation: 1, trail: [] });
   });
 }
 
@@ -234,7 +255,7 @@ async function newRunChoice(
     comparisonDigest: comparison.digest,
     newBase: "H4",
     requestId,
-    consentRef: f.grant(comparison.digest),
+    consentRef: f.grant(approvalSubject(f.deps, ctx, comparison, "H4")),
   };
 }
 
@@ -412,4 +433,140 @@ test("SC-010: reopened evidence, history and restarts agree and never cross proj
       reason: "not-found",
     },
   );
+});
+
+test("review: reads revoked mid-flight, indirect parents and storage failures release nothing", async () => {
+  const f = reportFixture();
+  assert.deepEqual(await followParent(f.deps, ctx, final, "plan"), {
+    availability: "denied",
+    artifactId: "plan",
+  });
+  const direct = await followParent(f.deps, ctx, { runId: "R", artifactId: "review" }, "plan");
+  assert.equal(direct.availability, "verified");
+  f.fail("test");
+  await assert.rejects(followParent(f.deps, ctx, final, "test"), /storage offline/);
+  f.revokeDuringOpen();
+  assert.deepEqual(await openReport(f.deps, ctx, final), { availability: "unavailable" });
+
+  const h = historyFixture();
+  h.record(summary({ runId: "run-a" }));
+  h.revokeDuringRead("P");
+  assert.deepEqual(await listHistory(h.deps, ctx, {}), { ok: false, reason: "unavailable" });
+  const reopened = historyFixture();
+  reopened.record(summary({ runId: "run-a" }));
+  reopened.revokeDuringRead("P");
+  assert.deepEqual(await openRun(reopened.deps, ctx, "run-a"), {
+    ok: false,
+    reason: "unavailable",
+  });
+});
+
+test("review: only the owner restarts, consent covers the base and a changed replay conflicts", async () => {
+  const f = await restartFixture();
+  f.setHead("H4");
+  const choice = await newRunChoice(f, "rerun-snapshot", "K7");
+  const guest = { projectId: "P", actorId: "guest" };
+  assert.deepEqual(await restartChoices(f.deps, guest, f.original.runId), {
+    ok: false,
+    reason: "not-found",
+  });
+  assert.deepEqual(await confirmRestart(f.deps, guest, choice), {
+    ok: false,
+    reason: "not-found",
+  });
+  f.setHead("H5");
+  assert.deepEqual(await confirmRestart(f.deps, ctx, { ...choice, newBase: "H5" }), {
+    ok: false,
+    reason: "consent-required",
+  });
+  f.setHead("H4");
+  const started = await confirmRestart(f.deps, ctx, choice);
+  assert.ok(started.ok && started.kind === "new-run");
+  assert.deepEqual(await confirmRestart(f.deps, ctx, { ...choice, sourceRevision: 99 }), {
+    ok: false,
+    reason: "key-conflict",
+  });
+  assert.equal(f.starts(), 1);
+});
+
+test("review: a reservation that never started is rechecked before any new start", async () => {
+  const f = await restartFixture();
+  const choice = await newRunChoice(f, "rerun-snapshot", "K8");
+  assert.deepEqual(await confirmRestart(f.deps, ctx, choice), {
+    ok: false,
+    reason: "stale-head",
+  });
+  assert.equal(f.links().length, 1);
+  f.setHead("H4");
+  f.setSource({ uncertain: ["implement/a1"] });
+  assert.deepEqual(await confirmRestart(f.deps, ctx, choice), {
+    ok: false,
+    reason: "uncertain-write",
+  });
+  f.setSource({ uncertain: [] });
+  f.setCapabilities(["read-only", "edit-and-commit"]);
+  assert.deepEqual(await confirmRestart(f.deps, ctx, choice), {
+    ok: false,
+    reason: "revoked-grant",
+  });
+  assert.equal(f.runs().length, 1);
+  f.setCapabilities(["read-only", "isolated-test", "edit-and-commit"]);
+  const started = await confirmRestart(f.deps, ctx, choice);
+  assert.ok(started.ok && started.kind === "new-run" && !started.replayed);
+  f.setSource({ uncertain: ["implement/a2"] });
+  const replay = await confirmRestart(f.deps, ctx, choice);
+  assert.ok(replay.ok && replay.kind === "new-run" && replay.replayed);
+  assert.equal(replay.run.runId, started.run.runId);
+});
+
+test("review: resume and retry run through the control operation and report its refusal", async () => {
+  const f = await restartFixture();
+  const base = {
+    sourceRunId: f.original.runId,
+    sourceRevision: 2,
+    selectedRevision: 2,
+    comparisonDigest: "",
+    newBase: "H3",
+    consentRef: "",
+  };
+  f.setSource({ status: "paused", failed: ["test-ux"] });
+  assert.deepEqual(
+    await confirmRestart(f.deps, ctx, { ...base, mode: "resume", requestId: "C1" }),
+    {
+      ok: true,
+      kind: "resume",
+      runId: f.original.runId,
+    },
+  );
+  const retry = {
+    ...base,
+    mode: "retry-assignment",
+    requestId: "C2",
+    assignmentId: "test-ux",
+  } as const;
+  assert.equal((await confirmRestart(f.deps, ctx, retry)).ok, true);
+  assert.deepEqual(f.continued(), [
+    { kind: "resume", runId: f.original.runId, requestId: "C1" },
+    { kind: "retry", runId: f.original.runId, requestId: "C2", assignmentId: "test-ux" },
+  ]);
+  f.refuseControl();
+  assert.deepEqual(await confirmRestart(f.deps, ctx, { ...retry, requestId: "C3" }), {
+    ok: false,
+    reason: "control-refused",
+  });
+  assert.equal(f.continued().length, 2);
+});
+
+test("review: a destination no longer allowed blocks the revision that binds it", async () => {
+  const f = await restartFixture();
+  await f.publish((d) => void (d.modelSlots.reasoning = { provider: "remote-x", model: "big" }));
+  const blocked = await restartChoices(f.deps, ctx, f.original.runId);
+  assert.ok(blocked.ok);
+  assert.deepEqual(
+    blocked.options.map((o) => (o.ok ? "ok" : o.reason)),
+    ["not-paused", "nothing-to-retry", "ok", "provider-unavailable"],
+  );
+  f.setDestinations([{ provider: "remote-x", model: "big" }]);
+  const allowed = await restartChoices(f.deps, ctx, f.original.runId);
+  assert.ok(allowed.ok && allowed.options[3].ok);
 });

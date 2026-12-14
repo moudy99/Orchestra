@@ -105,6 +105,8 @@ export function reportFixture() {
     producers.set(seed.artifactId, who);
   }
   const conflicts = new Set<string>();
+  const failing = new Set<string>();
+  let duringOpen: (() => void) | undefined;
   const deps: ReportDeps = {
     authorized: async (ctx) => authorized && ctx.projectId === "P" && ctx.actorId === "owner",
     artifact: async (projectId, id) => {
@@ -114,6 +116,9 @@ export function reportFixture() {
     producer: async (artifact) => structuredClone(producers.get(artifact.artifactId)),
     open: async (artifact): Promise<Opened> => {
       opened.push(artifact.artifactId);
+      duringOpen?.();
+      await Promise.resolve();
+      if (failing.has(artifact.artifactId)) throw new Error("storage offline");
       if (conflicts.has(artifact.artifactId)) return { status: "conflict" };
       const markdown = blobs.get(artifact.artifactId);
       return markdown === undefined
@@ -129,6 +134,8 @@ export function reportFixture() {
     replace: (id: string, text: string) => void blobs.set(id, text),
     remove: (id: string) => void blobs.delete(id),
     conflict: (id: string) => void conflicts.add(id),
+    fail: (id: string) => void failing.add(id),
+    revokeDuringOpen: () => void (duringOpen = () => (authorized = false)),
     ledger: () => JSON.stringify([...artifacts]),
   };
 }

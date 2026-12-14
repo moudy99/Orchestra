@@ -8,12 +8,13 @@ import {
 } from "../../src/application/library.ts";
 import type {
   Consent,
+  Continuation,
   RestartDeps,
   RestartLink,
   SourceRun,
 } from "../../src/application/restart.ts";
 import { startRun, type StartDeps } from "../../src/application/start.ts";
-import type { Permission } from "../../src/domain/revision.ts";
+import type { Binding, Permission } from "../../src/domain/revision.ts";
 import { runStore } from "./run-store.ts";
 import { edit, hash, libraryStore, starter, type Editable } from "./workflows.ts";
 
@@ -85,6 +86,9 @@ export async function restartFixture() {
   const consents: Consent[] = [{ consentRef: "consent-original", subject: "sha256:original" }];
   const links: RestartLink[] = [];
   let capabilities: Permission[] = ["read-only", "isolated-test", "edit-and-commit"];
+  let destinations: Binding[] = [{ provider: "local-a", model: "large" }];
+  let accepts = true;
+  const continued: Continuation[] = [];
   let starts = 0;
   const deps: RestartDeps = {
     source: async (projectId, runId) =>
@@ -92,23 +96,37 @@ export async function restartFixture() {
         ? structuredClone(source.value)
         : undefined,
     library: library.deps,
-    capabilities: async () => [...capabilities],
+    capabilities: async () => ({ permissions: [...capabilities], destinations: [...destinations] }),
     store: {
-      link: async (projectId, requestId) =>
-        links.find((l) => l.projectId === projectId && l.requestId === requestId),
+      link: async (projectId, actorId, requestId) =>
+        links.find(
+          (l) => l.projectId === projectId && l.actorId === actorId && l.requestId === requestId,
+        ),
       consent: async (_projectId, ref) => consents.find((c) => c.consentRef === ref),
       reserve: async (link) => {
         await Promise.resolve();
-        if (links.some((l) => l.projectId === link.projectId && l.requestId === link.requestId))
-          return "key-conflict";
+        const same = (l: RestartLink) =>
+          l.projectId === link.projectId &&
+          l.actorId === link.actorId &&
+          l.requestId === link.requestId;
+        if (links.some(same)) return "key-conflict";
         if (links.some((l) => l.consentRef === link.consentRef)) return "consent-used";
         links.push(structuredClone(link));
         return "reserved";
       },
     },
+    started: (context, requestId) =>
+      runs.transact(async (tx) => {
+        const receipt = tx.receipt(context.projectId, context.actorId, requestId);
+        return receipt && tx.run(context.projectId, receipt.runId);
+      }),
     start: (context, command, digest) => {
       starts++;
       return startRun(startDeps, context, command, digest);
+    },
+    proceed: async (_context, continuation) => {
+      if (accepts) continued.push(structuredClone(continuation));
+      return accepts;
     },
     hash,
   };
@@ -124,6 +142,9 @@ export async function restartFixture() {
     },
     setSource: (change: Partial<SourceRun>) => void (source.value = { ...source.value, ...change }),
     setCapabilities: (next: Permission[]) => void (capabilities = next),
+    setDestinations: (next: Binding[]) => void (destinations = next),
+    refuseControl: () => void (accepts = false),
+    continued: () => structuredClone(continued),
     setHead: (next: string) => void (head = next),
     state: () => JSON.stringify([runs.state(), links, consents]),
     runs: () => runs.state().runs,

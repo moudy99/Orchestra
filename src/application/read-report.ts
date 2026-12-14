@@ -39,12 +39,7 @@ export const maxTrace = 32;
 
 async function verify(deps: ReportDeps, artifact: Artifact): Promise<ReportView> {
   const { artifactId } = artifact;
-  let opened: Opened;
-  try {
-    opened = await deps.open(artifact);
-  } catch {
-    return { availability: "missing", artifactId };
-  }
+  const opened: Opened = await deps.open(artifact);
   if (opened.status !== "match")
     return { availability: opened.status === "missing" ? "missing" : "changed", artifactId };
   if (deps.hash(opened.markdown) !== artifact.digest)
@@ -67,28 +62,38 @@ async function verify(deps: ReportDeps, artifact: Artifact): Promise<ReportView>
   };
 }
 
+async function resolve(deps: ReportDeps, ctx: ReportContext, ref: ReportRef) {
+  const artifact = await deps.artifact(ctx.projectId, ref.artifactId);
+  if (!artifact || artifact.projectId !== ctx.projectId || artifact.runId !== ref.runId) return;
+  return artifact;
+}
+
+async function released(deps: ReportDeps, ctx: ReportContext, view: ReportView) {
+  return (await deps.authorized(ctx)) ? view : ({ availability: "unavailable" } as const);
+}
+
 export async function openReport(
   deps: ReportDeps,
   ctx: ReportContext,
   ref: ReportRef,
 ): Promise<ReportView> {
   if (!(await deps.authorized(ctx))) return { availability: "unavailable" };
-  const artifact = await deps.artifact(ctx.projectId, ref.artifactId);
-  if (!artifact || artifact.projectId !== ctx.projectId || artifact.runId !== ref.runId)
-    return { availability: "missing", artifactId: ref.artifactId };
-  return verify(deps, artifact);
+  const artifact = await resolve(deps, ctx, ref);
+  if (!artifact) return { availability: "missing", artifactId: ref.artifactId };
+  return released(deps, ctx, await verify(deps, artifact));
 }
 
 export async function followParent(
   deps: ReportDeps,
   ctx: ReportContext,
-  from: ReportView,
+  from: ReportRef,
   parentId: string,
 ): Promise<ReportView> {
-  if (from.availability !== "verified" || from.projectId !== ctx.projectId)
-    return { availability: "unavailable" };
-  if (!from.parentIds.includes(parentId)) return { availability: "denied", artifactId: parentId };
-  return openReport(deps, ctx, { runId: from.runId, artifactId: parentId });
+  if (!(await deps.authorized(ctx))) return { availability: "unavailable" };
+  const origin = await resolve(deps, ctx, from);
+  if (!origin?.parentIds.includes(parentId))
+    return { availability: "denied", artifactId: parentId };
+  return openReport(deps, ctx, { runId: origin.runId, artifactId: parentId });
 }
 
 export async function traceReport(

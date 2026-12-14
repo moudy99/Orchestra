@@ -1,4 +1,9 @@
-import { permissionRank, type Permission, type WorkflowDocument } from "./revision.ts";
+import {
+  permissionRank,
+  type Binding,
+  type Permission,
+  type WorkflowDocument,
+} from "./revision.ts";
 
 export type RunStatus = "running" | "paused" | "completed" | "failed" | "cancelled";
 export type RestartMode = "resume" | "retry-assignment" | "rerun-snapshot" | "start-latest";
@@ -8,14 +13,19 @@ export type RestartRefusal =
   | "not-finished"
   | "uncertain-write"
   | "revoked-grant"
+  | "provider-unavailable"
   | "snapshot-unavailable"
   | "latest-unavailable";
 export type RestartFacts = Readonly<{
   status: RunStatus;
   failed: readonly string[];
   uncertain: readonly string[];
-  snapshotMissing: readonly Permission[] | null;
-  latestMissing: readonly Permission[] | null;
+  snapshot: Capability | null;
+  latest: Capability | null;
+}>;
+export type Capability = Readonly<{
+  missing: readonly Permission[];
+  deniedSlots: readonly string[];
 }>;
 export type Eligibility =
   | Readonly<{ mode: RestartMode; ok: true }>
@@ -35,11 +45,20 @@ export function requiredPermissions(document: WorkflowDocument): readonly Permis
   return [...needed].sort((a, b) => permissionRank[a] - permissionRank[b]);
 }
 
-export function missingPermissions(
-  required: readonly Permission[],
-  available: readonly Permission[],
-): readonly Permission[] {
-  return required.filter((permission) => !available.includes(permission));
+export function checkCapability(
+  document: WorkflowDocument,
+  permissions: readonly Permission[],
+  destinations: readonly Binding[],
+): Capability {
+  const allowed = (b: Binding) =>
+    destinations.some((d) => d.provider === b.provider && d.model === b.model);
+  return {
+    missing: requiredPermissions(document).filter((p) => !permissions.includes(p)),
+    deniedSlots: Object.entries(document.modelSlots)
+      .filter(([, binding]) => binding !== null && !allowed(binding))
+      .map(([slot]) => slot)
+      .sort(),
+  };
 }
 
 function lifecycle(mode: RestartMode, facts: RestartFacts): RestartRefusal | undefined {
@@ -52,10 +71,11 @@ function lifecycle(mode: RestartMode, facts: RestartFacts): RestartRefusal | und
 }
 
 function capability(mode: RestartMode, facts: RestartFacts): RestartRefusal | undefined {
-  const missing = mode === "start-latest" ? facts.latestMissing : facts.snapshotMissing;
-  if (missing === null)
+  const found = mode === "start-latest" ? facts.latest : facts.snapshot;
+  if (found === null)
     return mode === "start-latest" ? "latest-unavailable" : "snapshot-unavailable";
-  return missing.length > 0 ? "revoked-grant" : undefined;
+  if (found.missing.length > 0) return "revoked-grant";
+  return found.deniedSlots.length > 0 ? "provider-unavailable" : undefined;
 }
 
 export function decideRestart(mode: RestartMode, facts: RestartFacts): Eligibility {
