@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { StartCommand } from "../../application/start.ts";
-import { canonical } from "../../domain/canonical.ts";
+import { canonical } from "./canonical.ts";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);

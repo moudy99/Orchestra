@@ -61,7 +61,7 @@ export function renderFinal(index: FinalIndex): Draft {
   const text = markdown(index);
   return {
     runId: index.runId,
-    visitId: "final",
+    visitId: "final-" + index.head,
     assignmentId: "reporter",
     kind: "final",
     parentIds: index.artifacts.map((a) => a.id),

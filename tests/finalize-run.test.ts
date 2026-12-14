@@ -189,7 +189,10 @@ test("US4 one final report links each criterion, commit, test, advisory, rejecte
     const changed = { ...claim, limitations: ["Linux too"] };
     assert.deepEqual(await finalizeRun(f.deps, "P1", "run", changed), { kind: "conflict" });
     assert.equal(f.rows().intents.length, 1);
-    assert.equal(f.ledger.finals().length, 1);
+    assert.deepEqual(
+      f.ledger.finals().map((a) => a.visitId),
+      ["final-H3"],
+    );
   } finally {
     f.cleanup();
   }
@@ -312,7 +315,7 @@ test("US4 concurrent finalization shares one report and records one terminal", a
     ]);
     const completed = runs.filter((r) => r.kind === "completed");
     assert.deepEqual(completed.map((r) => r.replay).sort(), [false, true]);
-    assert.deepEqual(runs[2], { kind: "held", reason: "save-failed" });
+    assert.deepEqual(runs[2], { kind: "conflict" });
     assert.equal(f.ledger.finals().length, 1);
     assert.deepEqual(f.rows().intents, [{ id: "complete:H3", kind: "complete" }]);
   } finally {
