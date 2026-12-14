@@ -7,8 +7,8 @@ export type Worker = Readonly<{
   state: "idle" | "running" | "uncertain";
 }>;
 export type LifecycleDeps = Readonly<{
-  lock: (holder: string) => Promise<boolean>;
-  unlock: (holder: string) => Promise<void>;
+  lock: (holder: string) => Promise<string | undefined>;
+  unlock: (lease: string) => Promise<void>;
   workers: () => Promise<readonly Worker[]>;
   stop: (workerId: string) => Promise<void>;
 }>;
@@ -31,12 +31,16 @@ export function supports(manifest: PackageManifest, host: HostSnapshot) {
   );
 }
 
+export async function unsettledWriter(deps: LifecycleDeps) {
+  const workers = await deps.workers();
+  return workers.find((w) => w.owned && w.state === "uncertain")?.workerId;
+}
+
 export async function quiesce(deps: LifecycleDeps): Promise<Quiesced> {
-  const owned = (await deps.workers()).filter((w) => w.owned);
-  const uncertain = owned.find((w) => w.state === "uncertain");
-  if (uncertain) return { ok: false, reason: "uncertain-writer", item: uncertain.workerId };
-  const running = owned
-    .filter((w) => w.state === "running")
+  const uncertain = await unsettledWriter(deps);
+  if (uncertain !== undefined) return { ok: false, reason: "uncertain-writer", item: uncertain };
+  const running = (await deps.workers())
+    .filter((w) => w.owned && w.state === "running")
     .map((w) => w.workerId)
     .sort();
   for (const workerId of running) await deps.stop(workerId);
@@ -51,10 +55,11 @@ export async function withLifecycle<T>(
   work: () => Promise<T>,
   locked: T,
 ): Promise<T> {
-  if (!(await deps.lock(holder))) return locked;
+  const lease = await deps.lock(holder);
+  if (lease === undefined) return locked;
   try {
     return await work();
   } finally {
-    await deps.unlock(holder);
+    await deps.unlock(lease);
   }
 }

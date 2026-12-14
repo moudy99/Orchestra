@@ -84,6 +84,20 @@ function pathIssues(m: Record<string, unknown>): ManifestIssue[] {
   return issues;
 }
 
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sortedKeys(value[key])]),
+  );
+}
+
+export function canonicalJSON(value: unknown) {
+  return JSON.stringify(sortedKeys(value));
+}
+
 export function checkManifest(value: unknown): ManifestCheck {
   if (!isRecord(value)) return { ok: false, issues: [{ code: "invalid", path: "" }] };
   const issues: ManifestIssue[] = Object.keys(value)

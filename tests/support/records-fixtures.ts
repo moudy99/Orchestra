@@ -226,6 +226,7 @@ export function hostFixture() {
       );
     },
     selfTest: async () => selfTestPasses,
+    remember: async () => undefined,
     record: async (_id, step) => void steps.push(step),
     hash: sha256,
   };

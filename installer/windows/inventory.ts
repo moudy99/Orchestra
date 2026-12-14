@@ -11,7 +11,6 @@ export type Inventory = Readonly<{
   blocking: readonly string[];
   linked: readonly string[];
   unknown: readonly string[];
-  reports: readonly string[];
 }>;
 
 export function under(path: string, root: string) {
@@ -20,7 +19,10 @@ export function under(path: string, root: string) {
   return p === r || p.startsWith(r + "/");
 }
 
-function expectedFiles(manifests: readonly PackageManifest[], hash: (text: string) => string) {
+export function expectedFiles(
+  manifests: readonly PackageManifest[],
+  hash: (text: string) => string,
+) {
   const expected = new Map<string, Set<string>>();
   const add = (path: string, digest: string) =>
     expected.set(pathIdentity(path), (expected.get(pathIdentity(path)) ?? new Set()).add(digest));
@@ -48,13 +50,11 @@ export function takeInventory(
   const owned: OwnedFile[] = [];
   const modified: string[] = [];
   const unknown: string[] = [];
-  const reports: string[] = [];
   for (const [path, digest] of Object.entries(host.files)) {
-    if (!under(path, orchestraRoot)) continue;
+    const skip = !under(path, orchestraRoot) || under(path, dataRoot);
+    if (skip || linked.some((link) => under(path, link))) continue;
     const digests = expected.get(pathIdentity(path));
-    if (linked.some((link) => under(path, link))) unknown.push(path);
-    else if (under(path, dataRoot)) reports.push(path);
-    else if (!digests) unknown.push(path);
+    if (!digests) unknown.push(path);
     else if (digests.has(digest)) owned.push({ path, digest });
     else modified.push(path);
   }
@@ -66,6 +66,5 @@ export function takeInventory(
     blocking,
     linked,
     unknown: sorted(unknown),
-    reports: sorted(reports),
   };
 }
