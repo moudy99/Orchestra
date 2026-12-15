@@ -19,7 +19,6 @@ import {
 import type { Shape } from "../src/adapters/conductor/shape.ts";
 import { digest } from "../src/adapters/t3/kinds/common.ts";
 import { payload, stored } from "./support/orchestra.ts";
-import { edit } from "./support/workflows.ts";
 
 const head = "c".repeat(40);
 const branch = "orchestra/" + digest("t1").slice(0, 12);
@@ -40,7 +39,6 @@ type Setup = Readonly<{
   payload?: Record<string, unknown>;
   library?: unknown;
   state?: () => string;
-  mode?: string;
 }>;
 
 function bench(setup: Setup = {}) {
@@ -51,7 +49,6 @@ function bench(setup: Setup = {}) {
     status: "running",
     providerInstanceId: "claudeAgent",
     model: "claude-opus-5-5",
-    runtimeMode: setup.mode ?? "approval-required",
     parentThreadId: null,
     relationship: null,
     task: "",
@@ -85,7 +82,6 @@ function bench(setup: Setup = {}) {
       status: "completed",
       providerInstanceId: step.target?.providerInstanceId ?? null,
       model: step.target?.model ?? null,
-      runtimeMode: null,
       parentThreadId: "main",
       relationship: "subagent",
       task: step.task,
@@ -135,15 +131,19 @@ function drive(
 
 test("the Full Team runs from the thread: each agent is one instruction, in route order", () => {
   const made = bench();
-  const { reply, seen } = drive(made, fullRun, [{ choice: "approve" }]);
+  const { reply, seen } = drive(made, fullRun, []);
   assert.ok(reply.ok && reply.state === "completed", JSON.stringify(reply));
   const result = reply.result as { status: string; head: string; report: string };
   assert.deepEqual([result.status, result.head, result.report], ["completed", head, "Done."]);
   assert.equal(reply.title, "Orchestra · Full Team · Add a greeting t1");
-  const steps = seen.map((item) => item.step);
-  assert.deepEqual(steps.slice(0, 2), ["n-interview-1", steps[1]]);
-  assert.match(steps[1], /^n-confirm-1-/);
-  assert.deepEqual(steps.slice(2, 5), ["n-plan-1", "n-implement-1", "n-review-1"]);
+  assert.deepEqual(
+    seen.slice(0, 4).map((item) => item.step),
+    ["n-interview-1", "n-plan-1", "n-implement-1", "n-review-1"],
+  );
+  assert.equal(
+    seen.some((item) => item.do === "ask"),
+    false,
+  );
 });
 
 test("a delegate instruction names the model, the mode and a task file with the result shape", () => {
@@ -164,7 +164,7 @@ test("a delegate instruction names the model, the mode and a task file with the 
 
 test("parallel testers are issued together and the run waits for all of them", () => {
   const made = bench();
-  const { reply } = drive(made, fullRun, [{ choice: "approve" }], "n-test-1-functional");
+  const { reply } = drive(made, fullRun, [], "n-test-1-functional");
   const all = waiting(reply);
   assert.deepEqual(
     all.map((item) => item.step),
@@ -186,69 +186,60 @@ test("every command reloads the journal, and starting again resumes instead of r
   assert.ok(first.do === "delegate");
   made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
   waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
-  const again = waiting(start(made.ports, "t1"));
-  assert.match(again[0].step, /^n-confirm-1-/);
+  assert.deepEqual(alreadyRunning(start(made.ports, "t1")), ["n-plan-1"]);
   const journal = JSON.parse(made.files.get("t1") ?? "{}") as Journal;
   assert.ok(journal.entries.some((entry) => entry.name === "n-interview-1"));
   assert.equal(typeof journal.issued["n-interview-1"].at, "number");
   assert.equal(journal.parent, "main");
 });
 
-test("a thread in auto or full-access approves a follow-thread scope without asking", () => {
-  const relaxed = edit(stored().document, (draft) => {
-    draft.policy.approval = "follow-thread";
-  });
-  const made = bench({ mode: "full-access", library: stored(relaxed) });
-  const { reply, seen } = drive(made, fullRun, []);
-  assert.ok(reply.ok && reply.state === "completed", JSON.stringify(reply));
-  assert.equal(
-    seen.some((item) => item.do === "ask"),
-    false,
-  );
-  const strict = bench({ payload: { runtimeMode: "full-access" }, library: stored(relaxed) });
-  const { seen: asked } = drive(strict, fullRun, [{ choice: "approve" }]);
-  assert.equal(asked.filter((item) => item.do === "ask").length, 1);
-});
-
-test("a scope question already asked is not approved by a later change of the thread's mode", () => {
-  const relaxed = edit(stored().document, (draft) => {
-    draft.policy.approval = "follow-thread";
-  });
-  const made = bench({ library: stored(relaxed) });
+function openQuestion(made: ReturnType<typeof bench>) {
   const [first] = waiting(start(made.ports, "t1"));
   assert.ok(first.do === "delegate");
-  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
+  const draft = { requirements: "R1 greet", openQuestions: ["Who greets whom?"] };
+  made.agent("a1", first, JSON.stringify(draft));
   const [ask] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
   assert.ok(ask.do === "ask");
-  const main = made.threads.get("main");
-  assert.ok(main);
-  made.threads.set("main", { ...main, runtimeMode: "full-access" });
-  const stopped = answer(made.ports, "t1", ask.step, { choice: "stop" });
-  assert.ok(stopped.ok && stopped.state === "stopped", JSON.stringify(stopped));
-});
+  return ask;
+}
 
-test("the scope question carries the requirements and refuses a bad answer", () => {
+test("the analyst's open questions reach the user as questions, and the answer goes back", () => {
   const made = bench();
-  const [first] = waiting(start(made.ports, "t1"));
-  assert.ok(first.do === "delegate");
-  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
-  const [ask] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
-  assert.ok(ask.do === "ask");
-  assert.match(ask.title, /^Approve Orchestra requirements/);
-  assert.equal(ask.body, "R1 greet");
+  const ask = openQuestion(made);
+  assert.match(ask.title, /^The analyst needs your answers/);
+  assert.equal(ask.body, "R1 greet\n\n## Open questions\n\n- Who greets whom?");
+  assert.deepEqual(ask.questions, ["Who greets whom?"]);
   assert.deepEqual(
     ask.choices.map((choice) => choice.value),
-    ["approve", "revise", "stop"],
+    ["revise", "stop"],
   );
-  const bad = answer(made.ports, "t1", ask.step, { choice: "maybe" });
+  const bad = answer(made.ports, "t1", ask.step, { choice: "approve" });
   assert.deepEqual([bad.ok, !bad.ok && bad.reason], [false, "bad-choice"]);
   const silent = answer(made.ports, "t1", ask.step, { choice: "revise", reason: " " });
   assert.equal(!silent.ok && silent.reason, "reason-needed");
-  const early = answer(made.ports, "t1", "n-plan-1", { choice: "approve" });
+  const early = answer(made.ports, "t1", "n-plan-1", { choice: "stop" });
   assert.equal(!early.ok && early.reason, "not-pending");
-  const stopped = answer(made.ports, "t1", ask.step, { choice: "stop" });
+  const given = { choice: "revise", reason: "Everyone greets the user" };
+  const [again] = waiting(answer(made.ports, "t1", ask.step, given));
+  assert.ok(again.do === "delegate");
+  assert.equal(again.step, "n-interview-2");
+  const path = /Read the file (\S+) completely/.exec(again.task)?.[1] ?? "";
+  assert.match(made.tasks.get(path) ?? "", /Everyone greets the user/);
+});
+
+test("the user can stop instead of answering the analyst's questions", () => {
+  const made = bench();
+  const stopped = answer(made.ports, "t1", openQuestion(made).step, { choice: "stop" });
   assert.ok(stopped.ok && stopped.state === "stopped");
   assert.match(stopped.reason, /stopped by the user/);
+});
+
+test("an ask that is not about open questions carries no questions", () => {
+  const made = bench();
+  waiting(start(made.ports, "t1"));
+  const [paused] = waiting(submit(made.ports, "t1", "n-interview-1", { failed: "refused" }));
+  assert.ok(paused.do === "ask");
+  assert.equal("questions" in paused, false);
 });
 
 test("a result is accepted only from this thread's own subagent on the step's model", () => {
@@ -271,8 +262,6 @@ test("a result is accepted only from this thread's own subagent on the step's mo
   const missing = submit(made.ports, "t1", "n-interview-1", { thread: "nope" });
   assert.equal(!missing.ok && missing.reason, "unknown-thread");
   assert.equal(refusal({}), "accepted");
-  const [ask] = waiting(start(made.ports, "t1"));
-  waiting(answer(made.ports, "t1", ask.step, { choice: "approve" }));
   const reused = submit(made.ports, "t1", "n-plan-1", { thread: "x" });
   assert.equal(!reused.ok && reused.reason, "thread-used");
 });
@@ -347,8 +336,7 @@ test("a run started from a new thread pins the first agent's parent and refuses 
   const [first] = waiting(start(made.ports, "t1"));
   assert.ok(first.do === "delegate");
   made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
-  const [ask] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
-  const [plan] = waiting(answer(made.ports, "t1", ask.step, { choice: "approve" }));
+  const [plan] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
   assert.ok(plan.do === "delegate");
   made.agent("a2", plan, JSON.stringify(fullRun["n-plan-1"]));
   made.threads.set("a2", { ...(made.threads.get("a2") as ThreadView), parentThreadId: "other" });
@@ -358,7 +346,7 @@ test("a run started from a new thread pins the first agent's parent and refuses 
 
 test("the threads of two parallel agents cannot be swapped between their steps", () => {
   const made = bench();
-  const { reply } = drive(made, fullRun, [{ choice: "approve" }], "n-test-1-functional");
+  const { reply } = drive(made, fullRun, [], "n-test-1-functional");
   const [functional, regression] = waiting(reply);
   assert.ok(functional.do === "delegate" && regression.do === "delegate");
   made.agent("f", functional, JSON.stringify(fullRun["n-test-1-functional"]));
@@ -368,7 +356,7 @@ test("the threads of two parallel agents cannot be swapped between their steps",
 
 test("a tester that fails pauses the run instead of ending it", () => {
   const made = bench();
-  const { reply } = drive(made, fullRun, [{ choice: "approve" }], "n-test-1-functional");
+  const { reply } = drive(made, fullRun, [], "n-test-1-functional");
   const testers = waiting(reply);
   let last = submit(made.ports, "t1", "n-test-1-functional", { failed: "provider refused" });
   for (const tester of testers.slice(1)) {
@@ -386,14 +374,12 @@ test("a tester that fails pauses the run instead of ending it", () => {
 
 test("a reason is kept only where the choice asks for one", () => {
   const made = bench();
-  const [first] = waiting(start(made.ports, "t1"));
-  assert.ok(first.do === "delegate");
-  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
-  const [ask] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
-  const [plan] = waiting(
-    answer(made.ports, "t1", ask.step, { choice: "approve", reason: "thread-mode:auto" }),
-  );
-  assert.equal(plan.step, "n-plan-1");
+  waiting(start(made.ports, "t1"));
+  const [paused] = waiting(submit(made.ports, "t1", "n-interview-1", { failed: "refused" }));
+  waiting(answer(made.ports, "t1", paused.step, { choice: "retry", reason: "because" }));
+  const journal = JSON.parse(made.files.get("t1") ?? "{}") as Journal;
+  const kept = journal.entries.find((entry) => entry.name === paused.step)?.value;
+  assert.deepEqual(kept, { value: { choice: "retry", answeredBySession: "thread" } });
 });
 
 test("the JSON is found after prose with braces, and the last object wins", () => {

@@ -131,7 +131,7 @@ const steps: readonly Readonly<{ title: string; text: string }>[] = [
   },
   {
     title: "Type /add-orch and describe the team",
-    text: "Say which agents you want, the model for each one, the order they work in, when work goes back for fixes and how many times, and whether you approve the scope yourself.",
+    text: "Say which agents you want, the model for each one, the order they work in, and when work goes back for fixes and how many times.",
   },
   {
     title: "Answer the designer's questions",

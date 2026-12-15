@@ -170,6 +170,12 @@ function remap(script: Script): Script {
 
 type Fresh = { stopped?: string; head?: string; fixes?: number };
 
+function unasked(answers: unknown[]) {
+  return answers.filter(
+    (answer) => (answer as { value?: { choice?: string } }).value?.choice !== "approve",
+  );
+}
+
 function runLegacyOrder(script: Script, answers: unknown[]): string[] {
   const harness = fake(script, answers);
   const host = {
@@ -185,7 +191,7 @@ function runLegacyOrder(script: Script, answers: unknown[]): string[] {
 }
 
 function runFreshOrder(script: Script, answers: unknown[]): string[] {
-  const run = startOrchestra(remap(script), answers, {
+  const run = startOrchestra(remap(script), unasked(answers), {
     payload: { requirements: "R1 greet" },
   });
   return run.calls.map((call) => call.name);
@@ -200,7 +206,7 @@ function runFresh(
     tip?: (head: string, calls: number) => string;
   } = {},
 ): Fresh {
-  const run = startOrchestra(remap(script), answers, {
+  const run = startOrchestra(remap(script), unasked(answers), {
     payload: { requirements: "R1 greet" },
     extras,
   });
@@ -330,16 +336,11 @@ test("parity: incomplete tester coverage stops both engines", () => {
   assert.ok(fresh.stopped);
 });
 
-test("parity: declining or staying silent stops before any agent runs", () => {
+test("the old engine waits for an approval the new engine no longer asks for", () => {
   const script = clean();
-  const declined = runLegacy(script, [pick("stop")]);
-  const freshDeclined = runFresh(script, [pick("stop")]);
-  same(declined, freshDeclined, "declined");
-  assert.ok(declined.stopped);
-  const silent = runLegacy(script, [none]);
-  const freshSilent = runFresh(script, [none]);
-  same(silent, freshSilent, "silent");
-  assert.ok(silent.stopped);
+  assert.ok(runLegacy(script, [pick("stop")]).stopped);
+  assert.ok(runLegacy(script, [none]).stopped);
+  assert.equal(runFresh(script, []).head, "c1");
 });
 
 test("parity: an analyst draft with open questions, then a revision, then approval", () => {

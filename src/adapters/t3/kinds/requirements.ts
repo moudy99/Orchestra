@@ -3,7 +3,7 @@ import { reportSchemas } from "../reports.ts";
 import type { Flow } from "../runtime.ts";
 
 const statusRule =
-  " Write only the requirements. Leave out any status, approval or revision line: Orchestra asks the user for approval itself." +
+  " Write only the requirements. Leave out any status, approval or revision line." +
   " When the run changes files, Orchestra has the change committed on its own branch and never pushes it. Do not ask whether to commit, and never require the change to stay uncommitted. If the request itself asks for no commit, say in the requirements that Orchestra commits on its own branch and pushes nothing.";
 
 export function* requirements(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {

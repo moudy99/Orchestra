@@ -39,7 +39,7 @@ function instructions(journal: Journal, pending: readonly Pending[], ports: Cond
 function finish(journal: Journal, ports: ConductPorts): Reply {
   let settled: Settled;
   try {
-    settled = settle(journal, ports);
+    settled = settle(journal, ports.host);
   } catch (error) {
     ports.save(journal);
     return refuse("failed", error instanceof Error ? error.message : String(error));
@@ -59,7 +59,7 @@ function waitingFor(
   kind: Pending["kind"],
   step: string,
 ): Readonly<{ found: Pending }> | Refused {
-  const { outcome } = settle(journal, ports);
+  const { outcome } = settle(journal, ports.host);
   const pending = outcome.state === "waiting" ? outcome.pending : [];
   const found = pending.find((item) => item.kind === kind && item.name === step);
   if (found) return { found };

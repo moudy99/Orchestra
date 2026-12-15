@@ -8,7 +8,7 @@ import { ModelBadge } from "./ModelBadge";
 
 const stepTitles: Readonly<Record<string, string>> = {
   requirements: "Gather the requirements",
-  human: "You approve the scope",
+  human: "You answer open questions",
   design: "Plan the change",
   change: "Write the code",
   inspect: "Review the code",
@@ -100,7 +100,7 @@ function StepAgents(props: {
   if (props.step.kind === "human")
     return (
       <p className="mt-2 ps-8.5 text-xs text-muted-foreground">
-        Nothing is written until you approve the requirements.
+        You are asked only when the analyst has open questions.
       </p>
     );
   if (props.step.agents.length === 0) return null;

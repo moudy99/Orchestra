@@ -181,9 +181,7 @@ function DefinitionDetail(props: {
       </div>
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheckIcon className="size-3.5 shrink-0" />
-        {orchestration.approval === "follow-thread"
-          ? "In Auto or Full access threads the scope is approved for you"
-          : "You approve the scope before any code is written"}
+        You are asked only when the analyst has open questions
       </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_17rem]">
         <section aria-label="Route" className="rounded-2xl border bg-muted/20 p-4">
