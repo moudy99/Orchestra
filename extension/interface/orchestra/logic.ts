@@ -185,6 +185,7 @@ export type SnapshotAgent = Readonly<{
   model: Model | null;
   skills: readonly string[];
   nickname?: string;
+  defined?: Model | null;
 }>;
 export type SnapshotOrchestration = Readonly<{
   id: string;
@@ -412,7 +413,7 @@ type Roster = Readonly<{
 
 function rosterOf(
   orchestration: SnapshotOrchestration | null,
-  chosen: Readonly<Record<string, Model>> | undefined,
+  chosen: Readonly<Record<string, Model | null>> | undefined,
 ): Roster {
   const labels = new Map<string, string>();
   const names = new Map<string, string>();
@@ -425,7 +426,8 @@ function rosterOf(
     });
     if (agents.length > 0) names.set(stop.node, agents.map(agentLabel).join(", "));
     const [only] = agents;
-    if (agents.length === 1 && only) models.set(stop.node, chosen?.[only.role] ?? only.model);
+    if (agents.length === 1 && only)
+      models.set(stop.node, ownValue(chosen, only.role) ?? (chosen ? null : only.model));
   }
   return { labels, names, models };
 }
@@ -475,7 +477,7 @@ export function noticesOf(
   approvedBy?: string,
   chosen?: Readonly<Record<string, Model>>,
 ): Notice[] {
-  const roster = rosterOf(orchestration, chosen);
+  const roster = rosterOf(orchestration, detail.models ?? chosen);
   const started = orchestration
     ? "Orchestra " + orchestration.name + " started"
     : "Orchestra started";
@@ -568,9 +570,10 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   if (!start) return "send";
   const id = context.threadEntry?.orchestration ?? context.defaultId;
   const orchestration = findOrchestration(context.snapshot, id);
-  if (!orchestration) return "cancel";
+  if (!orchestration || orchestration.damaged || orchestration.archived) return "cancel";
   const chosen = context.threadEntry?.orchestration === orchestration.id;
-  const models = chosen ? context.threadEntry?.models : undefined;
+  const picked = { ...customModels(orchestration), ...(chosen ? context.threadEntry?.models : {}) };
+  const models = Object.keys(picked).length > 0 ? picked : undefined;
   const ticket = newTicket(context.now, context.random);
   const thread = context.activeThreadId ?? "new";
   const text = buildCall({
@@ -768,4 +771,46 @@ export function withNames(snapshot: Snapshot | null, names: AgentNames): Snapsho
 
 export function renamed(names: AgentNames, orchestration: string, role: string, text: string) {
   return { ...names, [orchestration]: { ...names[orchestration], [role]: cleanNickname(text) } };
+}
+
+export type AgentModels = Readonly<Record<string, Readonly<Record<string, Model>>>>;
+
+function ownValue<T>(record: Readonly<Record<string, T>> | undefined, key: string) {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+export function withModels(snapshot: Snapshot | null, overrides: AgentModels): Snapshot | null {
+  if (!snapshot) return null;
+  const orchestrations = snapshot.orchestrations.map((orchestration) => {
+    const chosen = ownValue(overrides, orchestration.id);
+    return {
+      ...orchestration,
+      agents: orchestration.agents.map((agent) => {
+        const custom = model(ownValue(chosen, agent.role));
+        return custom ? { ...agent, model: custom, defined: agent.model } : agent;
+      }),
+    };
+  });
+  return { ...snapshot, orchestrations };
+}
+
+export function customModels(orchestration: SnapshotOrchestration): Record<string, Model> {
+  const models: Record<string, Model> = {};
+  for (const agent of orchestration.agents)
+    if (agent.defined !== undefined && agent.model) models[agent.role] = agent.model;
+  return models;
+}
+
+export function withAgentModel(
+  overrides: AgentModels,
+  orchestration: string,
+  role: string,
+  chosen: Model | null,
+): AgentModels {
+  const kept = Object.entries(ownValue(overrides, orchestration) ?? {}).filter(
+    ([key]) => key !== role,
+  );
+  const added =
+    chosen === null ? [] : [[role, { instanceId: chosen.instanceId, model: chosen.model }]];
+  return { ...overrides, [orchestration]: Object.fromEntries([...kept, ...added]) };
 }
