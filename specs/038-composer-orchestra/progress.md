@@ -16,3 +16,11 @@
 ## Not observed
 
 - No `.tsx` file has been compiled or rendered here: the interface build needs the owner's machine, where vite is not limited to this box's memory. Everything the PR claims is either a `node --test` result or a fixture run against a real T3 Code 0.1.16 checkout; nothing in the PR is a claim that the UI compiles.
+
+## Handoff
+
+- **Head**: `2cb06f5` on `038-composer-orchestra`, PR #72, ready for review, not for merge.
+- **Proven here**: `logic.ts` and its 20 `node --test` tests (call format, refusals, SHA-256 against `node:crypto`, ticket form, `shouldStart`, `pickRun`, `noticesOf`, `currentNode`, snapshot schema, automatic approval, first send, designer commands). All 14 patch rows apply twice to a real 0.1.16 checkout and a second run changes nothing. `npm run check` 694 tests, 679 passing, same 15 environmental failures.
+- **Unproven**: no `.tsx` here has been type-checked or rendered; the run dialog has never been drawn; `WorkflowRunFeed`'s embedded mode has not been tried inside a popover.
+- **Next step**: on the owner's machine, run `npx tsc --noEmit` and `npm run check` in the T3 Code checkout after `build.mjs` copies the folder in, then the build, then the four live checks (switch on and send a call, panel shows the requirements node and answers its questions, off leaves a normal chat working, a per-thread choice overrides the default). Fix what that finds, then answer in the PR.
+- **Pending on the owner**: comment 7730528662 asks whether to merge only after he runs the build, or merge behind the switch and follow up. Nothing else is waiting on him.
