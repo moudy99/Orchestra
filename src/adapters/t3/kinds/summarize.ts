@@ -1,6 +1,14 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, label, resolved, runBranch, type Handler, type Produced, approved } from "./common.ts";
+import {
+  consult,
+  label,
+  resolved,
+  runBranch,
+  type Handler,
+  type Produced,
+  approved,
+} from "./common.ts";
 
 export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, run, rt } = ctx;
