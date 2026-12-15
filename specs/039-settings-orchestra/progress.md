@@ -14,3 +14,11 @@
 - No `.tsx` here has been compiled or rendered: the interface build needs the owner's machine.
 - The header action is not wired yet: the call exists (`useComposerDraftStore.getState().setPrompt`), the button does not use it.
 - `SettingsPageContainer`, `SettingsSection` and the tab strip are used from their signatures in `settingsLayout.tsx`; none of it has been compiled.
+
+## Handoff
+
+- **Head**: `17d068b` on `039-settings-orchestra`, PR #73, draft.
+- **Proven here**: 6 `node --test` tests for the settings rules (`visibleOrchestrations`, `defaultStatus`, `routeRows`, `limitsRows`, `historyOf`, `editCommand`) and the snapshot schema reading `route`, `limits`, `budgets` and `updatedAt`. All 14 patch rows apply twice to a real 0.1.16 checkout, and the settings file ends up with the four additions. `npm run check` 700 tests, 685 passing, same 15 environmental failures.
+- **Unproven**: nothing here has been compiled. `SettingsPageContainer` and `SettingsSection` are used from their signatures in `settingsLayout.tsx`, not from a compiler.
+- **Next step, in this order**: (1) wire **Create with /add-orch** using `useComposerDraftStore.getState().setPrompt(ref, "/add-orch ")`, creating and navigating to a fresh draft; (2) the remaining detail tabs, with history inside the strip rather than under it; (3) on the owner's machine, tsc and `npm run check` in the checkout, then the build, then `/settings/orchestra`: the page renders, the switch and default agree with the composer, a bad default shows the fallback line, a card opens its route and history.
+- **Pending on the owner**: nothing yet. The first Windows run for this phase has not been asked for, and it needs 038 merged or its branch in place first.
