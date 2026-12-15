@@ -1,14 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-  closeSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -54,9 +45,23 @@ function pause(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+class Busy extends Error {}
+
+function alive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
 function stale(path: string) {
   const found = lstatSync(path, { throwIfNoEntry: false });
-  return found !== undefined && Date.now() - found.mtimeMs > staleLockMs;
+  if (found === undefined) return false;
+  if (Date.now() - found.mtimeMs > staleLockMs) return true;
+  const owner = Number(readFileSync(path, "utf8"));
+  return Number.isInteger(owner) && owner > 0 && !alive(owner);
 }
 
 function locked<A>(path: string, work: () => A): A {
@@ -64,13 +69,13 @@ function locked<A>(path: string, work: () => A): A {
   const deadline = Date.now() + lockWaitMs;
   for (;;) {
     try {
-      closeSync(openSync(path, "wx"));
+      writeFileSync(path, String(process.pid), { flag: "wx" });
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       if (stale(path)) rmSync(path, { force: true });
       else if (Date.now() > deadline)
-        throw new Error("Another Orchestra command holds this run", { cause: error });
+        throw new Busy("Another Orchestra command holds this run", { cause: error });
       else pause(100);
     }
   }
@@ -98,7 +103,7 @@ type Shown = Readonly<{
 }>;
 
 function shown(id: string): Shown | undefined {
-  const line = '"' + t3Path() + '" thread show "%ORCHESTRA_THREAD%" --json --messages 200';
+  const line = '"' + t3Path() + '" thread show "%ORCHESTRA_THREAD%" --json --messages 100000';
   const result = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], {
     windowsVerbatimArguments: true,
     windowsHide: true,
@@ -196,7 +201,11 @@ function main() {
   try {
     reply = run(process.argv.slice(2));
   } catch (error) {
-    reply = { ok: false, reason: "failed", message: String(error) };
+    reply = {
+      ok: false,
+      reason: error instanceof Busy ? "busy" : "failed",
+      message: String(error),
+    };
   }
   process.stdout.write(JSON.stringify(reply, null, 2) + "\n");
   process.exitCode = reply.ok ? 0 : 1;
