@@ -30,4 +30,4 @@ This is the boundary the later phases build on. It asserts nothing about a T3 Co
 
 **Replay** — Reading the library twice returns the same index and writes nothing. A repeated save from the same parent returns the recorded revision. A publish that loses a write decides again on fresh state and refuses rather than overwriting.
 
-**Unverified here** — The interface reading `library.json` from its own origin. That is spike S1, and it needs the owner's T3 Code 0.1.16.
+**Unverified here** — The interface reading `library.json` from its own origin in a running app. Spike S1 settles it by source inspection; phase 5 observes it.

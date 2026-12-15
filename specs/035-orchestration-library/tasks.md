@@ -55,5 +55,5 @@
 
 ## Open
 
-- [ ] T037 Phase 0's S1 to S4 on the owner's T3 Code 0.1.16, recorded as observed rows. Blocks the live read of `library.json` from the interface, not this code.
+- [x] T037 Phase 0's S1 to S4 on the owner's T3 Code 0.1.16. S3 observed, S1, S2 and S4 by source inspection; see [the results](progress.md#phase-0-results).
 - [ ] T038 Package `lib/full-team.v2.json` and `bin/orchestra-lib.cjs` in the payload. That is phase 4 (spec 037).

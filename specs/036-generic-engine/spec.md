@@ -15,7 +15,7 @@ Phase 3 of [the 2.0 plan](../../docs/ORCHESTRA_2_PLAN.md), section 8, as one spe
 - No installer or packaging change. Shipping this engine in the payload is phase 4.
 - No composer, panel, notice, Settings page or designer. Those are phases 5 to 7.
 - No change to the Full Team workflow, which stays registered until 2.1 so runs in flight can finish.
-- The read-only runtime mode depends on spike S3, which is not observed. The engine fails safe in the meantime and the decision is one table.
+- The read-only runtime mode depends on spike S3. S3 found that only `approval-required` stops writes for Codex and Claude, which is what the engine's fallback already passes ([results](../035-orchestration-library/progress.md#phase-0-results)).
 
 ## Requirements and tests
 

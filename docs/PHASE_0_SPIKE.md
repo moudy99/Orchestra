@@ -1,5 +1,7 @@
 # Phase 0 spike checklist
 
+**Done · 2026-12-15** · The results are in [spec 035's progress](../specs/035-orchestration-library/progress.md#phase-0-results). The probe files under `spikes/phase-0/` were removed with them; run again from that commit's parent if a new T3 Code version needs it.
+
 Four checks on the owner's own T3 Code 0.1.16 and a throwaway repository. They settle the design branches that the rest of Orchestra 2.0 depends on. Nothing here changes the product.
 
 Run them in order. S1, S2 and S4 need no model run. S3 needs one short agent turn per provider and mode.

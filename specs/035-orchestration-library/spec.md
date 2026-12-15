@@ -15,7 +15,7 @@ Phase 1 and phase 2 of [the 2.0 plan](../../docs/ORCHESTRA_2_PLAN.md), section 8
 - No live T3 Code workflow, no composer surface, no Settings page and no designer. Those are phases 3 to 7.
 - No installer or packaging change. `lib/full-team.v2.json` is produced here as a build output; shipping it in the payload is phase 4.
 - No change to the version 1 team contract (`parseTeam`, `templates/full-team.json`).
-- The phase 0 spike (S1 to S4) needs the owner's T3 Code and real agent turns. Its table is recorded as **not observed**.
+- The phase 0 spike (S1 to S4) needs the owner's T3 Code and real agent turns. Its table was first recorded as **not observed**, then completed under T037: S3 observed, S1, S2 and S4 by source inspection.
 
 ## User scenarios and testing
 
