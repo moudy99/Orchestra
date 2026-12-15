@@ -40,8 +40,10 @@ export function buildCall(input: {
   request: string;
   ticket: string;
   entry: string;
+  models?: Readonly<Record<string, Model>>;
 }) {
   const hash = sha256(input.request);
+  const models = modelsLine(input.models);
   return [
     "🎼 Orchestra · " + input.name,
     input.request,
@@ -56,8 +58,21 @@ export function buildCall(input: {
       input.thread +
       " · request sha256:" +
       hash,
+    ...(models === null ? [] : [models]),
     "Before anything else, read and follow " + input.entry,
   ].join("\n");
+}
+
+export function modelsLine(models: Readonly<Record<string, Model>> | undefined) {
+  const entries = Object.entries(models ?? {});
+  if (entries.length === 0) return null;
+  const keyed = Object.fromEntries(
+    entries.map(([role, model]) => [
+      "role:" + role,
+      { instanceId: model.instanceId, model: model.model },
+    ]),
+  );
+  return "orchestra-models v1 · " + JSON.stringify(keyed);
 }
 
 export function parseCall(text: string): Parsed {
@@ -270,6 +285,7 @@ export type ThreadEntry = Readonly<{
   project?: string;
   startedAt?: string;
   approved?: string;
+  models?: Readonly<Record<string, Model>>;
 }>;
 
 export function shouldStart(input: {
@@ -350,14 +366,18 @@ export type Notice = Readonly<{
 
 type Roster = Readonly<{ labels: Map<string, string>; models: Map<string, Model | null> }>;
 
-function rosterOf(orchestration: SnapshotOrchestration | null): Roster {
+function rosterOf(
+  orchestration: SnapshotOrchestration | null,
+  chosen: Readonly<Record<string, Model>> | undefined,
+): Roster {
   const labels = new Map<string, string>();
   const models = new Map<string, Model | null>();
   for (const stop of orchestration?.route ?? []) {
     labels.set(stop.node, stop.label);
     const [only] = stop.agents;
     const agent = orchestration?.agents.find((item) => item.role === only);
-    if (stop.agents.length === 1 && agent) models.set(stop.node, agent.model);
+    if (stop.agents.length === 1 && agent)
+      models.set(stop.node, chosen?.[agent.role] ?? agent.model);
   }
   return { labels, models };
 }
@@ -404,8 +424,9 @@ export function noticesOf(
   detail: RunDetail,
   orchestration: SnapshotOrchestration | null,
   approvedBy?: string,
+  chosen?: Readonly<Record<string, Model>>,
 ): Notice[] {
-  const roster = rosterOf(orchestration);
+  const roster = rosterOf(orchestration, chosen);
   const notices: Notice[] = [];
   for (const step of detail.steps) {
     const notice = stepNotice(step, roster);
@@ -496,6 +517,8 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const id = context.threadEntry?.orchestration ?? context.defaultId;
   const orchestration = findOrchestration(context.snapshot, id);
   if (!orchestration) return "cancel";
+  const chosen = context.threadEntry?.orchestration === orchestration.id;
+  const models = chosen ? context.threadEntry?.models : undefined;
   const ticket = newTicket(context.now, context.random);
   const thread = context.activeThreadId ?? "new";
   const text = buildCall({
@@ -506,6 +529,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     request: prompt,
     ticket,
     entry: context.entry,
+    ...(models === undefined ? {} : { models }),
   });
   context.applyPromptReplacementStable(0, prompt.length, text);
   context.store({
@@ -515,6 +539,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     requestSha256: sha256(prompt),
     ...(context.gitCwd === null ? {} : { project: context.gitCwd }),
     startedAt: context.now.toISOString(),
+    ...(models === undefined ? {} : { models }),
   });
   return "send";
 }

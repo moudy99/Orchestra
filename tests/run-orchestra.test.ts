@@ -327,3 +327,64 @@ test("a request folder that is a link is refused before any agent runs", () => {
   const read = requestReader(linked);
   assert.throws(() => read("t1"), /redirected location/);
 });
+
+test("a per-agent model from the request launches that agent, testers included", () => {
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const gemini = { instanceId: "antigravity", model: "gemini-4-hydrogen" };
+  const run = start(fullRun, [approved()], {
+    payload: { models: { "role:analyst": gpt, "role:functional": gemini } },
+    extras: { tip: (value: string) => (value ? value : head) },
+  });
+  assert.equal(run.stopped, undefined, run.stopped);
+  const model = (name: string) => run.calls.find((call) => call.name === name)?.options["model"];
+  assert.deepEqual(model("n-interview-1"), gpt);
+  assert.deepEqual(model("n-test-1-functional"), gemini);
+  assert.equal(model("n-plan-1"), undefined);
+  assert.equal(model("n-test-1-ux"), undefined);
+  assert.equal(
+    run.calls.every((call) => !("instanceId" in call.options)),
+    true,
+  );
+});
+
+test("a continued thread never carries a model, and a chosen model still falls back on capacity", () => {
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const revise = { value: { choice: "revise", reason: "formal", answeredBySession: "session-1" } };
+  const script = {
+    ...fullRun,
+    "n-interview-1": { requirements: "R1 greet", openQuestions: ["tone?"] },
+    "n-interview-2": { requirements: "R1 greet, formal", openQuestions: [] },
+  };
+  const run = start(script, [revise, approved()], {
+    payload: { models: { "role:analyst": gpt } },
+    extras: { tip: (value: string) => (value ? value : head) },
+  });
+  assert.equal(run.stopped, undefined, run.stopped);
+  const second = run.calls.find((call) => call.name === "n-interview-2");
+  assert.ok(second && "thread" in second.options, "the revision continues the analyst's thread");
+  assert.equal(
+    run.calls.some((call) => "thread" in call.options && "model" in call.options),
+    false,
+  );
+});
+
+test("a chosen model that hits a rate limit falls back to the role's next bound slot", () => {
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const glm = { instanceId: "acpRegistry_glm_agent", model: "glm-5.4" };
+  const run = start(
+    {
+      ...fullRun,
+      "n-plan-1": new Error("429 rate limit"),
+      "n-plan-1-alt1": { plan: "Add a greeting" },
+    },
+    [approved()],
+    {
+      payload: { models: { "role:planner": gpt, alternate: glm } },
+      extras: { tip: (value: string) => (value ? value : head) },
+    },
+  );
+  assert.equal(run.stopped, undefined, run.stopped);
+  const model = (name: string) => run.calls.find((call) => call.name === name)?.options["model"];
+  assert.deepEqual(model("n-plan-1"), gpt);
+  assert.deepEqual(model("n-plan-1-alt1"), glm);
+});

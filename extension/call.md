@@ -11,6 +11,7 @@ The message has this shape:
 <the user's request, unchanged, possibly several lines>
 --- orchestra-call <ticket> ---
 orchestra-call v1 · ticket <ticket> · orchestration <id>@<revision> · thread <threadId or new> · request sha256:<hex>
+orchestra-models v1 · <JSON object>    (only when the user picked models)
 Before anything else, read and follow <entry path>
 ```
 
@@ -32,7 +33,7 @@ Write `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` with these fields a
 - `revision`: the number after the `@`.
 - `requestSha256`: the hash from the call line.
 - `threadId`: the thread value from the call line. Write `new` when the line says `new`.
-- `models`: only when the user named models in the request. Leave it out otherwise.
+- `models`: only when the message has an `orchestra-models v1 · ` line right after the call line. Copy the JSON after `· ` exactly as written. Leave `models` out when there is no such line, even if the request mentions models.
 
 Do not add `requirements`. The workflow's requirements node asks the user its own questions through the Orchestra panel, and a second set of requirements would only disagree with it.
 

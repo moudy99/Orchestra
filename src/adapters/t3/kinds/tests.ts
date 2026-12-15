@@ -5,8 +5,8 @@ import {
   assignmentBrief,
   callAgent,
   label,
-  modelFor,
-  nextSlot,
+  firstSlot,
+  launched,
   owned,
   roleOf,
   type KindCtx,
@@ -39,11 +39,7 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
     return { name: label(ctx, node) + "-" + assignment.role, node, role: assignment.role, options };
   });
   const starts = calls.map((call) =>
-    rt.T3.agent.try(call.name, {
-      timeout: ctx.revision.limits.stepMinutes + " minutes",
-      ...call.options,
-      ...(modelFor(ctx, nextSlot(ctx, ctx.revision.roles[call.role].model, []) ?? "") ?? {}),
-    }),
+    rt.T3.agent.try(call.name, launched(ctx, call.options, call.role, firstSlot(ctx, call.role))),
   );
   const first = yield* rt.Effect.all(starts, { concurrency: calls.length });
   const results: TesterResult[] = [];

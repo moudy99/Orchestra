@@ -104,3 +104,21 @@ test("the designer commands fill the composer and other commands are untouched",
   assert.match(applied, /^🎼 Orchestra design/);
   assert.equal(orchestraSlash("model", context), false);
 });
+
+test("models picked for this thread ride in one line after the call line and stay in the entry", () => {
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const threadEntry = { orchestration: "full-team", revision: 4, models: { backend: gpt } };
+  const { applied, stored } = run({ threadEntry });
+  const lines = applied.split("\n");
+  const call = lines.findIndex((line) => line.startsWith("orchestra-call v1 · "));
+  assert.equal(
+    lines[call + 1],
+    'orchestra-models v1 · {"role:backend":{"instanceId":"codex","model":"gpt-6.2-sol"}}',
+  );
+  assert.equal(parseCall(applied).ok, true);
+  assert.deepEqual((stored[0] as { models: unknown }).models, { backend: gpt });
+
+  const other = run({ threadEntry: { ...threadEntry, orchestration: "gone" } });
+  assert.equal(other.applied.includes("orchestra-models"), false);
+  assert.equal(run().applied.includes("orchestra-models"), false);
+});
