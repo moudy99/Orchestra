@@ -170,7 +170,11 @@ function* drive(state: State, base: string): Flow<unknown> {
       { returns: state.rt.Schema.String },
       state.rt.Effect.sync(() => JSON.stringify(record)),
     );
-    if (settled.kind === "final") return result(state, settled);
+    if (settled.kind === "final") {
+      if (settled.status === "stopped")
+        return yield* state.rt.T3.stop(describe(state, settled.run, node, settled.reason));
+      return result(state, settled);
+    }
   }
 }
 

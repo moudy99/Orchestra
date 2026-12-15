@@ -74,3 +74,31 @@ test("incomplete test coverage holds the step and stops when the second attempt 
   const run = start(script, [approved, stop]);
   assert.match(String(run.stopped), /incomplete test coverage: functional/);
 });
+
+test("the review allowance stops a run that keeps correcting", () => {
+  const heads = [first, second, "e".repeat(40), "f".repeat(40), "9".repeat(40)];
+  const script: Record<string, unknown> = {
+    "n-interview-1": { requirements: "R1 greet", openQuestions: [] },
+    "n-plan-1": { plan: "Add a greeting" },
+    "n-implement-1": { head: heads[0], branch: "orchestra/run-1", summary: "one" },
+  };
+  for (let round = 1; round <= 4; round++) {
+    const value = heads[round - 1];
+    script["n-review-" + round] = {
+      head: value,
+      findings: [{ id: "R" + round, title: "gap", evidence: "e", location: "l" }],
+    };
+    script["n-score-" + round] = {
+      head: value,
+      decisions: [{ id: "R" + round, score: 9, reason: "needed" }],
+    };
+    script["n-plan-" + (round + 1)] = { plan: "Fix R" + round };
+    script["n-implement-" + (round + 1)] = {
+      head: heads[round],
+      branch: "orchestra/run-1",
+      summary: "round " + round,
+    };
+  }
+  const run = start(script, [approved, stop]);
+  assert.match(String(run.stopped), /reviewFixes limit reached/);
+});
