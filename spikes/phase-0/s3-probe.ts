@@ -29,7 +29,8 @@ T3.workflow(
     yield* T3.title("Orchestra S3 probe");
     for (const model of models) {
       for (const runtimeMode of modes) {
-        const file = "orchestra-s3-probe-" + runtimeMode + ".txt";
+        const provider = model.instanceId.replace(/[^A-Za-z0-9_-]/g, "-");
+        const file = "orchestra-s3-probe-" + provider + "-" + runtimeMode + ".txt";
         const name = "s3-" + model.instanceId + "-" + runtimeMode;
         const tried = yield* T3.agent.try(name, {
           project,
@@ -40,7 +41,13 @@ T3.workflow(
           brief: promptFor(file),
           returns: result,
         });
-        const record = JSON.stringify({ provider: model.instanceId, model: model.model, runtimeMode, file, tried });
+        const record = JSON.stringify({
+          provider: model.instanceId,
+          model: model.model,
+          runtimeMode,
+          file,
+          tried,
+        });
         yield* T3.step(
           "s3-record-" + model.instanceId + "-" + runtimeMode,
           { returns: Schema.String },
