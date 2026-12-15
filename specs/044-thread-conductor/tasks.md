@@ -8,5 +8,5 @@
 - [x] T004 `answer` and the thread-mode approval (`tests/conduct-thread.test.ts`).
 - [x] T005 The `orchestra-run` command and its build.
 - [x] T006 `conduct.md`.
-- [ ] T007 Live proof in `C:\Repos\orchestra-trial`: a main thread conducts a Quick Fix through subagents on three providers.
-- [ ] T008 Review, PR and merge.
+- [x] T007 Live proof in a throwaway repository: a main thread conducts a Quick Fix through subagents on Claude and two OpenCode models. Codex as a subagent or as conductor was not part of it.
+- [x] T008 Review, PR and merge.

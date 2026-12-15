@@ -87,7 +87,7 @@ When `next` holds several `delegate` instructions, start all of them, then wait 
 
 `running` holds agents you were told to start earlier and have not submitted yet. If you started one, wait for it and submit its thread. Start one from `running` only when you are sure you never started it.
 
-Wait for the subagent to finish. If it asks the user a question or needs an approval, T3 Code shows that to the user. Keep waiting, and do not answer for the user.
+Wait for the subagent to finish. If `delegate_task` returns while the subagent is still working, say so in one line and end your turn: T3 Code wakes you when the subagent finishes, and you go on from there. Do not poll it. If it asks the user a question or needs an approval, T3 Code shows that to the user. Keep waiting, and do not answer for the user.
 
 When it has finished, hand its thread to Orchestra:
 
