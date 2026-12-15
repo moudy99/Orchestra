@@ -371,6 +371,8 @@ async function checked(places: Places | string, manifest: PackageManifest, docto
 
 async function rebuilt(places: Places, version: string) {
   const code = await alone(places, () => runBuild(places));
+  if (code === 0 && !orchestraLib(places, version, ["publish"]))
+    warn("The library was not published to the interface. Run orchestra-lib publish later.");
   if (code === 0) nextSteps(places, version, true);
   return closing(code, "The Orchestra button is built.");
 }
