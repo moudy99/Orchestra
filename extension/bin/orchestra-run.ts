@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -13,12 +22,15 @@ import {
 } from "../../src/adapters/conductor/conduct.ts";
 import { containsCommit, resolveCommit, workingState } from "../../src/adapters/git/head.ts";
 import type { StoredRevision } from "../../src/application/library.ts";
-import { requestReader } from "../../src/adapters/t3/requests.ts";
+import { requestReader, ticketName } from "../../src/adapters/t3/requests.ts";
 import { orchestraHome } from "./env.ts";
 
-const threadName = /^[A-Za-z0-9:%._-]{1,400}$/;
+const threadName = /^[A-Za-z0-9][A-Za-z0-9:%._-]{0,399}$/;
+const reasonLimit = 64 * 1024;
+const staleLockMs = 5 * 60_000;
+const lockWaitMs = 90_000;
 const usage =
-  "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed REASON | answer TICKET STEP CHOICE [--reason TEXT | --reason-file PATH]";
+  "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH]";
 
 function writeText(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true });
@@ -28,10 +40,44 @@ function writeText(path: string, text: string) {
 }
 
 function readJson(path: string): unknown {
+  let text: string;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as unknown;
-  } catch {
-    return undefined;
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  return JSON.parse(text) as unknown;
+}
+
+function pause(ms: number) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function stale(path: string) {
+  const found = lstatSync(path, { throwIfNoEntry: false });
+  return found !== undefined && Date.now() - found.mtimeMs > staleLockMs;
+}
+
+function locked<A>(path: string, work: () => A): A {
+  mkdirSync(dirname(path), { recursive: true });
+  const deadline = Date.now() + lockWaitMs;
+  for (;;) {
+    try {
+      closeSync(openSync(path, "wx"));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (stale(path)) rmSync(path, { force: true });
+      else if (Date.now() > deadline)
+        throw new Error("Another Orchestra command holds this run", { cause: error });
+      else pause(100);
+    }
+  }
+  try {
+    return work();
+  } finally {
+    rmSync(path, { force: true });
   }
 }
 
@@ -44,37 +90,49 @@ type Shown = Readonly<{
     status?: string;
     providerInstanceId?: string | null;
     model?: string | null;
+    runtimeMode?: string | null;
     parentThreadId?: string | null;
     relationshipToParent?: string | null;
   }>;
   messages?: readonly Readonly<{ role?: string; text?: string }>[];
 }>;
 
-function showThread(id: string): ThreadView | undefined {
-  if (!threadName.test(id)) return undefined;
-  const line = '"' + t3Path() + '" thread show "' + id + '" --json --messages 4';
+function shown(id: string): Shown | undefined {
+  const line = '"' + t3Path() + '" thread show "%ORCHESTRA_THREAD%" --json --messages 200';
   const result = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], {
     windowsVerbatimArguments: true,
     windowsHide: true,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: 60_000,
+    env: { ...process.env, ORCHESTRA_THREAD: id },
   });
   if (result.status !== 0) return undefined;
-  const shown = JSON.parse(result.stdout) as Shown;
-  if (!shown.thread?.status) return undefined;
-  const last = (shown.messages ?? []).findLast((message) => message.role === "assistant");
+  try {
+    return JSON.parse(result.stdout) as Shown;
+  } catch {
+    return undefined;
+  }
+}
+
+function showThread(id: string): ThreadView | undefined {
+  if (!threadName.test(id)) return undefined;
+  const found = shown(id);
+  if (!found?.thread?.status) return undefined;
+  const messages = found.messages ?? [];
   return {
-    status: shown.thread.status,
-    providerInstanceId: shown.thread.providerInstanceId ?? null,
-    model: shown.thread.model ?? null,
-    parentThreadId: shown.thread.parentThreadId ?? null,
-    relationship: shown.thread.relationshipToParent ?? null,
-    text: last?.text ?? "",
+    status: found.thread.status,
+    providerInstanceId: found.thread.providerInstanceId ?? null,
+    model: found.thread.model ?? null,
+    runtimeMode: found.thread.runtimeMode ?? null,
+    parentThreadId: found.thread.parentThreadId ?? null,
+    relationship: found.thread.relationshipToParent ?? null,
+    task: messages.find((message) => message.role === "user")?.text ?? "",
+    text: messages.findLast((message) => message.role === "assistant")?.text ?? "",
   };
 }
 
-function ports(home: string): ConductPorts {
+function ports(home: string, ticket: string): ConductPorts {
   const runs = join(home, "data", "runs");
   const index = join(home, "data", "orchestrations", "library.json");
   const library = (id: string, revision: number) => {
@@ -90,10 +148,9 @@ function ports(home: string): ConductPorts {
       state: workingState,
       now: () => Date.now(),
     },
-    load: (ticket) => readJson(join(runs, ticket + ".json")) as Journal | undefined,
-    save: (journal) =>
-      writeText(join(runs, journal.ticket + ".json"), JSON.stringify(journal, null, 1)),
-    writeTask: (ticket, step, text) => {
+    load: () => readJson(join(runs, ticket + ".json")) as Journal | undefined,
+    save: (journal) => writeText(join(runs, ticket + ".json"), JSON.stringify(journal, null, 1)),
+    writeTask: (_ticket, step, text) => {
       const path = join(runs, ticket, step.replace(/[^A-Za-z0-9-]/g, "_") + ".md");
       writeText(path, text);
       return path;
@@ -109,24 +166,29 @@ function flag(args: readonly string[], name: string) {
 
 function reasonOf(args: readonly string[]) {
   const file = flag(args, "--reason-file");
-  return file === undefined ? flag(args, "--reason") : readFileSync(file, "utf8");
+  if (file === undefined) return undefined;
+  if (lstatSync(file).size > reasonLimit) throw new Error("The reason file is larger than 64 KiB");
+  return readFileSync(file, "utf8");
 }
 
 function run(args: readonly string[]): Reply {
   const [command, ticket, step, choice] = args;
-  const wired = ports(orchestraHome());
-  if (command === "start" && ticket) return start(wired, ticket);
-  if (command === "submit" && ticket && step) {
+  if (!ticket || !ticketName.test(ticket))
+    return { ok: false, reason: ticket ? "bad-ticket" : "usage", message: usage };
+  const home = orchestraHome();
+  const wired = ports(home, ticket);
+  return locked(join(home, "data", "runs", ticket + ".lock"), () => {
+    if (command === "start") return start(wired, ticket);
     const thread = flag(args, "--thread");
-    const failed = flag(args, "--failed");
-    if (thread) return submit(wired, ticket, step, { thread });
-    if (failed) return submit(wired, ticket, step, { failed });
-  }
-  if (command === "answer" && ticket && step && choice) {
-    const reason = reasonOf(args);
-    return answer(wired, ticket, step, { choice, ...(reason === undefined ? {} : { reason }) });
-  }
-  return { ok: false, reason: "usage", message: usage };
+    if (command === "submit" && step && thread) return submit(wired, ticket, step, { thread });
+    if (command === "submit" && step && args.includes("--failed"))
+      return submit(wired, ticket, step, { failed: reasonOf(args) ?? "" });
+    if (command === "answer" && step && choice) {
+      const reason = reasonOf(args);
+      return answer(wired, ticket, step, { choice, ...(reason === undefined ? {} : { reason }) });
+    }
+    return { ok: false, reason: "usage", message: usage };
+  });
 }
 
 function main() {

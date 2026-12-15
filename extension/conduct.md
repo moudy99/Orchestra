@@ -62,7 +62,7 @@ Run `orchestra-run.cmd` from the folder that holds this file:
 
 Every `orchestra-run.cmd` command prints one JSON object. Read `ok` first.
 
-- `"ok": true, "state": "waiting"`: do every instruction in `next`, as section 4 says.
+- `"ok": true, "state": "waiting"`: do every instruction in `next`, as section 4 says. `running` lists agents an earlier answer already told you to start: do not start those again.
 - `"ok": true, "state": "completed"`: the run is done. Go to section 5.
 - `"ok": true, "state": "stopped"`: the run ended early. Tell the user the `reason` and stop.
 - `"ok": false`: see section 6.
@@ -83,7 +83,9 @@ Start one subagent with T3 Code's own `delegate_task` tool. It is in the T3 Code
 - `runtimeMode`: the instruction's `runtimeMode` when it has one.
 - `isolation`: `worktree` when the instruction says so.
 
-When `next` holds several `delegate` instructions, start all of them, then wait for all of them.
+When `next` holds several `delegate` instructions, start all of them, then wait for all of them. Submit each one as it finishes, one command at a time.
+
+`running` holds agents you were told to start earlier and have not submitted yet. If you started one, wait for it and submit its thread. Start one from `running` only when you are sure you never started it.
 
 Wait for the subagent to finish. If it asks the user a question or needs an approval, T3 Code shows that to the user. Keep waiting, and do not answer for the user.
 
@@ -93,15 +95,16 @@ When it has finished, hand its thread to Orchestra:
 orchestra-run.cmd submit <ticket> <step> --thread <the subagent's thread id>
 ```
 
-Orchestra reads the result from that thread itself. Do not read, summarise, repair or retype the result. When the subagent could not be started, or its turn failed or was cancelled, run this instead:
+Use the thread id `delegate_task` returned for that step, and no other. Orchestra reads the result from that thread itself. Do not read, summarise, repair or retype the result. When the subagent could not be started at all, run this instead. To say why, write one line to a file and pass the file:
 
 ```
-orchestra-run.cmd submit <ticket> <step> --failed "<one line saying what happened>"
+orchestra-run.cmd submit <ticket> <step> --failed
+orchestra-run.cmd submit <ticket> <step> --failed --reason-file <path>
 ```
 
 ### `"do": "ask"`: ask the user
 
-Show the instruction's `body` to the user in full, then ask them the `title` with your normal question tool, offering the instruction's `choices` with their descriptions. If you have no question tool, ask in a plain message and end your turn. Never choose for the user, whatever the thread's mode.
+Show the instruction's `body` to the user in full, then ask them the `title` with your normal question tool, offering the instruction's `choices` with their descriptions. If you have no question tool, ask in a plain message and end your turn; when the user replies, run the `answer` command below with their choice and go on. Never choose for the user, whatever the thread's mode.
 
 When the chosen choice has `"requireReason": true`, ask the user for their reason too. Write the reason to a file and pass the file, so that quotes and line breaks survive:
 
@@ -121,6 +124,9 @@ When the state is `completed`, show `result.report` in full, then the branch and
 - `not-finished`: the subagent is still working. Wait for it, then submit again.
 - `wrong-model`: the subagent ran on another model. Start the step again with the instruction's exact `target`, and submit the new thread.
 - `not-a-subagent` or `not-this-threads-agent`: the thread was not started by you with `delegate_task`. Start the step again that way.
+- `wrong-task` or `thread-used`: you passed the thread of another step. Submit the thread `delegate_task` returned for this step.
+- `unknown-thread`: check that you passed the subagent's thread id, then submit once more. If it fails again, tell the user the `message` and stop.
+- `bad-choice` or `reason-needed`: ask the user again, with the choices the instruction offers and a reason where it is needed, then answer again.
 - `not-pending`: the run waits for something else. Run `start <ticket>` again and follow what it returns.
 - Anything else: tell the user the `message` and stop.
 

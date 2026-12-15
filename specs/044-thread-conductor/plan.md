@@ -18,12 +18,15 @@ The 2.0 engine (`src/adapters/t3/orchestra.ts` and `kinds/`) is a generator over
 - `Effect.all` collects every suspension, so parallel agents are issued together.
 - `stop` ends the replay with a reason.
 
-The engine is not changed. Each command loads the journal, replays, and reports where the replay stopped.
+The engine is not changed, except that a failed tester now holds the run like any other failed agent instead of throwing. Each command loads the journal, replays, and reports where the replay stopped.
 
 ## Files
 
 - `src/adapters/conductor/shape.ts`: the result schema as plain data. It describes the JSON for the agent, checks a result, and finds the JSON in a reply.
 - `src/adapters/conductor/runtime.ts`: the journal runtime.
+- `src/adapters/conductor/journal.ts`: the journal, the reply types and the replay, with the thread-mode approval.
+- `src/adapters/conductor/instruct.ts`: a pending agent or question as an instruction, and the task file.
+- `src/adapters/conductor/judge.ts`: whether a thread may answer a step.
 - `src/adapters/conductor/conduct.ts`: `start`, `submit` and `answer` over ports for the host, the journal store, the task files and the thread reader.
 - `extension/bin/orchestra-run.ts`: the composition root. Journals and task files live under `data\runs`. Threads are read with `t3 thread show <id> --json`.
 - `extension/conduct.md`: the conductor's instructions.
@@ -34,6 +37,8 @@ The main thread's model passes only a thread id. Orchestra reads the result, the
 
 ## Security
 
-- The ticket and the thread id are checked against strict patterns before they reach a path or a command line.
+- The ticket and the thread id are checked against strict patterns before they reach a path or a command line. The thread id reaches `cmd.exe` through an environment variable, so a `%NAME%` inside it is never expanded.
+- The command takes no free text: a reason comes from a file of at most 64 KiB.
+- One lock file per run serialises its commands.
 - Task files and journals are written only under Orchestra's own data folder.
 - The request file is read by the existing reader: regular file, no links, at most 128 KiB, hash checked.
