@@ -11,6 +11,7 @@ export type HostSnapshot = Readonly<{
   updateChannel: string;
   sessions: readonly string[];
   registrations: readonly Registration[];
+  partial?: readonly string[];
 }>;
 export type Payload = Readonly<{
   signature: "valid" | "invalid" | "missing";
@@ -24,11 +25,13 @@ export type StopReason =
   | "payload-mismatch"
   | "insufficient-disk"
   | "self-test-failed"
+  | "partial-layout"
   | "registration-mismatch"
   | "host-changed";
 export type CompatibilityReport = Readonly<{
   ok: boolean;
   reasons: readonly StopReason[];
+  items?: readonly string[];
   version: string | null;
   desktop: string;
   server: string;
@@ -39,11 +42,13 @@ export function report(
   host: HostSnapshot,
   version: string | null,
   reasons: readonly StopReason[],
+  items: readonly string[] = [],
 ): CompatibilityReport {
   const { desktop, server, architecture } = host;
   return {
     ok: reasons.length === 0,
     reasons: [...reasons],
+    ...(items.length ? { items: [...items] } : {}),
     version,
     desktop,
     server,
@@ -72,7 +77,9 @@ export function checkCompatibility(
   if (!matches) reasons.push("payload-mismatch");
   const bytes = Object.values(payload.files).reduce((sum, text) => sum + text.length, 0);
   if (bytes > host.freeBytes) reasons.push("insufficient-disk");
-  return report(host, manifest.version, reasons);
+  const partial = host.partial ?? [];
+  if (partial.length) reasons.push("partial-layout");
+  return report(host, manifest.version, reasons, partial);
 }
 
 function outsideRoot(files: Readonly<Record<string, string>>) {

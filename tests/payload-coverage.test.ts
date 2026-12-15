@@ -49,3 +49,15 @@ test("no payload entry is listed twice", () => {
   const paths = Object.values(sources);
   assert.equal(new Set(paths).size, paths.length);
 });
+
+test("the payload carries the library CLI bundle and its launcher", () => {
+  const wanted = ["bin/orchestra-lib.cjs", "orchestra-lib.cmd"];
+  const shipped = Object.entries(sources).filter(([path]) => wanted.includes(path));
+  assert.deepEqual(
+    shipped.map(([path]) => path).sort(),
+    [...wanted].sort(),
+    "the payload must list both the bundle and its launcher",
+  );
+  const missing = shipped.filter(([, source]) => !existsSync(source)).map(([, source]) => source);
+  assert.deepEqual(missing, [], "run npm run cli:build before the tests");
+});

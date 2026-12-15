@@ -128,6 +128,15 @@ function registrations(places: Places): Registration[] {
   return [{ registrationId: first.registrationId, version: first.version, active: true }];
 }
 
+export function partialLayout(places: Places) {
+  const [mine] = registrations(places);
+  if (!mine) return [];
+  const present = new Set(workflowFiles.filter((file) => entry(shimPath(places, file))?.isFile()));
+  return shipped(places, mine.version)
+    .map((workflow) => workflow.file)
+    .filter((file) => !present.has(file));
+}
+
 export function foreignWorkflow(places: Places) {
   const present = shimPaths(places).filter((path) => entry(path)?.isFile());
   if (!present.length || registrations(places).length) return undefined;
@@ -163,6 +172,7 @@ function snapshot(places: Places): HostSnapshot {
     updateChannel: "",
     sessions: [],
     registrations: registrations(places),
+    partial: partialLayout(places),
   };
 }
 

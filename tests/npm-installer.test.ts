@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { install } from "../installer/windows/install.ts";
+import { orchestraRoot } from "../installer/windows/manifest.ts";
+import { digest, installDeps, type Places } from "../scripts/setup-host.ts";
+import { sources, version } from "../scripts/payload-sources.ts";
+import { librarySnapshotSchema } from "../src/adapters/contracts/library.ts";
 
 const owned = "Orchestra/entry.md";
 const manifest = {
@@ -74,4 +87,109 @@ test("an unknown option such as the old --status is refused", () => {
   const { code, out } = setup("--status");
   assert.equal(code, 2);
   assert.match(out, /Unknown command or option/);
+});
+
+const shipped = [
+  "bin/orchestra-lib.cjs",
+  "orchestra-lib.cmd",
+  "entry.md",
+  "start.cmd",
+  "lib/full-team.json",
+  "lib/full-team.v2.json",
+];
+const stubbed: Record<string, string> = {
+  "lib/adapters/t3/full-team.js": 'export const workflowName = "orchestra-full-team";',
+  "lib/adapters/t3/orchestra.js": 'export const workflowName = "orchestra";',
+  "lib/adapters/t3/requests.js": "export const requestReader = () => () => ({});",
+};
+
+function realPayload() {
+  const files: Record<string, string> = {};
+  for (const [path, text] of Object.entries(stubbed)) files[orchestraRoot + "/" + path] = text;
+  for (const [path, source] of Object.entries(sources)) {
+    if (!shipped.includes(path)) continue;
+    assert.ok(existsSync(source), path + " is missing at " + source + "; run npm run cli:build");
+    files[orchestraRoot + "/" + path] = readFileSync(source, "latin1").replaceAll("\r\n", "\n");
+  }
+  assert.equal(Object.keys(files).length, shipped.length + Object.keys(stubbed).length);
+  return files;
+}
+
+function libraryMachine() {
+  const base = mkdtempSync(join(tmpdir(), "orchestra-library-install-"));
+  const t3Home = join(base, "t3");
+  mkdirSync(join(t3Home, "workflows"), { recursive: true });
+  mkdirSync(join(t3Home, "userdata"), { recursive: true });
+  const local = join(base, "local");
+  mkdirSync(local);
+  const places: Places = {
+    root: join(local, "Orchestra"),
+    t3Home,
+    hostVersion: "0.1.16",
+    serverVersion: "0.1.16",
+    architecture: process.arch === "arm64" ? "arm64" : "x64",
+    cli: () => "",
+    stopRuns: false,
+  };
+  return { places, local, base };
+}
+
+function libraryCommand(places: Places, local: string, command: string) {
+  const folder = join(places.root, "versions", version);
+  return spawnSync(process.execPath, [join(folder, "bin", "orchestra-lib.cjs"), command], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      LOCALAPPDATA: local,
+      ORCHESTRA_LIB_STARTER: join(folder, "lib", "full-team.v2.json"),
+    },
+  });
+}
+
+test("a real payload seeds one starter, publishes it, and a second install adds nothing", async () => {
+  const files = realPayload();
+  const realManifest = {
+    protocol: 1,
+    version,
+    architecture: process.arch === "arm64" ? "arm64" : "x64",
+    registrationId: "orchestra.full-team",
+    ownedPaths: Object.keys(files),
+    payloadDigests: Object.fromEntries(
+      Object.entries(files).map(([path, text]) => [path, digest(text)]),
+    ),
+    hostPairs: [{ desktop: "0.1.16", server: "0.1.16" }],
+  };
+  const payload = { signature: "valid", files } as const;
+  const { places, local, base } = libraryMachine();
+  const built = join(places.root, "interface", "0.1.16");
+  mkdirSync(built, { recursive: true });
+  writeFileSync(join(built, "orchestra-interface.json"), "{}");
+
+  const first = await install(installDeps(places), realManifest, payload);
+  assert.equal(first.ok, true);
+  assert.ok(existsSync(join(places.root, "versions", version, "bin", "orchestra-lib.cjs")));
+
+  const library = join(places.root, "data", "orchestrations", "library.json");
+  const seeded = libraryCommand(places, local, "seed");
+  assert.equal(seeded.status, 0, seeded.stderr);
+  const published = libraryCommand(places, local, "publish");
+  assert.equal(published.status, 0, published.stderr);
+
+  const before = JSON.parse(readFileSync(library, "utf8")) as {
+    entries: readonly { builtIn?: boolean }[];
+  };
+  assert.equal(before.entries.length, 1);
+  assert.equal(before.entries[0]?.builtIn, true);
+  const snapshot = JSON.parse(
+    readFileSync(join(places.root, "interface", "0.1.16", "orchestra", "library.json"), "utf8"),
+  ) as unknown;
+  assert.equal(librarySnapshotSchema.safeParse(snapshot).success, true);
+
+  const again = await install(installDeps(places), realManifest, payload);
+  assert.equal(again.ok && again.reused, true);
+  assert.equal(libraryCommand(places, local, "seed").status, 0);
+  assert.equal(libraryCommand(places, local, "publish").status, 0);
+  const after = JSON.parse(readFileSync(library, "utf8")) as { entries: readonly unknown[] };
+  assert.equal(after.entries.length, 1);
+  rmSync(base, { recursive: true, force: true });
 });
