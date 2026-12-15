@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
-export const chatView = "apps/web/src/components/ChatView.tsx";
+export const runFeed = "apps/web/src/components/workflows/WorkflowRunFeed.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -65,6 +65,36 @@ export const patches = [
     insert:
       "<OrchestraRunNotices environmentId={ctx.activeThreadEnvironmentId} threadId={ctx.threadRef?.threadId ?? null} message={row.message} />",
     before: false,
+  },
+  {
+    id: "P9",
+    file: runFeed,
+    anchor: "function WorkflowQuestionCard({",
+    insert: "export function WorkflowQuestionCard({",
+    replace: true,
+  },
+  {
+    id: "P10a",
+    file: runFeed,
+    anchor: "  referencesAfter,\n}: {",
+    insert: "  referencesAfter,\n  stepView,\n}: {",
+    replace: true,
+  },
+  {
+    id: "P10b",
+    file: runFeed,
+    anchor: "  readonly referencesAfter?: ReactNode;\n}) {",
+    insert:
+      '  readonly referencesAfter?: ReactNode;\n  readonly stepView?: (steps: ReadonlyArray<import("@t3tools/contracts").WorkflowStep>) => ReadonlyArray<import("@t3tools/contracts").WorkflowStep>;\n}) {',
+    replace: true,
+  },
+  {
+    id: "P10c",
+    file: runFeed,
+    anchor: "  const steps = detail.data?.steps;",
+    insert:
+      "  const steps = detail.data?.steps === undefined || stepView === undefined ? detail.data?.steps : stepView(detail.data.steps);",
+    replace: true,
   },
 ];
 

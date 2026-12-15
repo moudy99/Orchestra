@@ -422,6 +422,17 @@ export type ShellLike = Readonly<{
   hasPendingUserInput: boolean;
 }>;
 
+export type Activity = "working" | "waiting" | null;
+
+export function runActivity(detail: RunDetail | null, waits: readonly AgentWait[]): Activity {
+  if (detail === null) return null;
+  if (detail.run.state === "paused") return "waiting";
+  const live = detail.run.state === "running" || detail.run.state === "waiting";
+  if (!live) return null;
+  if (waits.length > 0 || detail.questions.length > 0) return "waiting";
+  return "working";
+}
+
 export function agentWaits(
   shells: readonly ShellLike[],
   environmentId: string,
@@ -523,6 +534,39 @@ function waiterName(step: string, orchestration: SnapshotOrchestration | null, r
   return roster.names.get(node) ?? roster.labels.get(node) ?? node;
 }
 
+export function agentStepName(step: string, orchestration: SnapshotOrchestration | null) {
+  const roster = rosterOf(orchestration, undefined);
+  const node = stepNode(step, roster);
+  if (node === null) return step;
+  const rest = step.slice(node.length + 3);
+  const visit = Number(/^\d+/.exec(rest)?.[0] ?? "1");
+  const attempt = /-try(\d+)/.exec(rest)?.[1];
+  const fallback = /-alt(\d+)$/.exec(rest)?.[1];
+  const roles = rolesAt(orchestration, node);
+  const stops = (orchestration?.route ?? []).filter((stop) =>
+    stop.agents.some((role) => roles.includes(role)),
+  );
+  const place = stops.length > 1 ? (roster.labels.get(node) ?? node) : null;
+  return [
+    waiterName(step, orchestration, roster),
+    place,
+    visit > 1 ? "round " + visit : null,
+    attempt === undefined ? null : "try " + attempt,
+    fallback === undefined ? null : "fallback " + fallback,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
+export function agentSteps<T extends Readonly<{ kind: string; name: string }>>(
+  steps: readonly T[],
+  orchestration: SnapshotOrchestration | null,
+): T[] {
+  return steps
+    .filter((step) => step.kind === "agent")
+    .map((step) => ({ ...step, name: agentStepName(step.name, orchestration) }));
+}
+
 function waitNotice(
   wait: AgentWait,
   orchestration: SnapshotOrchestration | null,
@@ -581,6 +625,7 @@ export function noticesOf(
 }
 
 export function currentNode(detail: RunDetail) {
+  if (detail.run.state !== "running" && detail.run.state !== "waiting") return null;
   const running = detail.steps.find((step) => step.state === "running" && nodeStep.test(step.id));
   if (running) return nodeOf(running);
   const waiting = detail.questions.find((question) => question.answered !== true);
@@ -783,12 +828,21 @@ function bindingOf(value: unknown) {
   return model(value) ?? null;
 }
 
+function pickedModels(picked: Readonly<Record<string, unknown>>) {
+  const models: Record<string, Model> = {};
+  for (const [key, value] of Object.entries(picked)) {
+    const binding = bindingOf(value);
+    if (key.startsWith("role:") && binding) models[key.slice(5)] = binding;
+  }
+  return Object.keys(models).length > 0 ? models : undefined;
+}
+
 export function runModels(intake: unknown, stored: unknown) {
   const document = isRecord(stored) ? stored.document : undefined;
-  if (!isRecord(document) || !Array.isArray(document.roles) || !isRecord(document.modelSlots))
-    return undefined;
-  const slots = document.modelSlots;
   const picked = isRecord(intake) && isRecord(intake.models) ? intake.models : {};
+  if (!isRecord(document) || !Array.isArray(document.roles) || !isRecord(document.modelSlots))
+    return pickedModels(picked);
+  const slots = document.modelSlots;
   const models: Record<string, Model | null> = {};
   for (const role of document.roles) {
     if (!isRecord(role) || typeof role.id !== "string" || !isRecord(role.model)) continue;

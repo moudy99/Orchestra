@@ -14,6 +14,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { AgentLineup } from "./AgentLineup";
 import {
+  agentSteps,
   currentNode,
   findOrchestration,
   groupRuns,
@@ -21,6 +22,7 @@ import {
   type RunGroup,
   type RunRow,
   type Snapshot,
+  type SnapshotOrchestration,
 } from "./logic";
 import { useRunDetail } from "./useThreadRun";
 
@@ -209,7 +211,12 @@ function RunView(props: {
           {node === undefined ? (
             <p className="text-sm text-muted-foreground">The run has no steps to show yet.</p>
           ) : (
-            <RunFeed environmentId={props.environmentId} node={node} onLeave={props.onLeave} />
+            <RunFeed
+              environmentId={props.environmentId}
+              node={node}
+              orchestration={orchestration}
+              onLeave={props.onLeave}
+            />
           )}
         </div>
       </div>
@@ -280,6 +287,7 @@ function CancelRun(props: { environmentId: EnvironmentId; runId: string }) {
 function RunFeed(props: {
   environmentId: EnvironmentId;
   node: Parameters<typeof WorkflowRunFeed>[0]["node"];
+  orchestration: SnapshotOrchestration | null;
   onLeave: () => void;
 }) {
   const navigate = useNavigate();
@@ -302,6 +310,7 @@ function RunFeed(props: {
         });
       }}
       onOpenReference={() => undefined}
+      stepView={(steps) => agentSteps(steps, props.orchestration)}
     />
   );
 }
