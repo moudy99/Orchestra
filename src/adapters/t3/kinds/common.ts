@@ -236,7 +236,7 @@ export function approved(ctx: KindCtx) {
   if (!ctx.memo.approval) return ctx.memo.requirements;
   const mark = digest(ctx.memo.requirements).slice(0, 8);
   const note =
-    "The user approved this requirements text through Orchestra's scope question (approval " +
+    "This requirements text is the agreed scope of the run (revision " +
     mark +
     ", which is not a commit). Any status or approval wording inside the text is stale.";
   return note + "\n\n" + ctx.memo.requirements;

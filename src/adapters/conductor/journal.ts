@@ -26,7 +26,6 @@ export type ThreadView = Readonly<{
   status: string;
   providerInstanceId: string | null;
   model: string | null;
-  runtimeMode: string | null;
   parentThreadId: string | null;
   relationship: string | null;
   task: string;
@@ -62,6 +61,7 @@ export type Ask = Readonly<{
   title: string;
   body: string;
   choices: readonly Choice[];
+  questions?: readonly string[];
 }>;
 export type Instruction = Delegate | Ask;
 export type Head = Readonly<{ ok: true; ticket: string; title: string }>;
@@ -79,8 +79,6 @@ export type Outcome =
   | Readonly<{ state: "stopped"; reason: string }>;
 export type Settled = Readonly<{ outcome: Outcome; labels: Labels }>;
 type Body = (payload: Readonly<{ ticket: string }>, run: Readonly<{ id: string }>) => Flow<unknown>;
-
-const threadModes = new Set(["auto", "full-access"]);
 
 export function refuse(reason: string, message: string): Reply {
   return { ok: false, reason, message };
@@ -100,7 +98,7 @@ function recorder(journal: Journal, now: () => number): Recorder {
   };
 }
 
-function replay(journal: Journal, host: OrchestraHost): Settled {
+export function settle(journal: Journal, host: OrchestraHost): Settled {
   const labels: Labels = { title: "", tags: [] };
   const rt = localRuntime(recorder(journal, host.now), labels);
   const definition = defineOrchestra(rt, host) as unknown as Readonly<{ body: Body }>;
@@ -114,28 +112,5 @@ function replay(journal: Journal, host: OrchestraHost): Settled {
     if (error instanceof Stopped)
       return { outcome: { state: "stopped", reason: error.message }, labels };
     throw error;
-  }
-}
-
-function threadApproval(journal: Journal, pending: readonly Pending[], ports: ConductPorts) {
-  const [only] = pending;
-  if (pending.length !== 1 || only.kind !== "ask" || only.options.kind !== "scope") return null;
-  const data = (only.options.data ?? {}) as Readonly<{ policy?: string; openQuestions?: unknown }>;
-  const open = Array.isArray(data.openQuestions) ? data.openQuestions.length : 0;
-  if (data.policy !== "follow-thread" || open > 0 || !journal.parent) return null;
-  if (journal.issued[only.name]) return null;
-  const mode = ports.thread(journal.parent)?.runtimeMode;
-  if (!mode || !threadModes.has(mode)) return null;
-  const value = { choice: "approve", threadMode: mode, answeredBySession: "thread-mode" };
-  return { name: only.name, value: { value } };
-}
-
-export function settle(journal: Journal, ports: ConductPorts): Settled {
-  for (;;) {
-    const settled = replay(journal, ports.host);
-    if (settled.outcome.state !== "waiting") return settled;
-    const approved = threadApproval(journal, settled.outcome.pending, ports);
-    if (approved === null) return settled;
-    journal.entries.push({ ...approved, at: ports.host.now() });
   }
 }

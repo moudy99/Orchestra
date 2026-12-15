@@ -104,9 +104,18 @@ orchestra-run.cmd submit <ticket> <step> --failed --reason-file <path>
 
 ### `"do": "ask"`: ask the user
 
-Show the instruction's `body` to the user in full, then ask them the `title` with your normal question tool, offering the instruction's `choices` with their descriptions. If you have no question tool, ask in a plain message and end your turn; when the user replies, run the `answer` command below with their choice and go on. Never choose for the user, whatever the thread's mode.
+When the instruction has `questions`, the analyst needs the user's answers before it can finish the requirements. Ask the user those questions at once with your normal question tool, one question for each entry of `questions`, worded as the analyst wrote it. Offer the answers the question itself names, or the most likely answers when it names none, and let the user write their own. Use as many calls of the tool as the questions need. Do not show the `choices`, do not ask the user to pick `revise` first, and do not ask for a separate reason: the answers are the reason. If you have no question tool, list the questions in a plain message and end your turn; go on when the user replies. Never answer for the user, whatever the thread's mode.
 
-When the chosen choice has `"requireReason": true`, ask the user for their reason too. Write the reason to a file and pass the file, so that quotes and line breaks survive:
+Write each question with the user's answer under it to a file and hand it to Orchestra. Where the user gave no answer to a question, write `no answer` under it and do not ask twice. If the user says to stop instead of answering, send `stop`:
+
+```
+orchestra-run.cmd answer <ticket> <step> revise --reason-file <path>
+orchestra-run.cmd answer <ticket> <step> stop
+```
+
+For an instruction without `questions`, show the instruction's `body` to the user in full, then ask them the `title` with your normal question tool, offering the instruction's `choices` with their descriptions. If you have no question tool, ask in a plain message and end your turn; when the user replies, run the `answer` command below with their choice and go on. Never choose for the user, whatever the thread's mode.
+
+When the chosen choice of such an instruction has `"requireReason": true`, ask the user for their reason too. Write the reason to a file and pass the file, so that quotes and line breaks survive:
 
 ```
 orchestra-run.cmd answer <ticket> <step> <choice>
@@ -127,7 +136,7 @@ When the state is `completed`, show `result.report` in full, then the branch and
 - `wrong-task` or `thread-used`: you passed the thread of another step, or started the agent with a task other than the instruction's exact `task`. Submit the thread `delegate_task` returned for this step. If it is refused again, start the step again with the exact `task` and submit the new thread.
 - `busy`: another Orchestra command is still working on this run. Wait a few seconds and run the same command again.
 - `unknown-thread`: check that you passed the subagent's thread id, then submit once more. If it fails again, tell the user the `message` and stop.
-- `bad-choice` or `reason-needed`: ask the user again, with the choices the instruction offers and a reason where it is needed, then answer again.
+- `bad-choice` or `reason-needed`: ask the user again, with the choices the instruction offers and a reason where it is needed, then answer again. For an instruction with `questions`, ask the questions again and send the answers with `revise`.
 - `not-pending`: the run waits for something else. Run `start <ticket>` again and follow what it returns.
 - Anything else: tell the user the `message` and stop.
 

@@ -164,7 +164,7 @@ function SwitchBody(props: {
           />
         </div>
       </section>
-      <ApprovalNote chosen={state.chosen} />
+      <ApprovalNote />
     </div>
   );
 }
@@ -240,13 +240,11 @@ function OrchestrationSelect(props: {
   );
 }
 
-function ApprovalNote(props: { chosen: SnapshotOrchestration | null }) {
+function ApprovalNote() {
   return (
     <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
       <ShieldCheckIcon className="size-3.5 shrink-0" />
-      {props.chosen?.approval === "follow-thread"
-        ? "Scope is approved automatically in Auto or Full access threads"
-        : "You approve the scope before any code is written"}
+      You are asked only when the analyst has open questions
     </p>
   );
 }
