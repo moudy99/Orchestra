@@ -30,9 +30,9 @@
 
 ## US9 · Payload and the patch table
 
-- [ ] T015 [US9] In `tests/install-extension.test.ts` reproduce the patch table over fixture copies of the v0.1.16 files: each patch once, a second run changes nothing, a missing anchor stops with its number.
-- [ ] T016 [US9] In `scripts/package-extension.ts` add the payload entries, bundle `lib/orchestra-runtime.js` and `bin/orchestra-lib.cjs` with esbuild, and bump to `2.0.0-dev.<n>`.
-- [ ] T017 [US9] In `extension/interface/build.mjs` add the patch table with numbered anchors and set `"ui": 2` in the marker.
+- [x] T015 [US9] The patch table lives in `extension/interface/patches.mjs` with numbered rows, exact-once anchors, idempotency and a `.d.mts` for the tests. `tests/interface-patches.test.ts` proves rows P1 and P2 against a checked-in v0.1.16 composer fixture: one anchor each, applied once, a second run changes nothing, the patched file differs from the original only by the inserts, and a missing or doubled anchor stops with its patch id. The same test runs against a real checkout when one is present. Rows P3 to P12 need the phase 5 components and moved to `038-composer-orchestra`.
+- [x] T016 [US9] In `scripts/payload-sources.ts` the payload carries the engine, the library path modules the request reader needs, `lib/full-team.v2.json`, the patch table and the version `2.0.0-dev.1`. `tests/payload-coverage.test.ts` walks the TypeScript sources from the three modules the shims import and fails if any reachable module is missing, so it runs without a build. Open question for the reviewer: whether to bundle the engine with esbuild as the plan suggests, or keep shipping the modules the coverage test now proves complete.
+- [ ] T017 [US9] The marker records `ui: 2` and the applied patch ids. `ui: 2` only becomes a true claim once the phase 5 components are in, so it is revisited in `038-composer-orchestra`.
 
 ## Verification
 
