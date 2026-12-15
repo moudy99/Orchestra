@@ -419,7 +419,7 @@ export function interfaceReady(places: Places, version: string) {
       host?: string;
       entry?: string;
     };
-    const expected = join(places.root, "versions", version, "entry.md");
+    const expected = join(places.root, "versions", version, "call.md");
     const current = note.host === places.hostVersion && note.entry === expected;
     return current && entry(join(unlinked(places, folder), "index.html"))?.isFile() === true;
   } catch {

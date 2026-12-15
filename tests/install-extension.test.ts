@@ -326,7 +326,7 @@ test("holds the lock outside the Orchestra folder so that complete removal keeps
 test("reuses an interface build only for the same T3 Code version and entry file", async () => {
   const { places } = await installed();
   const folder = join(places.root, "interface", "0.1.16");
-  const entry = staged(places, "entry.md");
+  const entry = staged(places, "call.md");
   mkdirSync(folder, { recursive: true });
   const note = (value: object) =>
     writeFileSync(join(folder, interfaceMarker), JSON.stringify(value));

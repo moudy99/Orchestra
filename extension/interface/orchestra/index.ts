@@ -21,6 +21,7 @@ export {
   orchestraSlash,
   buildCall,
   currentNode,
+  rolesAt,
   findOrchestration,
   newTicket,
   noticesOf,

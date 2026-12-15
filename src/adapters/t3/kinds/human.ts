@@ -71,7 +71,8 @@ export function* human(ctx: Parameters<Handler>[0], node: string): Flow<Produced
       ? approvalHold(answer as Answer, open, revision.policy.approval)
       : undefined;
   if (hold) return { hold };
-  memo.feedback = claimedMode((answer as Answer).value) === undefined ? (reason ?? "") : "";
+  const marked = choice === "approve" && claimedMode((answer as Answer).value) !== undefined;
+  memo.feedback = marked ? "" : (reason ?? "");
   memo.approval =
     choice === "approve" ? approval((answer as Answer).value, revision.policy.approval, draft) : "";
   const outcome: Outcome = { node, outcome: choice, draft };

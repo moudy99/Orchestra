@@ -13,12 +13,12 @@ const words: Readonly<Record<string, string>> = {
 export function AgentLineup(props: {
   environmentId: EnvironmentId;
   agents: readonly SnapshotAgent[];
-  currentNode?: string | null;
+  current?: readonly string[];
 }) {
   return (
     <ul className="flex flex-col gap-1.5">
       {props.agents.map((agent) => {
-        const current = props.currentNode === agent.role;
+        const current = props.current?.includes(agent.role) === true;
         return (
           <li
             key={agent.role}

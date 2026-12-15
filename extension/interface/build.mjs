@@ -100,7 +100,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version))
 const kept = process.argv.includes("--work");
 const work = resolve(option("work", join(root, "build", "t3code-" + version)));
 const out = resolve(option("out", join(root, "interface", version)));
-const entry = resolve(option("entry", join(here, "..", "entry.md")));
+const entry = resolve(option("entry", join(here, "..", "call.md")));
 
 if (!kept) rmSync(work, { recursive: true, force: true });
 fetchSource(work, version);

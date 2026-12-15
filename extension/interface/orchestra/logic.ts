@@ -178,7 +178,9 @@ export type SnapshotOrchestration = Readonly<{
   starter: boolean;
   approval: "always" | "follow-thread";
   agents: readonly SnapshotAgent[];
+  route: readonly SnapshotNode[];
 }>;
+export type SnapshotNode = Readonly<{ node: string; label: string; agents: readonly string[] }>;
 export type Snapshot = Readonly<{ schema: 1; orchestrations: readonly SnapshotOrchestration[] }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -201,6 +203,21 @@ function agent(value: unknown): SnapshotAgent | undefined {
   return { role: value.role, name: value.name, permission: value.permission, model: binding };
 }
 
+function routeNode(value: unknown): SnapshotNode | undefined {
+  if (!isRecord(value) || typeof value.node !== "string") return undefined;
+  if (typeof value.label !== "string" || !Array.isArray(value.agents)) return undefined;
+  const agents = value.agents.filter((role): role is string => typeof role === "string");
+  if (agents.length !== value.agents.length) return undefined;
+  return { node: value.node, label: value.label, agents };
+}
+
+function routeOf(value: unknown): SnapshotNode[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return undefined;
+  const nodes = value.map(routeNode);
+  return nodes.every((node) => node !== undefined) ? (nodes as SnapshotNode[]) : undefined;
+}
+
 function orchestration(value: unknown): SnapshotOrchestration | undefined {
   if (!isRecord(value)) return undefined;
   if (typeof value.id !== "string" || typeof value.name !== "string") return undefined;
@@ -213,6 +230,8 @@ function orchestration(value: unknown): SnapshotOrchestration | undefined {
     if (!parsed) return undefined;
     agents.push(parsed);
   }
+  const route = routeOf(value.route);
+  if (!route) return undefined;
   return {
     id: value.id,
     name: value.name,
@@ -222,6 +241,7 @@ function orchestration(value: unknown): SnapshotOrchestration | undefined {
     starter: value.starter === true,
     approval: value.approval,
     agents,
+    route,
   };
 }
 
@@ -292,7 +312,13 @@ export type Step = Readonly<{
   model?: Model | null;
 }>;
 
-export type Question = Readonly<{ id: string; title: string; policy?: string; answered?: boolean }>;
+export type Question = Readonly<{
+  id: string;
+  title: string;
+  policy?: string;
+  answered?: boolean;
+  blocked?: boolean;
+}>;
 
 export type RunDetail = Readonly<{
   run: Readonly<{
@@ -322,18 +348,23 @@ export type Notice = Readonly<{
   tone: "info" | "working" | "waiting" | "done" | "stopped";
 }>;
 
-type Roster = Readonly<{ names: Map<string, string>; models: Map<string, Model | null> }>;
+type Roster = Readonly<{ labels: Map<string, string>; models: Map<string, Model | null> }>;
 
-function rosterOf(snapshot: Snapshot | null): Roster {
-  const names = new Map<string, string>();
+function rosterOf(orchestration: SnapshotOrchestration | null): Roster {
+  const labels = new Map<string, string>();
   const models = new Map<string, Model | null>();
-  for (const item of snapshot?.orchestrations ?? []) {
-    for (const person of item.agents) {
-      names.set(person.role, person.name);
-      models.set(person.role, person.model);
-    }
+  for (const stop of orchestration?.route ?? []) {
+    labels.set(stop.node, stop.label);
+    const [only] = stop.agents;
+    const agent = orchestration?.agents.find((item) => item.role === only);
+    if (stop.agents.length === 1 && agent) models.set(stop.node, agent.model);
   }
-  return { names, models };
+  return { labels, models };
+}
+
+export function rolesAt(orchestration: SnapshotOrchestration | null, node: string | null) {
+  if (node === null) return [];
+  return orchestration?.route.find((stop) => stop.node === node)?.agents ?? [];
 }
 
 function stepNotice(step: Step, roster: Roster): Notice | null {
@@ -341,7 +372,7 @@ function stepNotice(step: Step, roster: Roster): Notice | null {
   if (done !== undefined)
     return {
       key: step.id,
-      label: (roster.names.get(done) ?? done) + " completed",
+      label: (roster.labels.get(done) ?? done) + " completed",
       detail: step.outcome ?? "done",
       model: step.model ?? roster.models.get(done) ?? null,
       tone: "done",
@@ -350,7 +381,7 @@ function stepNotice(step: Step, roster: Roster): Notice | null {
   const role = nodeOf(step);
   return {
     key: step.id,
-    label: (roster.names.get(role) ?? role) + " is working…",
+    label: (roster.labels.get(role) ?? role) + " is working…",
     detail: "",
     model: step.model ?? roster.models.get(role) ?? null,
     tone: "working",
@@ -360,7 +391,7 @@ function stepNotice(step: Step, roster: Roster): Notice | null {
 function finalNotice(run: RunDetail["run"]): Notice | null {
   if (run.state === "completed")
     return { key: "final", label: "Orchestra finished · completed", detail: "", tone: "done" };
-  if (run.state !== "failed" && run.state !== "cancelled") return null;
+  if (run.state !== "stopped" && run.state !== "cancelled") return null;
   return {
     key: "final",
     label: "Orchestra stopped · " + (run.reason ?? run.state),
@@ -371,10 +402,10 @@ function finalNotice(run: RunDetail["run"]): Notice | null {
 
 export function noticesOf(
   detail: RunDetail,
-  snapshot: Snapshot | null,
+  orchestration: SnapshotOrchestration | null,
   approvedBy?: string,
 ): Notice[] {
-  const roster = rosterOf(snapshot);
+  const roster = rosterOf(orchestration);
   const notices: Notice[] = [];
   for (const step of detail.steps) {
     const notice = stepNotice(step, roster);
@@ -419,7 +450,7 @@ export function autoApproval(
   const open = detail.questions.filter((question) => question.answered !== true);
   const [question] = open;
   if (open.length !== 1 || question === undefined) return null;
-  if (question.policy !== "follow-thread") return null;
+  if (question.policy !== "follow-thread" || question.blocked === true) return null;
   const tags = detail.run.tags;
   if (!tags.includes("ticket:" + entry.ticket)) return null;
   if (!tags.includes("orch:" + entry.orchestration)) return null;
