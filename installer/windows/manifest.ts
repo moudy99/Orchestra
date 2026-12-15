@@ -25,6 +25,7 @@ const fields = [
   "hostPairs",
 ];
 const semver = /^\d+\.\d+\.\d+$/;
+const release = /^\d+\.\d+\.\d+(-dev\.\d+)?$/;
 const identifier = /^orchestra\.[a-z0-9-]{1,64}$/;
 const digest = /^sha256:[0-9a-f]{64}$/;
 const segment = /^[A-Za-z0-9._-]{1,64}$/;
@@ -104,7 +105,7 @@ export function checkManifest(value: unknown): ManifestCheck {
     .filter((key) => !fields.includes(key))
     .map((key) => ({ code: "unknown-field", path: "/" + key }));
   if (value.protocol !== 1) issues.push({ code: "unsupported-protocol", path: "/protocol" });
-  if (typeof value.version !== "string" || !semver.test(value.version))
+  if (typeof value.version !== "string" || !release.test(value.version))
     issues.push({ code: "invalid", path: "/version" });
   if (value.architecture !== "x64" && value.architecture !== "arm64")
     issues.push({ code: "unsupported-architecture", path: "/architecture" });
