@@ -2,21 +2,22 @@ import type { Outcome } from "../../../domain/graph-run.ts";
 import type { Answer, Flow } from "../runtime.ts";
 import { digest, fromApp, label, stopped, type Handler, type Produced } from "./common.ts";
 
+function approval(value: Answer["value"], policy: string, draft: string) {
+  const mode = (value as Readonly<{ threadMode?: string }>).threadMode;
+  if (!mode) return JSON.stringify({ approvedBy: "person", revision: draft.slice(0, 8) });
+  if (policy !== "follow-thread") return "";
+  return JSON.stringify({ approvedBy: "thread-mode", mode, revision: draft.slice(0, 8) });
+}
+
 function scopeBody(requirements: string, open: readonly string[]) {
   const list = open.map((question) => "- " + question).join("\n");
   return requirements + (list ? "\n\n## Open questions\n\n" + list : "");
 }
 
 export function* human(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
-  const { memo, rt, payload, revision } = ctx;
+  const { memo, rt, revision } = ctx;
   const draft = digest(memo.requirements);
   const open = memo.openQuestions.length > 0;
-  const thread = revision.policy.approval === "follow-thread";
-  if (!open && thread && payload.runtimeMode === "full-access") {
-    memo.approval = "thread-mode:full-access";
-    memo.feedback = "";
-    return { node, outcome: "approve", draft };
-  }
   const approve = { value: "approve", description: "Plan and implement exactly this revision" };
   const revise = open
     ? "Answer the open questions for the analyst"
@@ -46,8 +47,12 @@ export function* human(ctx: Parameters<Handler>[0], node: string): Flow<Produced
     return { hold: "the open questions must be answered before approval" };
   if (choice === "approve" && !fromApp(answer))
     return { hold: "approval must be given by the user in the T3 Code app" };
+  const marked = (answer as Answer).value as Readonly<{ threadMode?: string }>;
+  if (choice === "approve" && marked.threadMode && revision.policy.approval !== "follow-thread")
+    return { hold: "a thread-mode approval is refused under the always policy" };
   memo.feedback = reason ?? "";
-  memo.approval = choice === "approve" ? "app:" + draft.slice(0, 8) : "";
+  memo.approval =
+    choice === "approve" ? approval((answer as Answer).value, revision.policy.approval, draft) : "";
   const outcome: Outcome = { node, outcome: choice, draft };
   return outcome;
 }

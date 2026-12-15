@@ -8,5 +8,5 @@ export function readOnlyMode(provider: string): string | undefined {
 
 export function agentMode(permission: Permission, provider: string, threadMode?: string) {
   if (permission !== "read-only") return threadMode;
-  return readOnlyMode(provider);
+  return readOnlyMode(provider) ?? "approval-required";
 }

@@ -4,6 +4,8 @@ import { indexGraph, policyOf, type Graph } from "../../domain/graph.ts";
 import { freezeRevision, type FrozenRevision } from "../../domain/revision.ts";
 import type { StoredRevision } from "../../application/library.ts";
 import type { Flow, Host, Runtime } from "./runtime.ts";
+import { ticketSchema } from "./briefs.ts";
+import { digest as digestOf } from "./kinds/common.ts";
 import { change } from "./kinds/change.ts";
 import {
   Held,
@@ -198,9 +200,17 @@ function result(state: State, final: Extract<Advance, { kind: "final" }>) {
     counters: final.run.counters,
     fixes: final.run.fixes,
     minutes: Math.round(final.run.elapsed),
-    report: (state.memo.reports[Object.keys(state.memo.reports).at(-1) ?? ""] as Report | undefined)
-      ?.report,
+    report: finalReport(state),
   };
+}
+
+function finalReport(state: State) {
+  const summaries = Object.keys(state.revision.nodes).filter(
+    (id) => state.revision.nodes[id].kind === "summarize",
+  );
+  const last = summaries.at(-1);
+  const report = last ? (state.memo.reports[last] as Report | undefined) : undefined;
+  return report?.report;
 }
 
 function assetIndex(document: { assets: readonly { text: string }[] }) {
@@ -236,6 +246,8 @@ function firstLine(text: string) {
   return text.split("\n")[0].slice(0, 80);
 }
 
+const requestLimit = 128 * 1024;
+
 function* intake(rt: Runtime, host: OrchestraHost, ticket: string) {
   const load = rt.Effect.sync(() => host.read(ticket));
   const loaded = (yield* rt.T3.step(
@@ -243,6 +255,10 @@ function* intake(rt: Runtime, host: OrchestraHost, ticket: string) {
     { returns: payloadSchema(rt) },
     load,
   )) as OrchestraPayload;
+  if (Buffer.byteLength(loaded.request, "utf8") > requestLimit)
+    return { loaded, stored: "", refused: "the request is larger than 128 KiB" };
+  if (digestOf(loaded.request) !== loaded.requestSha256.toLowerCase())
+    return { loaded, stored: "", refused: "the request does not match its hash" };
   const stored = yield* rt.T3.step(
     "library",
     { returns: rt.Schema.String },
@@ -251,7 +267,7 @@ function* intake(rt: Runtime, host: OrchestraHost, ticket: string) {
       return found ? JSON.stringify(found) : "";
     }),
   );
-  return { loaded, stored: String(stored) };
+  return { loaded, stored: String(stored), refused: "" };
 }
 
 export function defineOrchestra(rt: Runtime, host: OrchestraHost) {
@@ -259,16 +275,16 @@ export function defineOrchestra(rt: Runtime, host: OrchestraHost) {
     workflowName,
     {
       version: workflowVersion,
-      payload: payloadSchema(rt),
+      payload: ticketSchema(rt),
       asks: {
         scope: "Scope approval",
         evidence: "Bug evidence",
         paused: "Paused run",
-        question: "Open question",
       },
     },
     rt.Effect.fn(function* ({ ticket }, info) {
-      const { loaded, stored } = yield* intake(rt, host, ticket);
+      const { loaded, stored, refused } = yield* intake(rt, host, ticket);
+      if (refused) return yield* rt.T3.stop(refused);
       if (!stored) return yield* rt.T3.stop("orchestration not found");
       const record = JSON.parse(stored) as StoredRevision;
       const frozen = freezeRevision(record.document, sha256);

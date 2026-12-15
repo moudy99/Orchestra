@@ -36,7 +36,7 @@ test("the generic engine runs the migrated Full Team to completion", () => {
 test("the run is titled, tagged and linked to its thread", () => {
   const run = start(fullRun, [approved()], { payload: { threadId: "th-1" } });
   assert.equal(run.definition.name, workflowName);
-  assert.equal(run.labels.title[0], "Orchestra · Full Team · Add a greeting");
+  assert.equal(run.labels.title[0], "Orchestra · Full Team · Add a greeting t1");
   assert.deepEqual(run.labels.tags[0], ["orchestra", "orch:wf-1", "rev:1", "ticket:t1"]);
   assert.deepEqual(run.labels.subjects, [{ threadId: "th-1" }]);
 });
@@ -86,21 +86,46 @@ test("an approval without an app answer is held, not accepted", () => {
   assert.match(String(run.stopped), /approval must be given by the user/);
 });
 
-test("read-only agents take their runtime mode from one table, empty until S3 is recorded", () => {
+test("read-only agents fail safe to approval-required until S3 is recorded", () => {
   assert.deepEqual(readOnlyModes, {});
   const run = start(fullRun, [approved()]);
   const reader = run.calls.find((call) => call.name.startsWith("n-review-1"));
   assert.ok(reader);
-  assert.equal("runtimeMode" in reader.options, false);
+  assert.equal(reader.options.runtimeMode, "approval-required");
+  const writer = run.calls.find((call) => call.name.startsWith("n-implement-1"));
+  assert.equal("runtimeMode" in (writer?.options ?? {}), false);
 });
 
 function followed() {
   return stored(edit(starter(), (draft) => void (draft.policy = { approval: "follow-thread" })));
 }
 
-test("follow-thread approves without asking when the thread runs full access", () => {
-  const run = start(fullRun, [], { library: followed(), payload: { runtimeMode: "full-access" } });
-  assert.equal(run.asks.length, 0);
+test("a request claiming full access still gets a scope question", () => {
+  for (const library of [stored(), followed()]) {
+    const run = start(fullRun, [approved()], {
+      library,
+      payload: { runtimeMode: "full-access" },
+    });
+    assert.equal(run.asks.length, 1);
+    assert.equal(run.asks[0].options.kind, "scope");
+    assert.equal((run.result as { status: string }).status, "completed");
+  }
+});
+
+test("a thread-mode approval is refused under the always policy", () => {
+  const marked = {
+    value: { choice: "approve", answeredBySession: "session-1", threadMode: "full-access" },
+  };
+  const run = start(fullRun, [marked, stop]);
+  assert.match(String(run.stopped), /thread-mode approval is refused under the always policy/);
+});
+
+test("a thread-mode approval is accepted under follow-thread and recorded", () => {
+  const marked = {
+    value: { choice: "approve", answeredBySession: "session-1", threadMode: "auto" },
+  };
+  const run = start(fullRun, [marked], { library: followed() });
+  assert.equal(run.stopped, undefined, run.stopped);
   assert.equal((run.result as { status: string }).status, "completed");
 });
 
@@ -248,4 +273,16 @@ test("the analyst is told to leave approval wording out of its draft", () => {
   const run = start(script, [approved()], { payload: { requirements: "" } });
   const brief = String(run.calls.find((call) => call.name === "n-interview-1")?.options.brief);
   assert.match(brief, /Leave out any status, approval or revision line/);
+});
+
+test("a request whose hash does not match is refused before any agent runs", () => {
+  const run = start(fullRun, [], { payload: { requestSha256: "0".repeat(64) } });
+  assert.equal(run.calls.length, 0);
+  assert.match(String(run.stopped), /does not match its hash/);
+});
+
+test("a request larger than 128 KiB is refused before any agent runs", () => {
+  const run = start(fullRun, [], { payload: { request: "x".repeat(128 * 1024 + 1) } });
+  assert.equal(run.calls.length, 0);
+  assert.match(String(run.stopped), /larger than 128 KiB/);
 });

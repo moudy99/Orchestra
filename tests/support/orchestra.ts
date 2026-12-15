@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { migrateStarter } from "../../src/adapters/migrate-team.ts";
+import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import { defineOrchestra } from "../../src/adapters/t3/orchestra.ts";
 import { freezeRevision, type WorkflowDocument } from "../../src/domain/revision.ts";
-import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import type { Fields, Flow, Op, Runtime } from "../../src/adapters/t3/runtime.ts";
 
 export class Stopped extends Error {}
@@ -138,10 +138,10 @@ export function payload(extra: Record<string, unknown> = {}) {
   return {
     ticket: "t1",
     project: "/p",
-    request: "Add a greeting",
+    request: "Add a greeting t1",
     orchestration: "wf-1",
     revision: 1,
-    requestSha256: "abc",
+    requestSha256: sha256("Add a greeting t1").slice(7),
     ...extra,
   };
 }
@@ -171,7 +171,7 @@ export function start(
   let stopped: string | undefined;
   let result: unknown;
   try {
-    result = drain(body(payload(extra.payload), { id: "run-1" }) as unknown as Op<unknown>);
+    result = drain(body({ ticket: "t1" }, { id: "run-1" }) as unknown as Op<unknown>);
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     stopped = error.message;
