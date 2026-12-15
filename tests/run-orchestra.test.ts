@@ -210,3 +210,13 @@ test("a run replays from any point of its journal without repeating recorded wor
     assert.deepEqual([...journal.keys()], [...first.journal.keys()], "prefix " + kept);
   }
 });
+
+test("a failed writer still names the run branch in the stop message", () => {
+  const script = {
+    "n-interview-1": { requirements: "R1 greet", openQuestions: [] },
+    "n-plan-1": { plan: "Add a greeting" },
+    "n-implement-1": new Error("tool crashed"),
+  };
+  const run = start(script, [approved(), stop]);
+  assert.match(String(run.stopped), /implementer failed: tool crashed\. Branch orchestra\/run-1\./);
+});
