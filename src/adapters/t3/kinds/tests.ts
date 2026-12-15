@@ -4,6 +4,7 @@ import {
   agentOptions,
   assignmentBrief,
   callAgent,
+  Held,
   label,
   firstSlot,
   launched,
@@ -45,7 +46,7 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
   const results: TesterResult[] = [];
   for (const [index, call] of calls.entries()) {
     const tried = yield* callAgent(ctx, call, first[index]);
-    if (tried.outcome === "failed") throw new Error(call.role + " failed: " + tried.reason);
+    if (tried.outcome === "failed") throw new Held(call.role + " failed: " + tried.reason);
     results.push(tried.value as TesterResult);
   }
   const blocked = calls.filter((_, i) => !results[i].passedCoverage);
