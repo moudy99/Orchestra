@@ -1,6 +1,6 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, label, runBranch, verified, type Handler, type Produced } from "./common.ts";
+import { consult, label, runBranch, verified, type Handler, type Produced, approved } from "./common.ts";
 
 const branchRule = (branch: string) =>
   "Work only on the git branch " +
@@ -20,7 +20,7 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
     workspace,
     returns: reportSchemas(rt).implementation,
     inputs: [
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       ["Previous head commit", run.head || run.base],
       ["Accepted issues to correct", run.pending.join(", ")],
     ],
