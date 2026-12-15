@@ -138,8 +138,8 @@ const steps: readonly Readonly<{ title: string; text: string }>[] = [
     text: "It asks about anything missing, then shows the whole plan. Reply yes to create it.",
   },
   {
-    title: "Click Save in the Orchestra notice",
-    text: "Nothing is saved until you click. The new orchestration then shows under Definitions and in the composer's Orchestra menu.",
+    title: "Choose Save under Runs › Designer saves",
+    text: "Nothing is saved until you choose Save. The new orchestration then shows under Definitions and in the composer's Orchestra menu. To change one later, type /edit-orch followed by its id.",
   },
 ];
 

@@ -1,23 +1,10 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
 import { runLibraryCommand, type CliEnv } from "../../src/adapters/library/cli.ts";
-import { newWorkflowId } from "../../src/adapters/library/ids.ts";
 import { nodeFileIo } from "../../src/adapters/library/node-io.ts";
-import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import { decodeWorkflow } from "../../src/adapters/contracts/workflow.ts";
 import type { WorkflowDocument } from "../../src/domain/revision.ts";
-
-function orchestraHome() {
-  const local = process.env.LOCALAPPDATA;
-  return local ? join(local, "Orchestra") : join(homedir(), ".orchestra");
-}
-
-function folders(interfaceRoot: string) {
-  return nodeFileIo
-    .list(interfaceRoot)
-    .map((name) => join(interfaceRoot, name))
-    .filter((folder) => nodeFileIo.lstat(folder)?.directory === true);
-}
+import { libraryEnv, orchestraHome } from "./env.ts";
 
 function starter(): WorkflowDocument {
   const path = process.env.ORCHESTRA_LIB_STARTER;
@@ -30,17 +17,20 @@ function starter(): WorkflowDocument {
   return decoded.document;
 }
 
-const home = orchestraHome();
-const env: CliEnv = {
-  root: join(home, "data", "orchestrations"),
-  proposals: join(home, "data", "proposals"),
-  interfaceFolders: folders(join(home, "interface")),
-  io: nodeFileIo,
-  hash: sha256,
-  now: () => new Date(),
-  newWorkflowId,
-  starter,
+const startSave: CliEnv["startSave"] = async ({ attempt, path }) => {
+  const helper = join(dirname(process.argv[1] ?? ""), "..", "start-save.cmd");
+  const proposal = /([0-9a-f]{64})\.json$/.exec(path)?.[1] ?? "";
+  const line = '"' + helper + '" ' + attempt + " " + proposal;
+  const result = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], {
+    windowsVerbatimArguments: true,
+    windowsHide: true,
+    encoding: "utf8",
+  });
+  if (result.status !== 0)
+    throw new Error("The save could not start: " + (result.stderr || result.stdout).trim());
 };
+
+const env = libraryEnv(orchestraHome(), starter, startSave);
 
 async function main() {
   const outcome = await runLibraryCommand(process.argv.slice(2), env);

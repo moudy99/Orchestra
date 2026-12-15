@@ -211,6 +211,7 @@ function context(prompt: string, overrides: Partial<SendContext> = {}) {
           starter: false,
           approval: "always",
           agents: [],
+          route: [],
         },
       ],
     },
@@ -255,4 +256,20 @@ test("a normal prompt still goes through the run rule when the designer declines
   assert.equal(orchestraBeforeSend(plain.base), "send");
   assert.equal(plain.stored.length, 1, "an ordinary first send still starts a run");
   assert.match(plain.replaced[0] ?? "", /^🎼 Orchestra · Quick fix$/m);
+});
+
+test("a refused designer command cancels and keeps what the person typed", () => {
+  const refused = context("/edit-orch missing change it", {
+    designer: (prompt) =>
+      designerSend(prompt, {
+        orchestration: () => null,
+        thread: "thread-1",
+        library: "l",
+        models,
+        entry: "designer.md",
+      }),
+  });
+  assert.equal(orchestraBeforeSend(refused.base), "cancel");
+  assert.deepEqual(refused.replaced, []);
+  assert.equal(refused.stored.length, 0);
 });

@@ -353,12 +353,14 @@ test("groupRuns puts each Orchestra run under its orchestration, newest first", 
       row("b", ["orch:full-team"], "2026-12-03T00:00:00Z"),
       row("c", ["orch:gone"], "2026-12-02T00:00:00Z"),
       row("d", [], "2026-12-04T00:00:00Z", "other"),
+      row("e", ["orch:full-team"], "2026-12-05T00:00:00Z", "orchestra-save"),
     ],
     snapshot,
   );
   assert.deepEqual(
     groups.map((group) => [group.name, group.runs.map((run) => run.id)]),
     [
+      ["Designer saves", ["e"]],
       ["Full Team", ["b", "a"]],
       ["gone", ["c"]],
       ["Quiet", []],
