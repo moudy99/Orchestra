@@ -37,6 +37,22 @@ function runToReview(graph: Graph) {
   return written;
 }
 
+test("a run with no base commit numbers its changes itself and accepts any reported head", () => {
+  const graph = graphOf();
+  const start = startRun(graph.revision.entry, "");
+  const drafted = next(graph, start, outcome("interview", "draft", { draft: "d1" }));
+  const approved = next(graph, drafted, outcome("confirm", "approve", { draft: "d1" }));
+  const planned = next(graph, approved, outcome("plan", "ready"));
+  const written = next(graph, planned, outcome("implement", "committed"));
+  assert.deepEqual([written.head, written.commits], ["change-1", ["change-1"]]);
+  const found = { head: "none", issues: ["R1"] };
+  const inspected = next(graph, written, outcome("review", "reviewed", found));
+  const scored = next(graph, inspected, outcome("score", "fix", found));
+  const replanned = next(graph, scored, outcome(scored.node, "ready"));
+  const rewritten = next(graph, replanned, outcome("implement", "committed"));
+  assert.deepEqual(rewritten.commits, ["change-1", "change-2"]);
+});
+
 test("a run walks the starter graph from the request to completion", () => {
   const graph = graphOf();
   const reviewed = runToReview(graph);

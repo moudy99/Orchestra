@@ -245,6 +245,48 @@ test("a base ref puts the writer and every tester in a worktree of the run branc
   assert.equal(reader?.options.workspace, undefined);
 });
 
+const folderRun: Record<string, unknown> = {
+  ...fullRun,
+  "n-implement-1": { head: "none", branch: "none", summary: "Created hello.txt" },
+  "n-review-1": { head: "none", findings: [] },
+  "n-report-1": { head: "none", report: "Done." },
+};
+
+test("a project folder with no commit runs to completion with no branch and no commit", () => {
+  const run = start(folderRun, [], { extras: { base: "" } });
+  assert.equal(run.stopped, undefined, run.stopped);
+  const result = run.result as Record<string, unknown>;
+  assert.deepEqual(
+    [result.status, result.branch, result.head, result.commits],
+    ["completed", "", "", []],
+  );
+  const gitChecks = [...run.journal.keys()].filter((key) => /-(tip|base)$/.test(key));
+  assert.deepEqual(gitChecks, []);
+});
+
+test("in a folder with no commit every role is told there is no Git, and the reviewer reads the named files", () => {
+  const run = start(folderRun, [], { extras: { base: "" } });
+  const briefOf = (name: string) =>
+    String(run.calls.find((call) => call.name === name)?.options.brief);
+  assert.match(briefOf("n-interview-1"), /with no branch and no commit/);
+  assert.match(briefOf("n-implement-1"), /Do not create a repository, a branch or a commit/);
+  assert.doesNotMatch(briefOf("n-implement-1"), /Work only on the git branch/);
+  assert.match(
+    briefOf("n-review-1"),
+    /## What the implementer reports changing\n\nCreated hello\.txt/,
+  );
+  assert.doesNotMatch(briefOf("n-review-1"), /git diff/);
+  for (const name of ["n-review-1", "n-test-1-ux", "n-report-1"])
+    assert.match(briefOf(name), /The project folder is not under Git/, name);
+  assert.doesNotMatch(briefOf("n-test-1-ux"), /Test exactly the head commit/);
+});
+
+test("a requested base ref still needs a commit to start from", () => {
+  const run = start(fullRun, [], { payload: { baseRef: "main" }, extras: { base: "" } });
+  assert.match(String(run.stopped), /no commit to start from/);
+  assert.equal(run.calls.length, 0);
+});
+
 test("the reporter receives exactly the reports its node is wired to", () => {
   const run = start(fullRun, []);
   const brief = String(run.calls.find((call) => call.name === "n-report-1")?.options.brief);

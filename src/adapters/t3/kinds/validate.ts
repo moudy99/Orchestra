@@ -1,7 +1,16 @@
 import { coverage } from "../../../domain/decisions.ts";
 import type { Answer, Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, fromApp, label, tick, type Handler, type Produced, approved } from "./common.ts";
+import {
+  consult,
+  fromApp,
+  headInput,
+  label,
+  tick,
+  type Handler,
+  type Produced,
+  approved,
+} from "./common.ts";
 
 type Decision = { id: string; verdict: string; rationale: string };
 
@@ -43,7 +52,7 @@ export function* validate(ctx: Parameters<Handler>[0], node: string): Flow<Produ
     returns: reportSchemas(rt).bugs,
     inputs: [
       ["Approved requirements", approved(ctx)],
-      ["Head commit", run.head],
+      headInput(ctx),
       ["Bugs to decide", JSON.stringify(run.pending)],
       ["Earlier decisions", memo.history.join("\n")],
     ],
@@ -53,7 +62,8 @@ export function* validate(ctx: Parameters<Handler>[0], node: string): Flow<Produ
     value.decisions.map((d) => d.id),
   );
   const complete = gaps.missing.length + gaps.duplicate.length + gaps.unexpected.length === 0;
-  if (value.head !== run.head || !complete) return { hold: "stale or incomplete decisions" };
+  if ((run.base && value.head !== run.head) || !complete)
+    return { hold: "stale or incomplete decisions" };
   const open = value.decisions.filter((d) => d.verdict === "inconclusive").map((d) => d.id);
   const ruling = open.length ? yield* settleEvidence(ctx, node, open) : false;
   if (ruling === null) return { hold: "bug evidence unresolved: " + open.join(", "), final: true };
