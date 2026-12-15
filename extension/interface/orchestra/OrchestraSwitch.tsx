@@ -48,7 +48,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
     <>
       <Popover>
         <SwitchTrigger enabled={enabled} label={label} />
-        <PopoverPopup width="lg" variant="panel">
+        <PopoverPopup side="top" align="start" width="lg">
           <div className="flex items-center justify-between gap-3 px-1">
             <PopoverTitle className="text-sm font-medium">Orchestra</PopoverTitle>
             <Switch
