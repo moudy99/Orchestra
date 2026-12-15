@@ -89,7 +89,7 @@ function context(state: State, run: GraphRun): KindCtx {
 function describe(state: State, run: GraphRun, node: string, reason: string, verb = "Stopped") {
   const open = run.pending.length ? " Open issues: " + run.pending.join(", ") + "." : "";
   const branch = state.memo.branch ? " Branch " + state.memo.branch + "." : "";
-  const head = run.head ? " Head " + run.head + "." : "";
+  const head = run.base && run.head ? " Head " + run.head + "." : "";
   return verb + " at " + node + ": " + reason + "." + open + branch + head;
 }
 
@@ -110,7 +110,12 @@ function* resumed(state: State, run: GraphRun, node: string, reason: string): Fl
     title: describe(state, run, node, reason, "Paused"),
     choices: [
       { value: "retry", description: "Run this step again" },
-      { value: "stop", description: "End this run and keep the branch as it is" },
+      {
+        value: "stop",
+        description: run.base
+          ? "End this run and keep the branch as it is"
+          : "End this run and keep the files as they are",
+      },
     ],
     data: { step: node, reason, branch: state.memo.branch, head: run.head },
   });
@@ -195,8 +200,8 @@ function result(state: State, final: Extract<Advance, { kind: "final" }>) {
     orchestration: { id: state.payload.orchestration, revision: state.payload.revision },
     branch: state.memo.branch,
     base: final.run.base,
-    head: final.run.head,
-    commits: final.run.commits,
+    head: final.run.base ? final.run.head : "",
+    commits: final.run.base ? final.run.commits : [],
     counters: final.run.counters,
     fixes: final.run.fixes,
     minutes: Math.round(final.run.elapsed),
@@ -318,7 +323,8 @@ export function defineOrchestra(rt: Runtime, host: OrchestraHost) {
           rt.Effect.sync(() => host.commit(loaded.project, loaded.baseRef ?? "HEAD")),
         ),
       );
-      if (!base) return yield* rt.T3.stop("The project has no commit to start from.");
+      if (!base && loaded.baseRef)
+        return yield* rt.T3.stop("The project has no commit to start from.");
       yield* tick(context(state, startRun(frozen.revision.entry, base)), "started", false);
       return yield* drive(state, base);
     }),

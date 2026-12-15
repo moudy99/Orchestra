@@ -126,7 +126,7 @@ orchestra-run.cmd answer <ticket> <step> <choice> --reason-file <path>
 
 Between steps, write one short line in the thread: who finished and who starts next.
 
-When the state is `completed`, show `result.report` in full, then the branch and the head commit from `result`. When it is `stopped`, give the `reason`.
+When the state is `completed`, show `result.report` in full, then the branch and the head commit from `result`. When `result.branch` is empty, the project folder is not under Git: say the change is in the folder's files with no commit, and name no branch or commit. When it is `stopped`, give the `reason`.
 
 ## 6. When a command answers `"ok": false`
 

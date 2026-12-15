@@ -7,6 +7,7 @@ import {
   Held,
   label,
   firstSlot,
+  headInput,
   launched,
   owned,
   roleOf,
@@ -17,8 +18,11 @@ import {
 type Bug = { id: string; title: string; reproduction: string; evidence: string };
 type TesterResult = { head: string; passedCoverage: boolean; summary: string; bugs: Bug[] };
 
+const pinned =
+  "Test exactly the head commit. Do not modify tracked files, commit, switch branches or push.";
+const unpinned = "Test the project folder as it is now. Do not modify the project's files.";
 const testerTask =
-  "Test exactly the head commit. Do not modify tracked files, commit, switch branches or push. Give each new defect a stable ID that starts with BUG-, and reuse the exact ID of a known bug that is still present. When a required check cannot apply to this change, for example interface checks on a change with no user interface, record it as not applicable in your summary and count it as completed. Set passedCoverage to true when you completed every check that applies, even when you found defects, and to false only when a check that applies could not be run.";
+  " Give each new defect a stable ID that starts with BUG-, and reuse the exact ID of a known bug that is still present. When a required check cannot apply to this change, for example interface checks on a change with no user interface, record it as not applicable in your summary and count it as completed. Set passedCoverage to true when you completed every check that applies, even when you found defects, and to false only when a check that applies could not be run.";
 
 export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
   const { rt, run, memo } = ctx;
@@ -31,8 +35,8 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
     const options = {
       ...agentOptions(ctx, node, worktree, assignment.role),
       title: assignment.role + " · " + node,
-      brief: assignmentBrief(ctx, node, assignment, testerTask, [
-        ["Head commit", run.head],
+      brief: assignmentBrief(ctx, node, assignment, (run.base ? pinned : unpinned) + testerTask, [
+        headInput(ctx),
         ["Known bugs from earlier rounds", JSON.stringify(memo.reports[node] ?? "")],
       ]),
       returns,
