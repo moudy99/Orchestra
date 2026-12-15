@@ -9,15 +9,17 @@
 
 | 2026-12-15 | T005, the send rule | `designerSend` turns a designer command into a designer call and cancels with "No orchestration with that id. Pick one from the list." when the id names nothing. `orchestraBeforeSend` runs it first through an optional `designer` hook on `SendContext`, so `logic.ts` stays free of imports and the live model list stays where the app can read it. 5 more tests: a normal prompt left alone, add and edit calls parsing back, the three refusals, the designer rule starting no run, and an ordinary first send still starting one. |
 
+| 2026-12-15 | Rebuilt on 038 | The 039 branch was closed, so the two designer commits were replayed on `main` after #72 merged. `designer.ts` was missing from the payload and is now listed. |
+| 2026-12-15 | Composer wiring | `useOrchestraSend` passes the designer rule with the ready models (`instance/model` for every enabled, available provider), a library token (a hash of every `id@revision` in the snapshot) and `designer.md` beside `call.md`. A refused designer command now cancels without replacing what the person typed. |
+| 2026-12-15 | T006–T011 | `designer.md`; `orchestra-save` in `src/adapters/t3/save.ts` with `proposals.ts`; `start-save.cmd` and `startSave` in `orchestra-lib`; the bundled `bin/orchestra-save.mjs`; the `orchestra-save.ts` shim and the `data\drafts` folder at install; save runs grouped as "Designer saves" in the Orchestra window's Runs tab. 5 new tests: create under the proposed id and replay, an edit on its parent and a stale parent refused, a proposal changed after filing or showing refused, the workflow saving only on a person's app answer, and the save group. |
+| 2026-12-15 | Checks | `npm run check`: 727 tests, 723 passing, 3 skipped, 1 failing before the install fixture gained the save bundle, then 0 failing. T3 Code 0.1.16 `tsc` with every patch and this interface: 0 errors. |
+
 ## Not observed
 
-- Nothing here has been compiled or rendered. The composer plumbing for P4, P5 and P6 was read from the 0.1.16 sources, not checked by a compiler.
-- No designer conversation has been run: `designer.md`, the CLI additions and `orchestra-save` are not written yet.
+- No designer conversation has run on T3 Code yet, and the save question has not been answered in the app.
+- `Effect.promise` inside a T3 workflow and `t3 workflow start orchestra-save` from `orchestra-lib` are read from the APIs, not observed.
 
 ## Handoff
 
-- **Head**: the commit that carries this file on `040-design-orchestrations`.
-- **Proven here**: the 12 pure-rule tests above, and `npm run check` on this branch: 712 tests, 697 passing, the same 15 environmental failures `main` has.
-- **Unproven**: everything that talks to T3: the composer picker, the call message in a thread, and the save question.
-- **Next step, in this order**: T006 waits on the owner's word about what `orchestraSlash` fills; then `extension/designer.md`, then the CLI additions, then `orchestra-save` and its tests, then the patch rows and the payload entries.
-- **Pending on the owner**: nothing yet. This phase's Windows run comes after 038 and 039 merge.
+- **Proven here**: the pure rules, the save workflow against a fake runtime, the library side against real files, and the compile of the whole interface on T3 Code 0.1.16.
+- **Next step**: T012 on the owner's machine. Install this build, run `orchestra-lib propose` on a checked draft, answer Save under Runs › Designer saves, and see the orchestration in Definitions. Then one `/add-orch` conversation in the throwaway repository.

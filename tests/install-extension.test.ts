@@ -349,6 +349,7 @@ const engine = {
   "Orchestra/lib/adapters/t3/orchestra.js": 'export const workflowName = "orchestra";',
   "Orchestra/lib/adapters/library/file-store.js": "export const fileLibraryStore = () => ({});",
   "Orchestra/lib/adapters/artifacts/store.js": 'export const sha256 = () => "";',
+  "Orchestra/bin/orchestra-save.mjs": "export const defineOrchestraSave = () => undefined;",
 };
 const withEngine = {
   ...manifest,
@@ -383,6 +384,9 @@ test("a payload with the engine registers both workflow files under one marker",
   const engineShim = readFileSync(join(folder, "orchestra.ts"), "utf8");
   assert.match(engineShim, /defineOrchestra/);
   assert.match(engineShim, /library/);
+  const saveShim = readFileSync(join(folder, "orchestra-save.ts"), "utf8");
+  assert.match(saveShim, /bin\/orchestra-save\.mjs/);
+  assert.match(saveShim, /defineOrchestraSave\(\{ T3, Effect, Schema, Option \}/);
 });
 
 test("a hand-written orchestra workflow refuses the install and is named", async () => {

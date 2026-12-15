@@ -45,9 +45,9 @@ type Args = Readonly<{
   flags: Readonly<Record<string, string>>;
 }>;
 
-const context: LibraryContext = { projectId: "local", actorId: "orchestra-lib" };
+export const context: LibraryContext = { projectId: "local", actorId: "orchestra-lib" };
 
-function refused(reason: string, extra: Readonly<Record<string, unknown>> = {}): CliOutcome {
+export function refused(reason: string, extra: Readonly<Record<string, unknown>> = {}): CliOutcome {
   return { code: 1, body: { ok: false, reason, ...extra } };
 }
 
@@ -55,7 +55,7 @@ function usage(reason: string): CliOutcome {
   return { code: 2, body: { ok: false, reason } };
 }
 
-function done(body: Readonly<Record<string, unknown>>): CliOutcome {
+export function done(body: Readonly<Record<string, unknown>>): CliOutcome {
   return { code: 0, body: { ok: true, ...body } };
 }
 
@@ -124,9 +124,13 @@ export type Checked =
 export function checkDocumentAt(path: string, env: CliEnv): Checked {
   const read = readDocument(path, env.io);
   if (!read.ok) return { ok: false, reason: read.reason, diagnostics: [] };
-  const decoded = decodeWorkflow(read.value);
+  return checkDocument(read.value, env.hash);
+}
+
+export function checkDocument(value: unknown, hash: (text: string) => string): Checked {
+  const decoded = decodeWorkflow(value);
   if (!decoded.ok) return { ok: false, reason: "invalid", diagnostics: decoded.diagnostics };
-  const compiled = compileWorkflow(decoded.document, env.hash);
+  const compiled = compileWorkflow(decoded.document, hash);
   if (!compiled.ok) return { ok: false, reason: "invalid", diagnostics: compiled.diagnostics };
   const credentials = scanCredentials(decoded.document);
   if (credentials.length)
@@ -138,7 +142,7 @@ function bindingOf(document: WorkflowDocument, slot: string) {
   return Object.hasOwn(document.modelSlots, slot) ? document.modelSlots[slot] : null;
 }
 
-function summary(document: WorkflowDocument) {
+export function summary(document: WorkflowDocument) {
   return {
     entry: document.entry,
     approval: document.policy.approval,
@@ -173,7 +177,7 @@ async function republish(env: CliEnv, library: LibraryDeps) {
   return publishSnapshot(index, env.interfaceFolders, env.io, env.now().toISOString());
 }
 
-async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliOutcome>) {
+export async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliOutcome>) {
   try {
     const root = env.io.lstat(env.root);
     if (root && !root.directory && !root.link)
@@ -192,7 +196,7 @@ async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliO
   }
 }
 
-async function changed(env: CliEnv, library: LibraryDeps, result: LibraryResult) {
+export async function changed(env: CliEnv, library: LibraryDeps, result: LibraryResult) {
   const body = resultBody(result);
   if (body.code !== 0) return body;
   const written = body.body as Record<string, unknown>;
@@ -304,8 +308,8 @@ function proposalOf(env: CliEnv, args: Args, document: WorkflowDocument) {
   const proposal = {
     attempt: randomUUID(),
     id: args.flags.id,
-    name: args.flags.name,
-    parent: positive(args.flags.parent),
+    name: checkedName(args.flags.name),
+    parent: positive(args.flags.parent) ?? null,
     thread: args.flags.thread,
     digest,
     document,

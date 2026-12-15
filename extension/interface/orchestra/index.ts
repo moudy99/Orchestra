@@ -6,6 +6,7 @@ export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
 export {
   buildDesignerCall,
+  designerSend,
   modelChoices,
   parseDesignerCall,
   parseDesignerCommand,
@@ -24,7 +25,6 @@ export {
 export {
   autoApproval,
   orchestraBeforeSend,
-  orchestraSlash,
   buildCall,
   currentNode,
   rolesAt,
