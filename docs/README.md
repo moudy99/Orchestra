@@ -8,6 +8,7 @@
 | Specialist handoffs | [Report contract](../specs/008-decode-reports/contracts/behavior.md) | Report fields, validation or diagnostics change |
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
 | Orchestra 2.0 custom orchestrations | [2.0 plan](ORCHESTRA_2_PLAN.md) | A 2.0 requirement, phase or design decision changes |
+| Phase 0 spike on T3 Code 0.1.16 | [Spike checklist](PHASE_0_SPIKE.md) | A spike result is recorded or a probe file changes |
 | Domain boundaries | [Clean Architecture](ARCHITECTURE.md) | A dependency or execution owner changes |
 | Template rules and evidence | [Full Team](FULL_TEAM.md) | A role, route, limit or report changes |
 | Role library | [Agents, prompts and skills](../templates/full-team/README.md) | Role instructions or skill bindings change |
