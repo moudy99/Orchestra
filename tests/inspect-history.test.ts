@@ -559,14 +559,14 @@ test("review: resume and retry run through the control operation and report its 
 
 test("review: a destination no longer allowed blocks the revision that binds it", async () => {
   const f = await restartFixture();
-  await f.publish((d) => void (d.modelSlots.reasoning = { provider: "remote-x", model: "big" }));
+  await f.publish((d) => void (d.modelSlots.reasoning = { instanceId: "remote-x", model: "big" }));
   const blocked = await restartChoices(f.deps, ctx, f.original.runId);
   assert.ok(blocked.ok);
   assert.deepEqual(
     blocked.options.map((o) => (o.ok ? "ok" : o.reason)),
     ["not-paused", "nothing-to-retry", "ok", "provider-unavailable"],
   );
-  f.setDestinations([{ provider: "remote-x", model: "big" }]);
+  f.setDestinations([{ instanceId: "remote-x", model: "big" }]);
   const allowed = await restartChoices(f.deps, ctx, f.original.runId);
   assert.ok(allowed.ok && allowed.options[3].ok);
 });

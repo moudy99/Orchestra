@@ -3,6 +3,15 @@ import { canonical } from "./canonical.ts";
 export type Permission = "read-only" | "isolated-test" | "edit-and-commit";
 export type ModelChoice = Readonly<{ primary: string; fallbacks: readonly string[] }>;
 export type Binding = Readonly<{ provider: string; model: string }>;
+export type ModelOption = Readonly<{ id: string; value: string | boolean }>;
+export type ModelBinding = Readonly<{
+  instanceId: string;
+  model: string;
+  options?: readonly ModelOption[];
+}>;
+export type ApprovalPolicy = Readonly<{ approval: "always" | "follow-thread" }>;
+export type NodeSettings = Readonly<{ fixAbove?: number }>;
+export const defaultFixAbove = 5;
 export type Asset = Readonly<{ id: string; path: string; text: string; requires?: Permission }>;
 export const permissionRank: Readonly<Record<Permission, number>> = {
   "read-only": 0,
@@ -34,13 +43,15 @@ export type Node = Readonly<{
   kind: string;
   assignments: readonly Assignment[];
   edges: readonly Edge[];
+  settings?: NodeSettings;
 }>;
 export type WorkflowDocument = Readonly<{
   schemaVersion: 2;
   entry: string;
   limits: Readonly<Record<string, number>>;
   budgets: Readonly<Record<string, number>>;
-  modelSlots: Readonly<Record<string, Binding | null>>;
+  modelSlots: Readonly<Record<string, ModelBinding | null>>;
+  policy: ApprovalPolicy;
   assets: readonly Asset[];
   roles: readonly Role[];
   nodes: readonly Node[];
@@ -74,13 +85,15 @@ export type FrozenNode = Readonly<{
   kind: string;
   assignments: readonly string[];
   edges: Readonly<Record<string, Readonly<{ to: string; repeat?: string }>>>;
+  settings?: NodeSettings;
 }>;
 export type FrozenRevision = Readonly<{
   schemaVersion: 2;
   entry: string;
   limits: Readonly<Record<string, number>>;
   budgets: Readonly<Record<string, number>>;
-  modelSlots: Readonly<Record<string, Binding | null>>;
+  modelSlots: Readonly<Record<string, ModelBinding | null>>;
+  policy: ApprovalPolicy;
   roles: Readonly<Record<string, FrozenRole>>;
   assignments: Readonly<Record<string, FrozenAssignment>>;
   nodes: Readonly<Record<string, FrozenNode>>;
@@ -126,6 +139,9 @@ const messages = {
   "duplicate-binding": "This alternate uses the same provider and model as an earlier candidate.",
   "prompt-exceeds-role": "This prompt needs more access than its role allows.",
   "blank-asset": "Asset text cannot be blank.",
+  "invalid-setting": "Only a score review step can carry a settings block.",
+  "missing-requirements": "Every path to approval must pass a requirements step.",
+  "damaged-revision": "This saved revision cannot be loaded.",
 } as const;
 
 export function issue(code: keyof typeof messages, path: string): Diagnostic {
@@ -150,7 +166,7 @@ function checkModel(doc: WorkflowDocument, model: ModelChoice, path: string) {
     if (!Object.hasOwn(doc.modelSlots, slot)) return void found.push(issue("unknown-slot", at));
     const binding = doc.modelSlots[slot];
     if (!binding) return;
-    const pair = canonical([binding.provider, binding.model]);
+    const pair = canonical([binding.instanceId, binding.model]);
     if (bound.has(pair)) found.push(issue("duplicate-binding", at));
     bound.add(pair);
   });
@@ -240,6 +256,18 @@ function identityIssues(doc: WorkflowDocument) {
   ];
 }
 
+function validThreshold(value: number | undefined) {
+  return value === undefined || (Number.isSafeInteger(value) && value >= 0 && value <= 10);
+}
+
+function checkSettings(doc: WorkflowDocument) {
+  return doc.nodes.flatMap((node, n) =>
+    node.kind === "score-review" && !validThreshold(node.settings?.fixAbove)
+      ? [issue("invalid-setting", "/nodes/" + n + "/settings/fixAbove")]
+      : [],
+  );
+}
+
 export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
   if ((doc.schemaVersion as number) !== 2) return [issue("unsupported-schema", "/schemaVersion")];
   const blank = doc.assets.flatMap((asset, i) =>
@@ -248,6 +276,7 @@ export function checkDocument(doc: WorkflowDocument): readonly Diagnostic[] {
   return [
     ...identityIssues(doc),
     ...checkPaths(doc),
+    ...checkSettings(doc),
     ...blank,
     ...checkRoles(doc),
     ...checkAssignments(doc),
@@ -271,6 +300,7 @@ function freezeNodes(doc: WorkflowDocument) {
       const inputs = [...a.inputs].sort((x, y) => (canonical(x) < canonical(y) ? -1 : 1));
       assignments[a.id] = { node: node.id, role: a.role, model, override: !!a.model, inputs };
     }
+    const settings = freezeSettings(node);
     nodes[node.id] = {
       kind: node.kind,
       assignments: node.assignments.map((a) => a.id).sort(),
@@ -279,6 +309,7 @@ function freezeNodes(doc: WorkflowDocument) {
         (e) => e.outcome,
         ({ to, repeat }) => ({ to, repeat }),
       ),
+      ...settings,
     };
   }
   const sorted = <V>(record: Record<string, V>) =>
@@ -288,6 +319,14 @@ function freezeNodes(doc: WorkflowDocument) {
       (k) => record[k],
     );
   return { assignments: sorted(assignments), nodes: sorted(nodes) };
+}
+
+/** A score review always freezes with its effective threshold, so the default is not a difference. */
+function freezeSettings(node: Node) {
+  if (node.kind === "score-review")
+    return { settings: { fixAbove: node.settings?.fixAbove ?? defaultFixAbove } };
+  if (!node.settings) return {};
+  return { settings: { ...node.settings } };
 }
 
 function sourceMap(doc: WorkflowDocument) {
@@ -327,13 +366,14 @@ export function freezeRevision(doc: WorkflowDocument, hash: Hash): Frozen {
       skills: skills.map((skill) => assetDigests[skill]),
     }),
   );
-  const { entry, limits, budgets, modelSlots } = doc;
+  const { entry, limits, budgets, modelSlots, policy } = doc;
   const executable = {
     schemaVersion: 2,
     entry,
     limits,
     budgets,
     modelSlots,
+    policy,
     roles,
     ...freezeNodes(doc),
   };

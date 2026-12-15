@@ -9,6 +9,14 @@ const count = z.int().positive().max(100_000);
 const coordinate = z.number().min(-1e6).max(1e6);
 const permission = z.enum(["read-only", "isolated-test", "edit-and-commit"]);
 const model = z.strictObject({ primary: key, fallbacks: z.array(key).max(16) });
+const option = z.strictObject({ id: key, value: z.union([z.string().max(256), z.boolean()]) });
+const binding = z
+  .strictObject({
+    instanceId: text,
+    model: text,
+    options: z.array(option).max(16).optional(),
+  })
+  .nullable();
 const role = z.strictObject({
   id: key,
   name: text,
@@ -26,12 +34,14 @@ const assignment = z.strictObject({
   model: model.optional(),
   inputs: z.array(z.strictObject({ from: key, report: key })).max(32),
 });
+const settings = z.strictObject({ fixAbove: z.int().min(0).max(10).optional() });
 const node = z.strictObject({
   id: key,
   label: text,
   kind: key,
   assignments: z.array(assignment).max(32),
   edges: z.array(z.strictObject({ outcome: key, to: key, repeat: counter.optional() })).max(32),
+  settings: settings.optional(),
 });
 const schema = z.strictObject({
   schemaVersion: z.literal(2),
@@ -46,7 +56,10 @@ const schema = z.strictObject({
     stepMinutes: count,
   }),
   budgets: z.record(key, count).refine((budgets) => !Object.hasOwn(budgets, "approval")),
-  modelSlots: z.record(key, z.strictObject({ provider: text, model: text }).nullable()),
+  policy: z
+    .strictObject({ approval: z.enum(["always", "follow-thread"]) })
+    .default({ approval: "always" }),
+  modelSlots: z.record(key, binding),
   assets: z
     .array(
       z.strictObject({

@@ -1,4 +1,9 @@
-import type { Binding, Diagnostic, ModelChoice, WorkflowDocument } from "../domain/revision.ts";
+import type {
+  Diagnostic,
+  ModelBinding,
+  ModelChoice,
+  WorkflowDocument,
+} from "../domain/revision.ts";
 import { compileWorkflow } from "./compile-workflow.ts";
 
 export type AssignmentPreview = Readonly<{
@@ -7,7 +12,7 @@ export type AssignmentPreview = Readonly<{
   role: string;
   inherited: boolean;
   model: ModelChoice;
-  candidates: readonly (Binding | null)[];
+  candidates: readonly (ModelBinding | null)[];
   instructions: string;
 }>;
 export type Preview = Readonly<{

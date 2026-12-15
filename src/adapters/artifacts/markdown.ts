@@ -11,6 +11,7 @@ const titles = {
   scores: "Scores",
   test: "Test",
   bugs: "Bug decisions",
+  task: "Task",
   final: "Final",
 } satisfies Record<Report["kind"], string>;
 

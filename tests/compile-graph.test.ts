@@ -8,6 +8,7 @@ import {
   type LibraryResult,
 } from "../src/application/library.ts";
 import { completed, policies } from "../src/domain/graph.ts";
+import { decodeWorkflow } from "../src/adapters/contracts/workflow.ts";
 import type { WorkflowDocument } from "../src/domain/revision.ts";
 import {
   edit,
@@ -342,4 +343,95 @@ test("SC-010: compilation outcomes reopen identically and carry no document text
   assert.deepEqual(first, second);
   assert.ok(!JSON.stringify(first).includes("sk-test-secret-0002"));
   assert.deepEqual(compiled(starter()), compiled(starter()));
+});
+
+test("the approval policy is part of the execution identity and defaults to always", () => {
+  const base = starter();
+  const follow = edit(base, (d) => (d.policy = { approval: "follow-thread" }));
+  assert.notEqual(compiled(follow).executionDigest, compiled(base).executionDigest);
+  const missing = decodeWorkflow({ ...JSON.parse(JSON.stringify(base)), policy: undefined });
+  assert.ok(missing.ok);
+  assert.deepEqual(missing.document.policy, { approval: "always" });
+  assert.equal(compiled(missing.document).executionDigest, compiled(base).executionDigest);
+});
+
+test("only a score review carries a threshold and the default is five", () => {
+  const base = starter();
+  assert.equal(node(base, "score").settings?.fixAbove, 5);
+  const implicit = edit(base, (d) => delete node(d, "score").settings);
+  assert.equal(compiled(implicit).executionDigest, compiled(base).executionDigest);
+  const raised = edit(base, (d) => (node(d, "score").settings = { fixAbove: 7 }));
+  assert.notEqual(compiled(raised).executionDigest, compiled(base).executionDigest);
+  const elsewhere = edit(base, (d) => (node(d, "review").settings = { fixAbove: 7 }));
+  assert.deepEqual(refused(elsewhere), [
+    ["invalid-setting", "/nodes/" + nodeIndex(base, "review") + "/settings"],
+  ]);
+});
+
+function taskRoute(): WorkflowDocument {
+  return edit(starter(), (d) => {
+    d.budgets = { polish: 2 };
+    d.nodes = d.nodes.filter((n) => n.id === "interview" || n.id === "confirm");
+    d.layout = {};
+    d.nodes.push(
+      {
+        id: "polish",
+        label: "Polish",
+        kind: "task",
+        assignments: [{ id: "polish-staff", role: "staff", inputs: [] }],
+        edges: [
+          { outcome: "done", to: "report" },
+          { outcome: "fix", to: "polish", repeat: "polish" },
+        ],
+      },
+      {
+        id: "report",
+        label: "Report",
+        kind: "summarize",
+        assignments: [{ id: "report-reporter", role: "reporter", inputs: [] }],
+        edges: [{ outcome: "published", to: completed }],
+      },
+    );
+    node(d, "interview").edges = [{ outcome: "draft", to: "confirm" }];
+    node(d, "confirm").edges = [
+      { outcome: "approve", to: "polish" },
+      { outcome: "revise", to: "interview", repeat: "approval" },
+    ];
+  });
+}
+
+test("a task step runs any agent and repeats only against a counted allowance", () => {
+  const document = taskRoute();
+  const graph = compiled(document);
+  assert.equal(graph.nodes.polish.kind, "task");
+  assert.deepEqual(
+    graph.repeats.map((r) => [r.from, r.outcome, r.counter, r.limit]),
+    [
+      ["confirm", "revise", "approval", 100],
+      ["polish", "fix", "polish", 2],
+    ],
+  );
+  const uncounted = edit(document, (d) => delete node(d, "polish").edges[1].repeat);
+  assert.deepEqual(refused(uncounted), [["uncounted-return", edgeAt(document, "polish", "fix")]]);
+  const writer = edit(document, (d) => (node(d, "polish").assignments[0].role = "implementer"));
+  assert.deepEqual(refused(writer), [
+    ["invalid-permission", "/nodes/" + nodeIndex(document, "polish") + "/assignments/0"],
+  ]);
+});
+
+test("a route that reaches approval without a requirements step is refused", () => {
+  const direct = edit(starter(), (d) => {
+    d.nodes = d.nodes.filter((n) => n.id !== "interview");
+    node(d, "plan").assignments[0].inputs = [];
+    d.entry = "confirm";
+    node(d, "confirm").edges = [
+      { outcome: "approve", to: "plan" },
+      { outcome: "revise", to: "plan" },
+    ];
+  });
+  assert.deepEqual(refused(direct), [
+    ["missing-approval", "/nodes"],
+    ["unapproved-writer", "/nodes/" + nodeIndex(direct, "implement") + "/assignments/0"],
+    ["missing-requirements", "/nodes/" + nodeIndex(direct, "confirm")],
+  ]);
 });

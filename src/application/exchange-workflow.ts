@@ -1,5 +1,4 @@
 import { claimName } from "../domain/library.ts";
-import { credentialPattern } from "../domain/export-policy.ts";
 import type {
   Asset,
   Assignment,
@@ -11,6 +10,7 @@ import type {
   WorkflowDocument,
 } from "../domain/revision.ts";
 import { compileWorkflow } from "./compile-workflow.ts";
+import { scanCredentials } from "./scan-credentials.ts";
 import {
   createWorkflow,
   readRevision,
@@ -42,7 +42,6 @@ export type ExportResult =
 
 export const maxPackageBytes = 1_048_576;
 export const maxTeamName = 200;
-const credential = credentialPattern;
 
 function fault(code: string, path: string, message: string): Diagnostic {
   return { code, path, message };
@@ -87,14 +86,15 @@ function portableEdge({ outcome, to, repeat }: Edge): Edge {
   return repeat ? { outcome, to, repeat } : { outcome, to };
 }
 
-function portableNode({ id, label, kind, assignments, edges }: Node): Node {
-  return {
+function portableNode({ id, label, kind, assignments, edges, settings }: Node): Node {
+  const node = {
     id,
     label,
     kind,
     assignments: assignments.map(portableAssignment),
     edges: edges.map(portableEdge),
   };
+  return settings ? { ...node, settings: { ...settings } } : node;
 }
 
 function portable(document: WorkflowDocument): WorkflowDocument {
@@ -104,6 +104,7 @@ function portable(document: WorkflowDocument): WorkflowDocument {
     limits: record(document.limits, Number),
     budgets: record(document.budgets, Number),
     modelSlots: Object.fromEntries(Object.keys(document.modelSlots).map((slot) => [slot, null])),
+    policy: { approval: document.policy.approval },
     assets: document.assets.map(portableAsset),
     roles: document.roles.map(portableRole),
     nodes: document.nodes.map(portableNode),
@@ -116,14 +117,16 @@ function capabilities(workflow: WorkflowDocument): Permission[] {
 }
 
 function digestFaults(team: PortableTeam, hash: (text: string) => string) {
+  const refused = new Set(scanCredentials(team.workflow, "/workflow").map((d) => d.path));
   const found = team.workflow.assets.flatMap((asset, i) => {
     const at = "/workflow/assets/" + i;
-    if (credential.test(asset.text))
+    if (refused.has(at))
       return [fault("credential-material", at, "Asset text appears to contain a credential.")];
     return team.assetDigests[asset.id] === hash(asset.text)
       ? []
       : [fault("asset-mismatch", at, "Asset bytes do not match their declared digest.")];
   });
+  found.push(...scanCredentials(team.workflow, "/workflow").filter((d) => !refused.has(d.path)));
   if (Object.keys(team.assetDigests).length !== team.workflow.assets.length)
     found.push(
       fault("asset-mismatch", "/assetDigests", "Declared digests do not match the assets."),
