@@ -134,6 +134,10 @@ export function checkDocumentAt(path: string, env: CliEnv): Checked {
   return { ok: true, document: decoded.document };
 }
 
+function bindingOf(document: WorkflowDocument, slot: string) {
+  return Object.hasOwn(document.modelSlots, slot) ? document.modelSlots[slot] : null;
+}
+
 function summary(document: WorkflowDocument) {
   return {
     entry: document.entry,
@@ -142,7 +146,8 @@ function summary(document: WorkflowDocument) {
       role: role.id,
       name: role.name,
       permission: role.permission,
-      model: role.model.primary,
+      slot: role.model.primary,
+      model: bindingOf(document, role.model.primary),
     })),
     route: document.nodes.map((node) => ({
       node: node.id,
@@ -156,7 +161,7 @@ function summary(document: WorkflowDocument) {
 
 function deps(env: CliEnv): LibraryDeps {
   return {
-    store: fileLibraryStore(env.root, env.io),
+    store: fileLibraryStore(env.root, env.io, env.hash),
     hash: env.hash,
     newWorkflowId: env.newWorkflowId,
     now: () => env.now().toISOString(),
@@ -169,26 +174,34 @@ async function republish(env: CliEnv, library: LibraryDeps) {
 }
 
 async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliOutcome>) {
-  const lease = await libraryLock(env.root);
-  if (!lease) return refused("contended");
   try {
-    return await work(deps(env));
+    const root = env.io.lstat(env.root);
+    if (root && !root.directory && !root.link)
+      return refused("unusable-root", { message: "The library folder is not a folder" });
+    const lease = await libraryLock(env.root);
+    if (!lease) return refused("contended", { lock: join(env.root, "library.lock") });
+    try {
+      return await work(deps(env));
+    } finally {
+      await lease.release();
+    }
   } catch (error) {
     if (error instanceof RefusedPath || error instanceof RefusedLibrary)
       return refused("refused", { message: error.message });
-    throw error;
-  } finally {
-    await lease.release();
+    return refused("failed", { message: error instanceof Error ? error.message : "Unknown" });
   }
 }
 
+/** The exit code describes the library write. A failed publish is reported, not fatal. */
 async function changed(env: CliEnv, library: LibraryDeps, result: LibraryResult) {
   const body = resultBody(result);
   if (body.code !== 0) return body;
-  return done({
-    ...(body.body as Record<string, unknown>),
-    published: await republish(env, library),
-  });
+  const written = body.body as Record<string, unknown>;
+  try {
+    return done({ ...written, published: await republish(env, library) });
+  } catch (error) {
+    return done({ ...written, published: [], publishError: String((error as Error).message) });
+  }
 }
 
 function requireId(value: string | undefined): CliOutcome | string {
@@ -202,6 +215,7 @@ async function listCommand(env: CliEnv) {
     const index = await library.store.read(context.projectId);
     const damaged = new Set(index.damaged ?? []);
     return done({
+      recovered: index.recovered === true,
       orchestrations: [...active, ...archived].map((entry) => ({
         id: entry.workflowId,
         name: entry.name,
@@ -226,9 +240,31 @@ async function showCommand(env: CliEnv, args: Args) {
     const entry = index.entries.find((e) => e.workflowId === id);
     if (!entry) return refused("not-found");
     const revision = wanted ?? entry.currentRevision;
+    const broken = (index.broken ?? []).some(
+      (key) => key.workflowId === id && key.revision === revision,
+    );
     const stored = index.revisions.find((r) => r.workflowId === id && r.revision === revision);
-    if (!stored) return refused("not-found", { damaged: true });
-    const damaged = (index.damaged ?? []).includes(id);
+    if (!stored) {
+      const kept = (index.quarantined ?? []).find(
+        (r) => r.workflowId === id && r.revision === revision,
+      );
+      if (!kept) return refused("not-found", { damaged: true });
+      if (args.flags.runnable === "true") return refused("damaged", { id, revision });
+      return done({
+        id,
+        name: entry.name,
+        revision,
+        current: entry.currentRevision,
+        archived: entry.archived,
+        starter: entry.builtIn,
+        damaged: true,
+        recovered: index.recovered === true,
+        digest: kept.executionDigest,
+        document: kept.document,
+        summary: null,
+      });
+    }
+    const damaged = (index.damaged ?? []).includes(id) || broken;
     if (damaged && args.flags.runnable === "true") return refused("damaged", { id, revision });
     return done({
       id,
@@ -238,6 +274,7 @@ async function showCommand(env: CliEnv, args: Args) {
       archived: entry.archived,
       starter: entry.builtIn,
       damaged,
+      recovered: index.recovered === true,
       digest: stored.executionDigest,
       document: stored.document,
       summary: summary(stored.document),

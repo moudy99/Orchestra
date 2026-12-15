@@ -1,5 +1,4 @@
 import {
-  defaultFixAbove,
   issue,
   type Diagnostic,
   type FrozenAssignment,
@@ -45,10 +44,6 @@ const headBound = new Set(["implementation", "review", "scores", "test", "bugs",
 
 export function policyOf(kind: string): Policy | undefined {
   return Object.hasOwn(policies, kind) ? policies[kind] : undefined;
-}
-
-export function fixAbove(revision: FrozenRevision, node: string) {
-  return revision.nodes[node]?.settings?.fixAbove ?? defaultFixAbove;
 }
 
 export function writes(revision: FrozenRevision, node: string) {

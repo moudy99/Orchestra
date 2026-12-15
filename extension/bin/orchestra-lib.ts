@@ -41,6 +41,15 @@ const env: CliEnv = {
   starter,
 };
 
-const outcome = await runLibraryCommand(process.argv.slice(2), env);
-process.stdout.write(JSON.stringify(outcome.body, null, 2) + "\n");
-process.exitCode = outcome.code;
+async function main() {
+  const outcome = await runLibraryCommand(process.argv.slice(2), env);
+  process.stdout.write(JSON.stringify(outcome.body, null, 2) + "\n");
+  process.exitCode = outcome.code;
+}
+
+main().catch((error: unknown) => {
+  process.stdout.write(
+    JSON.stringify({ ok: false, reason: "failed", message: String(error) }) + "\n",
+  );
+  process.exitCode = 1;
+});

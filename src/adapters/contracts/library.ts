@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { compileWorkflow } from "../../application/compile-workflow.ts";
-import type { LibraryIndex } from "../../application/library.ts";
+import type { LibraryIndex, QuarantinedRevision, RevisionKey } from "../../application/library.ts";
 import type { LibraryEntry } from "../../domain/library.ts";
 import type { Diagnostic } from "../../domain/revision.ts";
 import { decodeWorkflow, fieldDiagnostics } from "./workflow.ts";
@@ -89,14 +89,7 @@ export type DecodedIndex =
   | Readonly<{ ok: true; index: LibraryIndex }>
   | Readonly<{ ok: false; diagnostics: readonly Diagnostic[] }>;
 
-type Stored = Readonly<{
-  workflowId: string;
-  revision: number;
-  parent: number | null;
-  name: string;
-  executionDigest: string;
-  document: unknown;
-}>;
+type Stored = QuarantinedRevision;
 
 function parse(text: string) {
   try {
@@ -110,25 +103,66 @@ function fault(message: string): Diagnostic {
   return { code: "invalid-field", path: "", message };
 }
 
-/**
- * A stored revision is only usable when its document decodes, it still compiles, and it recompiles
- * to the digest that was stored with it. Anything else quarantines the whole workflow.
- */
-function restore(stored: Stored, hash: (value: string) => string, damaged: Set<string>) {
+type Rebuilt =
+  | Readonly<{ ok: true; revision: LibraryIndex["revisions"][number]; broken: boolean }>
+  | Readonly<{ ok: false }>;
+
+/** A row is usable when it decodes, compiles, and recompiles to the digest stored with it. */
+function rebuild(stored: Stored, hash: (value: string) => string): Rebuilt {
   const decoded = decodeWorkflow(stored.document);
-  if (!decoded.ok) return void damaged.add(stored.workflowId);
+  if (!decoded.ok) return { ok: false };
   const compiled = compileWorkflow(decoded.document, hash);
-  if (!compiled.ok) return void damaged.add(stored.workflowId);
-  if (compiled.revision.executionDigest !== stored.executionDigest) damaged.add(stored.workflowId);
+  if (!compiled.ok) return { ok: false };
   return {
-    workflowId: stored.workflowId,
-    revision: stored.revision,
-    parent: stored.parent,
-    name: stored.name,
-    executionDigest: stored.executionDigest,
-    document: decoded.document,
-    graph: compiled.graph,
+    ok: true,
+    broken: compiled.revision.executionDigest !== stored.executionDigest,
+    revision: {
+      workflowId: stored.workflowId,
+      revision: stored.revision,
+      parent: stored.parent,
+      name: stored.name,
+      executionDigest: stored.executionDigest,
+      document: decoded.document,
+      graph: compiled.graph,
+    },
   };
+}
+
+type RebuiltIndex = Readonly<{
+  revisions: LibraryIndex["revisions"];
+  quarantined: QuarantinedRevision[];
+  broken: RevisionKey[];
+}>;
+
+function rebuildAll(rows: readonly Stored[], hash: (value: string) => string): RebuiltIndex {
+  const revisions: LibraryIndex["revisions"][number][] = [];
+  const quarantined: QuarantinedRevision[] = [];
+  const broken: RevisionKey[] = [];
+  for (const stored of rows) {
+    const found = rebuild(stored, hash);
+    if (found.ok) revisions.push(found.revision);
+    else quarantined.push(stored);
+    if (!found.ok || found.broken)
+      broken.push({ workflowId: stored.workflowId, revision: stored.revision });
+  }
+  return { revisions, quarantined, broken };
+}
+
+/** Only the current revision decides whether a workflow can run; an older broken one does not. */
+function damagedEntries(entries: readonly LibraryEntry[], rebuilt: RebuiltIndex): string[] {
+  const broken = new Set(rebuilt.broken.map((key) => key.workflowId + "@" + key.revision));
+  const present = new Set(
+    [...rebuilt.revisions, ...rebuilt.quarantined].map(
+      (row) => row.workflowId + "@" + row.revision,
+    ),
+  );
+  return entries
+    .filter((entry) => {
+      const key = entry.workflowId + "@" + entry.currentRevision;
+      return broken.has(key) || !present.has(key);
+    })
+    .map((entry) => entry.workflowId)
+    .sort();
 }
 
 export function decodeLibraryIndex(text: string, hash: (value: string) => string): DecodedIndex {
@@ -137,22 +171,17 @@ export function decodeLibraryIndex(text: string, hash: (value: string) => string
   const result = libraryIndexSchema.safeParse(parsed.value);
   if (!result.success)
     return { ok: false, diagnostics: fieldDiagnostics(libraryIndexSchema, result.error) };
-  const damaged = new Set<string>();
-  const rows = result.data.revisions as readonly Stored[];
-  const revisions = rows.flatMap((stored) => {
-    const found = restore(stored, hash, damaged);
-    return found ? [found] : [];
-  });
   const entries = result.data.entries as readonly LibraryEntry[];
-  for (const entry of entries)
-    if (
-      !revisions.some(
-        (r) => r.workflowId === entry.workflowId && r.revision === entry.currentRevision,
-      )
-    )
-      damaged.add(entry.workflowId);
+  const rebuilt = rebuildAll(result.data.revisions as readonly Stored[], hash);
   return {
     ok: true,
-    index: { version: result.data.version, entries, revisions, damaged: [...damaged].sort() },
+    index: {
+      version: result.data.version,
+      entries,
+      revisions: rebuilt.revisions,
+      quarantined: rebuilt.quarantined,
+      broken: rebuilt.broken,
+      damaged: damagedEntries(entries, rebuilt),
+    },
   };
 }

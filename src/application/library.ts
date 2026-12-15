@@ -19,12 +19,28 @@ export type StoredRevision = Readonly<{
   document: WorkflowDocument;
   graph: CompiledGraph;
 }>;
+/** A stored revision whose document no longer decodes or compiles, kept exactly as it was read. */
+export type QuarantinedRevision = Readonly<{
+  workflowId: string;
+  revision: number;
+  parent: number | null;
+  name: string;
+  executionDigest: string;
+  document: unknown;
+}>;
+export type RevisionKey = Readonly<{ workflowId: string; revision: number }>;
 export type LibraryIndex = Readonly<{
   version: number;
   entries: readonly LibraryEntry[];
   revisions: readonly StoredRevision[];
-  /** Workflow ids whose current revision no longer recompiles to its stored digest. */
+  /** Rows that cannot be rebuilt, written back unchanged so no write deletes them. */
+  quarantined?: readonly QuarantinedRevision[];
+  /** Revisions that do not recompile to their stored digest, current or older. */
+  broken?: readonly RevisionKey[];
+  /** Workflow ids whose current revision is broken, so it cannot run. */
   damaged?: readonly string[];
+  /** True when the index was read from its backup because the main file would not decode. */
+  recovered?: boolean;
 }>;
 export type LibraryStore = Readonly<{
   read: (projectId: string) => Promise<LibraryIndex>;
@@ -86,6 +102,7 @@ async function mutate(
       await deps.store.replace(projectId, index.version, {
         ...next,
         version: index.version + 1,
+        quarantined: next.quarantined ?? index.quarantined,
       })
     )
       return result;
@@ -103,7 +120,7 @@ function current(index: LibraryIndex, entry: LibraryEntry) {
   );
 }
 
-function damaged(reason: string, path: string): Decision {
+function damaged(path: string): Decision {
   return refuse("invalid", { diagnostics: [issue("damaged-revision", path)] });
 }
 
@@ -201,7 +218,7 @@ export function duplicateWorkflow(
     const source = index.entries.find((e) => e.workflowId === sourceId);
     if (!source) return refuse("not-found");
     const stored = current(index, source);
-    if (!stored) return damaged("The current revision is missing.", "/entries");
+    if (!stored) return damaged("/entries");
     return addWorkflow(index, deps, { workflowId, name, document: stored.document });
   });
 }
@@ -318,6 +335,9 @@ export async function readRevision(
   revision: number,
 ) {
   const index = await deps.store.read(ctx.projectId);
-  if ((index.damaged ?? []).includes(workflowId)) return undefined;
+  const broken = (index.broken ?? []).some(
+    (key) => key.workflowId === workflowId && key.revision === revision,
+  );
+  if (broken) return undefined;
   return index.revisions.find((r) => r.workflowId === workflowId && r.revision === revision);
 }
