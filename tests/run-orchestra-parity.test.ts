@@ -121,14 +121,23 @@ type Legacy = { stopped?: string; head?: string; reviews?: number; bugs?: number
 function runLegacy(
   script: Script,
   answers: unknown[],
-  extras: { contains?: boolean; minutesPerTick?: number } = {},
+  extras: {
+    contains?: boolean;
+    minutesPerTick?: number;
+    tip?: (head: string, calls: number) => string;
+  } = {},
 ): Legacy {
   const harness = fake(script, answers);
   let tips = 0;
   const host = {
     read: () => ({ project: "p1", request: "Add a greeting", requirements: "R1 greet" }),
-    commit: (_root: string, ref: string) =>
-      ref.startsWith("refs/heads/") ? harness.last.head || "b0" : "b0",
+    commit: (_root: string, ref: string) => {
+      if (!ref.startsWith("refs/heads/")) return "b0";
+      const head = harness.last.head || "b0";
+      if (!extras.tip) return head;
+      tips += 1;
+      return extras.tip(head, tips);
+    },
     contains: () => extras.contains ?? true,
     now: () => (tips += (extras.minutesPerTick ?? 0) * 60_000),
   };
@@ -149,6 +158,7 @@ function runLegacy(
 function remap(script: Script): Script {
   return Object.fromEntries(
     Object.entries(script).map(([key, value]) => {
+      if (value instanceof Error) return ["n-" + key, value] as const;
       const entry = { ...(value as Record<string, unknown>) };
       if (entry.branch === branch) entry.branch = "orchestra/run-1";
       return ["n-" + key, entry] as const;
@@ -161,7 +171,11 @@ type Fresh = { stopped?: string; head?: string; fixes?: number };
 function runFresh(
   script: Script,
   answers: unknown[],
-  extras: { contains?: boolean; minutesPerTick?: number } = {},
+  extras: {
+    contains?: boolean;
+    minutesPerTick?: number;
+    tip?: (head: string, calls: number) => string;
+  } = {},
 ): Fresh {
   const run = startOrchestra(remap(script), answers, {
     payload: { requirements: "R1 greet" },
@@ -495,6 +509,47 @@ test("parity: the run clock stops both engines", () => {
   const legacy = runLegacy(script, answers(), { minutesPerTick: 60 });
   const fresh = runFresh(script, answers(), { minutesPerTick: 60 });
   same(legacy, fresh, "run clock");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: a report about an older commit is retried and then published", () => {
+  const script = {
+    ...clean(),
+    "report-1": { head: "old", report: "# Old" },
+    "report-1-try2": { head: "c1", report: "# Done" },
+  };
+  const legacy = runLegacy(script, [pick("approve")], {});
+  const fresh = runFresh(script, [pick("approve")], {});
+  same(legacy, fresh, "report retry");
+  assert.equal(legacy.head, "c1");
+});
+
+test("parity: only an app answer can retry a failed step", () => {
+  const script = { ...clean(), "implement-1": Error("tool crashed") };
+  const answers = () => [pick("approve"), { value: { choice: "retry" } }, stop];
+  const legacy = runLegacy(script, answers(), {});
+  const fresh = runFresh(script, answers(), {});
+  same(legacy, fresh, "tool retry");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: a partial decision list is retried and then stops", () => {
+  const partial = {
+    head: "c1",
+    decisions: ["functional:BUG-1"].map((id) => ({ id, verdict: "inconclusive", rationale: "r" })),
+  };
+  const script = {
+    ...build(1, "c1"),
+    ...testers(1, "c1", [bug]),
+    "validate-1": partial,
+    "validate-1-try2": partial,
+  };
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers(), {});
+  const fresh = runFresh(script, answers(), {});
+  same(legacy, fresh, "partial decisions");
   assert.ok(legacy.stopped);
   assert.ok(fresh.stopped);
 });
