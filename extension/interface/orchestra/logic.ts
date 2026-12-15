@@ -173,6 +173,17 @@ export type SnapshotOrchestration = Readonly<{
   starter: boolean;
   approval: "always" | "follow-thread";
   agents: readonly SnapshotAgent[];
+  route?: readonly SnapshotNode[];
+  limits?: Readonly<Record<string, number>>;
+  budgets?: Readonly<Record<string, number>>;
+  updatedAt?: string;
+}>;
+export type SnapshotNode = Readonly<{
+  node: string;
+  label: string;
+  kind: string;
+  agents: readonly string[];
+  edges: readonly { outcome: string; to: string; repeat?: string; limit?: number }[];
 }>;
 export type Snapshot = Readonly<{ schema: 1; orchestrations: readonly SnapshotOrchestration[] }>;
 
@@ -217,6 +228,10 @@ function orchestration(value: unknown): SnapshotOrchestration | undefined {
     starter: value.starter === true,
     approval: value.approval,
     agents,
+    route: Array.isArray(value.route) ? (value.route as SnapshotNode[]) : [],
+    limits: isRecord(value.limits) ? (value.limits as Record<string, number>) : {},
+    budgets: isRecord(value.budgets) ? (value.budgets as Record<string, number>) : {},
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : undefined,
   };
 }
 
@@ -472,4 +487,54 @@ export function orchestraSlash(command: string, context: SlashContext): boolean 
   context.applyPromptReplacement(0, context.prompt.length, text);
   context.setComposerHighlightedItemId(null);
   return true;
+}
+
+export function visibleOrchestrations(snapshot: Snapshot | null) {
+  return (snapshot?.orchestrations ?? []).filter((item) => !item.archived && !item.damaged);
+}
+
+export function defaultStatus(snapshot: Snapshot | null, savedId: string | null) {
+  const starter = snapshot?.orchestrations.find((item) => item.starter) ?? null;
+  const chosen = findOrchestration(snapshot, savedId);
+  if (chosen && !chosen.archived && !chosen.damaged) return { ok: true, chosen, starter };
+  if (savedId === null) return { ok: true, chosen: starter, starter };
+  return { ok: false, chosen: starter, starter };
+}
+
+export function routeRows(orchestration: SnapshotOrchestration | null) {
+  const names = new Map((orchestration?.agents ?? []).map((agent) => [agent.role, agent.name]));
+  return (orchestration?.route ?? []).map((node) => ({
+    node: node.node,
+    label: node.label,
+    kind: node.kind,
+    agents: node.agents.map((role) => names.get(role) ?? role),
+    edges: node.edges.map((edge) => ({
+      outcome: edge.outcome,
+      to: edge.to,
+      repeat: edge.repeat,
+      limit: edge.limit,
+    })),
+  }));
+}
+
+export function limitsRows(orchestration: SnapshotOrchestration | null) {
+  const rows: { key: string; kind: "limit" | "budget"; value: number }[] = [];
+  for (const [key, value] of Object.entries(orchestration?.limits ?? {}))
+    rows.push({ key, kind: "limit", value });
+  for (const [key, value] of Object.entries(orchestration?.budgets ?? {}))
+    rows.push({ key, kind: "budget", value });
+  return rows.sort((left, right) => left.key.localeCompare(right.key));
+}
+
+export function historyOf(runs: readonly Run[], orchestrationId: string, revision?: number) {
+  const idTag = "orchestration:" + orchestrationId;
+  return runs
+    .filter((run) => run.tags.includes(idTag))
+    .filter((run) => revision === undefined || run.tags.includes("revision:" + revision))
+    .slice()
+    .sort((left, right) => (left.startedAt < right.startedAt ? 1 : -1));
+}
+
+export function editCommand(orchestrationId: string) {
+  return "/edit-orch " + orchestrationId;
 }

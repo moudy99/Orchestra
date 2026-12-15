@@ -16,6 +16,12 @@ export {
 } from "./state";
 export {
   autoApproval,
+  defaultStatus,
+  editCommand,
+  historyOf,
+  limitsRows,
+  routeRows,
+  visibleOrchestrations,
   orchestraBeforeSend,
   orchestraSlash,
   buildCall,
