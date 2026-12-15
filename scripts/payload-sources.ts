@@ -48,6 +48,7 @@ export const sources: Readonly<Record<string, string>> = {
   "bin/orchestra-lib.cjs": "dist/bin/orchestra-lib.cjs",
   "orchestra-lib.cmd": "extension/orchestra-lib.cmd",
   "entry.md": "extension/entry.md",
+  "call.md": "extension/call.md",
   "start.cmd": "extension/start.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/OrchestraButton.tsx": "extension/interface/OrchestraButton.tsx",

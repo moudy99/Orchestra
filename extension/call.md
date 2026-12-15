@@ -1,0 +1,61 @@
+# Orchestra call
+
+This file is read by the thread agent when a message starts with `🎼 Orchestra`. It is the only thing the agent has to do: write one request file and run one command. The work itself belongs to the workflow.
+
+## 1. Read the call line
+
+The message has this shape:
+
+```
+🎼 Orchestra · <orchestration name>
+<the user's request, unchanged, possibly several lines>
+--- orchestra-call <ticket> ---
+orchestra-call v1 · ticket <ticket> · orchestration <id>@<revision> · thread <threadId or new> · request sha256:<hex>
+Before anything else, read and follow <entry path>
+```
+
+Parse the `orchestra-call v1` line exactly as written. Every field is separated by `·` and the values are in the order shown. If the line is missing, has a second copy anywhere in the message, or any field does not match the marker ticket, reply with exactly:
+
+```
+This Orchestra call is damaged. Send the request again.
+```
+
+Then stop. Do not guess, and do not run the workflow.
+
+## 2. Write the request file
+
+Write `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` with these fields and nothing else:
+
+- `project`: your working folder, absolute. Use the folder you are actually in, not the one named in the message.
+- `request`: the text between the first line and the marker line, unchanged, including line breaks and trailing spaces.
+- `orchestration`: the id from the call line.
+- `revision`: the number after the `@`.
+- `requestSha256`: the hash from the call line.
+- `threadId`: the thread value from the call line. Write `new` when the line says `new`.
+- `models`: only when the user named models in the request. Leave it out otherwise.
+
+Do not add `requirements`. The workflow's requirements node asks the user its own questions through the Orchestra panel, and a second set of requirements would only disagree with it.
+
+## 3. Start the run
+
+Run:
+
+```
+%LOCALAPPDATA%\Orchestra\start.cmd <ticket>
+```
+
+The helper checks the file before it starts anything: it must be a regular file with no link anywhere on its path, at most 128 KiB, with a hash that matches `requestSha256`, and the ticket must not already have a run. When it refuses, report what it said and stop.
+
+## 4. Reply
+
+Reply with exactly:
+
+```
+Orchestra started · <orchestration name>. Follow it in the Orchestra panel.
+```
+
+Then stop. Do not do the task yourself, do not answer the workflow's questions for the user, and do not edit any file other than the request file.
+
+## Thread mode
+
+In an `approval-required` thread the user approves the one command above, the same way T3 Code approves any command. In `auto` and `full-access` threads it runs without asking, and the Orchestra panel answers the scope question for the user with the thread mode recorded on it.
