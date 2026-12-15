@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   agentLabel,
+  agentSteps,
   agentWaits,
+  runActivity,
   autoApproval,
   buildCall,
   currentNode,
@@ -432,7 +434,7 @@ test("runModels reads the models a run used: its per-agent pick, then its slot",
     reviewer: { instanceId: "glm", model: "glm-5" },
     tester: null,
   });
-  assert.equal(runModels(intake, null), undefined);
+  assert.equal(runModels({}, null), undefined);
 });
 
 test("agents carry a person's name beside their role, starter defaults and edits included", () => {
@@ -592,4 +594,71 @@ test("the call carries the thread mode only when it is a known mode", () => {
   assert.doesNotMatch(buildCall({ ...base, runtimeMode: "root" }), /orchestra-mode/);
   assert.doesNotMatch(buildCall(base), /orchestra-mode/);
   assert.equal(parseCall(buildCall({ ...base, runtimeMode: "full-access" })).ok, true);
+});
+
+test("the switch shows work while the run is live and waiting when anyone needs the user", () => {
+  const wait = { thread: "t", step: "n-backend-1", approval: true };
+  assert.equal(runActivity(null, []), null);
+  assert.equal(runActivity(detail(), []), "working");
+  assert.equal(runActivity(detail(), [wait]), "waiting");
+  assert.equal(runActivity(detail({ questions: [{ id: "q", title: "Scope?" }] }), []), "waiting");
+  const done = detail({ run: { id: "r", workflow: "o", state: "completed", tags: [] } });
+  assert.equal(runActivity(done, [wait]), null);
+});
+
+test("a run whose stored document was cut short still shows the models picked for it", () => {
+  const intake = { models: { "role:reviewer": { instanceId: "codex", model: "gpt-6.2-sol" } } };
+  assert.deepEqual(runModels(intake, null), {
+    reviewer: { instanceId: "codex", model: "gpt-6.2-sol" },
+  });
+});
+
+test("the window lists only agent steps, named after their agent", () => {
+  const steps = [
+    { kind: "step", name: "intake" },
+    { kind: "agent", name: "n-backend-1" },
+    { kind: "step", name: "n-backend-1-git-after" },
+    { kind: "ask", name: "n-backend-1-paused" },
+    { kind: "agent", name: "n-backend-1-try2" },
+    { kind: "agent", name: "n-backend-2" },
+    { kind: "agent", name: "n-test-all-1-ux-alt1" },
+    { kind: "agent", name: "designer" },
+  ];
+  assert.deepEqual(
+    agentSteps(steps, team()).map((step) => step.name),
+    ["Ada", "Ada · try 2", "Ada · round 2", "UX · fallback 1", "designer"],
+  );
+});
+
+test("nobody is working once the run has ended", () => {
+  const ended = detail({ run: { id: "run-1", workflow: "o", state: "completed", tags: [] } });
+  assert.equal(currentNode(ended), null);
+  assert.equal(currentNode(detail()), "backend");
+});
+
+test("an agent on two stops is named with the stop, so its rows stay apart", () => {
+  const base = team();
+  assert.ok(base);
+  const shared = {
+    ...base,
+    route: [
+      ...base.route,
+      { node: "fix", label: "Fix", kind: "task", agents: ["implementer"], edges: [] },
+    ],
+  };
+  const steps = [
+    { kind: "agent", name: "n-backend-1" },
+    { kind: "agent", name: "n-fix-1" },
+    { kind: "agent", name: "n-fix-2" },
+    { kind: "agent", name: "n-test-all-1-ux" },
+  ];
+  assert.deepEqual(
+    agentSteps(steps, shared).map((step) => step.name),
+    ["Ada · Backend", "Ada · Fix", "Ada · Fix · round 2", "UX"],
+  );
+});
+
+test("a paused run waits for the user on the button", () => {
+  const paused = detail({ run: { id: "run-1", workflow: "o", state: "paused", tags: [] } });
+  assert.equal(runActivity(paused, []), "waiting");
 });

@@ -1,8 +1,9 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, WorkflowQuestion } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { UsersIcon } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { TimelineSystemDivider } from "~/components/chat/TimelineSystemDivider";
+import { WorkflowQuestionCard } from "~/components/workflows/WorkflowRunFeed";
 import { useThreadShell, useThreadShells } from "~/state/entities";
 import { AgentApproval } from "./AgentApproval";
 import {
@@ -15,7 +16,6 @@ import {
   type ThreadEntry,
 } from "./logic";
 import { ModelBadge } from "./ModelBadge";
-import { OrchestraWindow } from "./OrchestraWindow";
 import { useLibrary, useThreadOrchestration } from "./state";
 import { useAutoApproval, useThreadRun } from "./useThreadRun";
 
@@ -50,10 +50,9 @@ function CallNotices(props: { environmentId: EnvironmentId; threadId: ThreadId; 
   const ref = useMemo(() => ({ environmentId, threadId }), [environmentId, threadId]);
   const runtimeMode = useThreadShell(ref)?.runtimeMode ?? "approval-required";
   const library = useLibrary(null);
-  const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const shells = useThreadShells();
-  const { run, detail } = useThreadRun(environmentId, threadId, entry);
+  const { run, questions, detail } = useThreadRun(environmentId, threadId, entry);
   const onApproved = useCallback(
     (mode: string) =>
       setStored((current) => (current === null ? null : { ...current, approved: mode })),
@@ -64,59 +63,63 @@ function CallNotices(props: { environmentId: EnvironmentId; threadId: ThreadId; 
   const orchestration = findOrchestration(library.snapshot, entry.orchestration);
   const waits = agentWaits(shells, environmentId, run?.runId ?? null);
   const notices = noticesOf(detail, orchestration, latest?.approved, entry.models, waits);
-  const openThread = (thread: string) =>
-    void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId: thread } });
-  const divider = (notice: Notice) => (
-    <NoticeDivider
-      key={notice.key}
-      environmentId={environmentId}
-      notice={notice}
-      onOpen={openThread}
-      onAnswer={() => setOpen(true)}
-    />
-  );
+  const openThread = (thread: string, environment: string = environmentId) =>
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: environment, threadId: thread },
+    });
   return (
     <div className="flex flex-col">
-      {notices.map((notice) =>
-        notice.approval && notice.thread !== undefined ? (
-          <AgentApproval
-            key={notice.key}
-            environmentId={environmentId}
-            thread={notice.thread}
-            label={notice.label}
-            onOpen={openThread}
-            fallback={divider(notice)}
-          />
-        ) : (
-          divider(notice)
-        ),
-      )}
-      <OrchestraWindow
-        open={open}
-        onOpenChange={setOpen}
-        environmentId={environmentId}
-        snapshot={library.snapshot}
-        tab="runs"
-        thread={run === null ? null : { runId: run.runId }}
-      />
+      {notices.map((notice) => (
+        <NoticeRow
+          key={notice.key}
+          environmentId={environmentId}
+          notice={notice}
+          question={questions.find((item) => "question-" + item.name === notice.key)}
+          onOpen={openThread}
+        />
+      ))}
     </div>
   );
 }
 
-function actionOf(notice: Notice, onOpen: (thread: string) => void, onAnswer: () => void) {
-  const thread = notice.thread;
-  if (thread !== undefined) return { actionLabel: "Open", onAction: () => onOpen(thread) };
-  return notice.tone === "waiting" ? { actionLabel: "Answer", onAction: onAnswer } : {};
+function NoticeRow(props: {
+  environmentId: EnvironmentId;
+  notice: Notice;
+  question: WorkflowQuestion | undefined;
+  onOpen: (thread: string, environment?: string) => void;
+}) {
+  const { environmentId, notice, question, onOpen } = props;
+  const divider = <NoticeDivider environmentId={environmentId} notice={notice} onOpen={onOpen} />;
+  if (question !== undefined)
+    return (
+      <div className="my-2 max-w-3xl">
+        <WorkflowQuestionCard
+          environmentId={environmentId}
+          question={question}
+          onOpenThread={(target) => onOpen(target.threadId, target.environmentId ?? undefined)}
+        />
+      </div>
+    );
+  if (!notice.approval || notice.thread === undefined) return divider;
+  return (
+    <AgentApproval
+      environmentId={environmentId}
+      thread={notice.thread}
+      label={notice.label}
+      onOpen={onOpen}
+      fallback={divider}
+    />
+  );
 }
 
 function NoticeDivider(props: {
   environmentId: EnvironmentId;
   notice: Notice;
   onOpen: (thread: string) => void;
-  onAnswer: () => void;
 }) {
   const { notice } = props;
-  const action = actionOf(notice, props.onOpen, props.onAnswer);
+  const thread = notice.thread;
   return (
     <TimelineSystemDivider
       label={notice.label}
@@ -129,7 +132,9 @@ function NoticeDivider(props: {
           notice.detail || null
         )
       }
-      {...action}
+      {...(thread === undefined
+        ? {}
+        : { actionLabel: "Open", onAction: () => props.onOpen(thread) })}
     />
   );
 }
