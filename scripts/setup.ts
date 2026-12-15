@@ -182,8 +182,14 @@ async function addButton(places: Places, version: string) {
   return true;
 }
 
-function installRefused(reasons: readonly string[]) {
+function installRefused(reasons: readonly string[], items: readonly string[] = []) {
   fail("Nothing was activated. Reasons: " + reasons.join(", "));
+  if (reasons.includes("partial-layout"))
+    say(
+      "Orchestra's workflow files are incomplete: " +
+        items.join(", ") +
+        " is missing. Run uninstall, then install again.",
+    );
   if (reasons.includes("unsupported-host-pair"))
     say("This release supports only the T3 Code versions listed in its release notes.");
   if (reasons.includes("payload-mismatch"))
@@ -215,7 +221,7 @@ async function runInstall(places: Places, version: string) {
     () => install(installDeps(places), manifest, { signature: "valid", files }),
     (done) => (done.ok ? "Workflow registered, every file verified" : "Nothing was activated"),
   );
-  if (!result.ok) return installRefused(result.report.reasons);
+  if (!result.ok) return installRefused(result.report.reasons, result.report.items ?? []);
   say("Files: " + places.root);
   if (!orchestraLib(places, version, ["seed"]))
     warn("The orchestration library was not seeded. Run orchestra-lib seed later.");

@@ -45,6 +45,8 @@ export const sources: Readonly<Record<string, string>> = {
   "lib/domain/team.js": "dist/src/domain/team.js",
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
+  "bin/orchestra-lib.cjs": "dist/bin/orchestra-lib.cjs",
+  "orchestra-lib.cmd": "extension/orchestra-lib.cmd",
   "entry.md": "extension/entry.md",
   "start.cmd": "extension/start.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
