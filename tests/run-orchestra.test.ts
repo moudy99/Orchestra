@@ -90,7 +90,7 @@ test("an approval without an app answer is held, not accepted", () => {
   assert.match(String(run.stopped), /approval must be given by the user/);
 });
 
-test("read-only agents fail safe to approval-required until S3 is recorded", () => {
+test("read-only agents fail safe to approval-required when the thread mode is unknown", () => {
   assert.deepEqual(readOnlyModes, {});
   const run = start(fullRun, [approved()]);
   const reader = run.calls.find((call) => call.name.startsWith("n-review-1"));
@@ -98,6 +98,33 @@ test("read-only agents fail safe to approval-required until S3 is recorded", () 
   assert.equal(reader.options.runtimeMode, "approval-required");
   const writer = run.calls.find((call) => call.name.startsWith("n-implement-1"));
   assert.equal("runtimeMode" in (writer?.options ?? {}), false);
+});
+
+test("read-only agents follow the thread mode, and a strict thread stays strict", () => {
+  for (const mode of ["full-access", "approval-required"]) {
+    const run = start(fullRun, [approved()], { payload: { runtimeMode: mode } });
+    const reader = run.calls.find((call) => call.name.startsWith("n-review-1"));
+    assert.equal(reader?.options.runtimeMode, mode);
+  }
+});
+
+test("a read-only agent that changes the project folder holds the run", () => {
+  let reads = 0;
+  const state = () => (++reads > 1 ? "changed" : "same");
+  const run = start(fullRun, [stop], { extras: { state } });
+  assert.match(String(run.stopped), /analyst may only read, but the project folder changed/);
+  assert.equal(run.calls.length, 1);
+});
+
+test("read-only agents pass the Git check when the folder is unchanged", () => {
+  const run = start(fullRun, [approved()], { extras: { state: () => "same" } });
+  assert.equal((run.result as { status: string }).status, "completed");
+  const checks = [...run.journal.keys()].filter((name) => name.includes("-git-"));
+  assert.ok(checks.includes("n-review-1-git-before") && checks.includes("n-review-1-git-after"));
+  assert.equal(
+    checks.some((name) => name.startsWith("n-implement")),
+    false,
+  );
 });
 
 function followed() {

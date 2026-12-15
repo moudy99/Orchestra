@@ -2,11 +2,12 @@ import { allWorkflowRunNodes, groupWorkflowRuns } from "@t3tools/client-runtime/
 import type { EnvironmentId, WorkflowQuestion, WorkflowRun } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, MessageSquareIcon, WorkflowIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { WorkflowRunFeed, WorkflowStateWord } from "~/components/workflows/WorkflowRunFeed";
 import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
 import { cn } from "~/lib/utils";
+import { useThreadShells } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -31,13 +32,25 @@ const stateDots: Readonly<Record<string, string>> = {
   completed: "bg-sky-500",
 };
 
-function rowOf(run: WorkflowRun): RunRow {
+type Titles = ReadonlyMap<string, string>;
+
+function titleOf(run: WorkflowRun, titles: Titles) {
+  const key = run.subject?.key;
+  return (key === undefined ? undefined : titles.get(key)) || run.subject?.title || run.title;
+}
+
+function useThreadTitles(): Titles {
+  const shells = useThreadShells();
+  return useMemo(() => new Map(shells.map((shell) => [shell.id, shell.title])), [shells]);
+}
+
+function rowOf(run: WorkflowRun, titles: Titles): RunRow {
   return {
     id: run.runId,
     workflow: run.workflow,
     tags: run.tags ?? [],
     status: run.status,
-    title: run.subject?.title || run.title,
+    title: titleOf(run, titles),
     thread: run.subject?.key ?? null,
     startedAt: run.startedAt,
     endedAt: run.endedAt,
@@ -57,13 +70,16 @@ export function OrchestraRuns(props: {
       : null,
   );
   const [picked, setPicked] = useState(props.thread?.runId ?? null);
+  const titles = useThreadTitles();
   if (!reachable)
     return (
       <p className="p-6 text-sm text-muted-foreground">
         Turn on Settings › Labs › Workflows to see Orchestra runs.
       </p>
     );
-  const runs = (live.data?.runs ?? []).filter((run) => run.parentRunId === null).map(rowOf);
+  const runs = (live.data?.runs ?? [])
+    .filter((run) => run.parentRunId === null)
+    .map((run) => rowOf(run, titles));
   const groups = groupRuns(runs, props.snapshot);
   const shown = picked ?? groups.find((group) => group.runs.length > 0)?.runs[0]?.id ?? null;
   return (
@@ -209,6 +225,7 @@ function RunHeader(props: {
   onLeave: () => void;
 }) {
   const navigate = useNavigate();
+  const titles = useThreadTitles();
   const thread = props.run.subject?.key;
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card px-3 py-2">
@@ -218,7 +235,7 @@ function RunHeader(props: {
           {props.state}
         </span>
         <span className="truncate text-xs text-muted-foreground">
-          {(props.run.subject?.title || props.run.title) +
+          {titleOf(props.run, titles) +
             " · started " +
             new Date(props.run.startedAt).toLocaleString()}
         </span>

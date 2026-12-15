@@ -46,14 +46,14 @@ function stateOf(step: WorkflowStep): Step["state"] {
 function stepOf(step: WorkflowStep): Step {
   const state = stateOf(step);
   const outcome = text(record(step.result)?.["outcome"]) ?? step.said ?? step.detail;
-  return outcome === null
-    ? { id: step.name, label: step.name, state }
-    : {
-        id: step.name,
-        label: step.name,
-        state,
-        outcome,
-      };
+  const local = step.kind === "agent" && step.threadId !== null && step.environmentId === null;
+  return {
+    id: step.name,
+    label: step.name,
+    state,
+    ...(outcome === null ? {} : { outcome }),
+    ...(local && step.threadId !== null ? { thread: step.threadId } : {}),
+  };
 }
 
 function intakeOf(steps: readonly WorkflowStep[]) {

@@ -297,18 +297,27 @@ export function* consult(
     ]),
     returns: spec.returns,
   };
-  const tried = yield* callAgent(ctx, {
-    name: label(ctx, node),
-    node,
-    role: assignment.role,
-    options,
-  });
+  const name = label(ctx, node);
+  const guarded = role.permission === "read-only" && ctx.host.state !== undefined;
+  const before = guarded ? yield* fingerprint(ctx, name + "-git-before") : "";
+  const tried = yield* callAgent(ctx, { name, node, role: assignment.role, options });
+  if (guarded && (yield* fingerprint(ctx, name + "-git-after")) !== before)
+    throw new Held(
+      assignment.role +
+        " may only read, but the project folder changed while it ran. Changes by anyone count: keep or revert them, then choose Retry",
+    );
   if (tried.outcome === "failed") {
     if (writes(ctx, node) && tried.thread) memo.threads[assignment.role] = tried.thread;
     throw new Held(assignment.role + " failed: " + tried.reason);
   }
   if (spec.keep) memo.threads[assignment.role] = tried.thread;
   return tried.value;
+}
+
+function* fingerprint(ctx: KindCtx, name: string): Flow<string> {
+  const { rt, payload, host } = ctx;
+  const look = rt.Effect.sync(() => host.state?.(payload.project) ?? "");
+  return String(yield* rt.T3.step(name, { returns: rt.Schema.String }, look));
 }
 
 export function* resolved(ctx: KindCtx, name: string, ref: string): Flow<string> {

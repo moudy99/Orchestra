@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   agentLabel,
+  agentWaits,
   autoApproval,
   buildCall,
   currentNode,
@@ -115,9 +116,9 @@ test("shouldStart is true only for a first, plain, enabled send", () => {
   assert.equal(shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: null }), true);
 });
 
-test("pickRun takes the newest orchestra run, then a ticket tag", () => {
+test("pickRun takes the run of the ticket, else the newest orchestra run", () => {
   const runs = [
-    { id: "a", workflow: "orchestra", startedAt: "2026-01-01T00:00:00Z", tags: [] },
+    { id: "a", workflow: "orchestra", startedAt: "2026-01-01T00:00:00Z", tags: ["ticket:t0"] },
     { id: "b", workflow: "orchestra", startedAt: "2026-01-02T00:00:00Z", tags: [] },
     { id: "c", workflow: "orchestra-save", startedAt: "2026-01-03T00:00:00Z", tags: [] },
   ];
@@ -128,6 +129,8 @@ test("pickRun takes the newest orchestra run, then a ticket tag", () => {
     "d",
   );
   assert.equal(pickRun([], "t1")?.id, undefined);
+  assert.equal(pickRun(runs, "t0")?.id, "a");
+  assert.equal(pickRun(runs, "t9"), null);
 });
 
 test("snapshotSchema accepts a good snapshot and rejects bad ones", () => {
@@ -488,4 +491,105 @@ test("agents carry a person's name beside their role, starter defaults and edits
   });
   assert.equal(agentLabel(withNames(odd, {})!.orchestrations[0]!.agents[0]!), "L");
   assert.equal(renamed({}, "x", "y", "A\u202Eb").x?.y, "Ab");
+});
+
+const gpt = { instanceId: "codex", model: "gpt-5" };
+const team = () =>
+  snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "team",
+        name: "Team",
+        revision: 1,
+        approval: "always",
+        agents: [
+          { role: "implementer", name: "Ada", permission: "writes-code", model: gpt },
+          { role: "functional", name: "Functional", permission: "isolated-test", model: gpt },
+          { role: "ux", name: "UX", permission: "isolated-test", model: gpt },
+        ],
+        route: [
+          { node: "backend", label: "Backend", agents: ["implementer"] },
+          { node: "test-all", label: "Tests", agents: ["functional", "ux"] },
+        ],
+      },
+    ],
+  })?.orchestrations[0] ?? null;
+
+test("agentWaits keeps only this run's agent threads that wait for the user", () => {
+  const shell = (id: string, runId: string | null, approvals: boolean, input = false) => ({
+    id,
+    environmentId: "env",
+    workflowRun: runId === null ? null : { runId, step: "n-backend-1" },
+    hasPendingApprovals: approvals,
+    hasPendingUserInput: input,
+  });
+  const shells = [
+    shell("a", "run-1", true),
+    shell("b", "run-1", false, true),
+    shell("c", "run-1", false),
+    shell("d", "run-2", true),
+    shell("e", null, true),
+    { ...shell("f", "run-1", true), environmentId: "other" },
+  ];
+  assert.deepEqual(agentWaits(shells, "env", "run-1"), [
+    { thread: "a", step: "n-backend-1", approval: true },
+    { thread: "b", step: "n-backend-1", approval: false },
+  ]);
+  assert.deepEqual(agentWaits(shells, "env", null), []);
+});
+
+test("a waiting agent is named in the main thread and links to its own thread", () => {
+  const waits = [
+    { thread: "t1", step: "n-backend-1-try2", approval: true },
+    { thread: "t2", step: "n-test-all-1-try2-ux-alt1", approval: false },
+  ];
+  const notices = noticesOf(detail(), team(), undefined, undefined, waits);
+  const asking = notices.filter((notice) => notice.thread !== undefined);
+  assert.deepEqual(
+    asking.map((notice) => [notice.label, notice.thread, notice.approval, notice.tone]),
+    [
+      ["Ada needs your approval", "t1", true, "waiting"],
+      ["UX has a question for you", "t2", false, "waiting"],
+    ],
+  );
+  const finished = detail({ run: { id: "run-1", workflow: "o", state: "completed", tags: [] } });
+  assert.equal(
+    noticesOf(finished, team(), undefined, undefined, waits).some((notice) => notice.thread),
+    false,
+  );
+});
+
+test("a retried step is announced once, and a stopped run links to the failed agent", () => {
+  const notices = noticesOf(
+    detail({
+      run: { id: "r", workflow: "o", state: "stopped", reason: "Stopped at backend", tags: [] },
+      steps: [
+        { id: "n-backend-1", label: "Backend", state: "failed", thread: "agent-1" },
+        { id: "n-backend-1-paused", label: "paused", state: "done" },
+        { id: "n-backend-1-try2", label: "Backend", state: "failed", thread: "agent-2" },
+      ],
+    }),
+    team(),
+  );
+  assert.equal(notices.filter((notice) => notice.label === "Now Ada started").length, 1);
+  const final = notices.at(-1);
+  assert.equal(final?.tone, "stopped");
+  assert.equal(final?.thread, "agent-2");
+});
+
+test("the call carries the thread mode only when it is a known mode", () => {
+  const base = {
+    orchestration: "team",
+    revision: 1,
+    name: "Team",
+    thread: "new",
+    request: "Do it",
+    ticket: "orchestra-20261215-1200-abcd",
+    entry,
+  };
+  assert.match(buildCall({ ...base, runtimeMode: "auto" }), /\norchestra-mode v1 · auto\n/);
+  assert.doesNotMatch(buildCall({ ...base, runtimeMode: "root" }), /orchestra-mode/);
+  assert.doesNotMatch(buildCall(base), /orchestra-mode/);
+  assert.equal(parseCall(buildCall({ ...base, runtimeMode: "full-access" })).ok, true);
 });
