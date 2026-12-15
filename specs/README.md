@@ -60,3 +60,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [036-generic-engine](036-generic-engine/spec.md) · One generic engine that runs any compiled orchestration · 2.0 phase 3 · [Merged](036-generic-engine/progress.md)
 - [037-install-orchestrations](037-install-orchestrations/spec.md) · Install several orchestrations, seed the library and publish it · 2.0 phase 4 · [Merged](037-install-orchestrations/progress.md)
 - [038-composer-orchestra](038-composer-orchestra/spec.md) · Composer switch, first-send start, live panel and step notices · 2.0 phase 5 · [In progress](038-composer-orchestra/progress.md)
+- [039-settings-orchestra](039-settings-orchestra/spec.md) · Settings page: the list, details, the default and history · 2.0 phase 6 · Closed: the Orchestra window in 038 replaces it
+- [040-design-orchestrations](040-design-orchestrations/spec.md) · `/add-orch` and `/edit-orch`: design orchestrations through chat · 2.0 phase 7 · [In progress](040-design-orchestrations/progress.md)
