@@ -1,154 +1,183 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
+import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
+import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { AgentLineup } from "./AgentLineup";
-import { findOrchestration } from "./logic";
+import { currentNode, findOrchestration, type SnapshotOrchestration } from "./logic";
+import { OrchestraRunDialog } from "./OrchestraRunDialog";
 import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
   useThreadOrchestration,
 } from "./state";
-
-import type { SnapshotAgent, SnapshotOrchestration } from "./logic";
+import { useThreadRun } from "./useThreadRun";
 
 export type SwitchContext = Readonly<{
   environmentId: EnvironmentId;
   activeThreadId: string | null;
-  activeThread: unknown;
-  routeKind: string;
   draftId: string | null;
-  gitCwd: string | null;
 }>;
 
 export function OrchestraSwitch(props: { ctx: SwitchContext }) {
+  const { environmentId, activeThreadId, draftId } = props.ctx;
   const [enabled, setEnabled] = useOrchestraEnabled();
-  const [fallback, setFallback] = useDefaultOrchestration();
-  const [thread, setThread] = useThreadOrchestration(
-    props.ctx.environmentId,
-    props.ctx.activeThreadId ?? props.ctx.draftId,
-  );
+  const [fallback] = useDefaultOrchestration();
+  const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);
+  const { run, detail } = useThreadRun(environmentId, activeThreadId, thread);
+  const [dialog, setDialog] = useState(false);
+  const chosenId = thread?.orchestration ?? fallback;
+  const chosen = findOrchestration(library.snapshot, chosenId);
+  const missing = library.snapshot !== null && chosenId !== null && chosen === null;
+  const locked = thread?.startedAt !== undefined;
+  const options = (library.snapshot?.orchestrations ?? []).filter(
+    (item) => !item.archived && !item.damaged,
+  );
   const choose = (id: string) => {
-    setThread({
-      orchestration: id,
-      revision: findOrchestration(library.snapshot, id)?.revision ?? 1,
-    });
-    setFallback(id);
+    const picked = findOrchestration(library.snapshot, id);
+    if (picked) setThread({ orchestration: picked.id, revision: picked.revision });
   };
-  const chosen = findOrchestration(library.snapshot, thread?.orchestration ?? fallback);
-  const damaged =
-    thread?.orchestration !== undefined && thread?.orchestration !== null && chosen === null;
-  const locked = thread?.startedAt !== undefined && thread?.startedAt !== null;
-  const options = (library.snapshot?.orchestrations ?? []).filter((item) => !item.archived);
+  const label = enabled ? (chosen?.name ?? "Orchestra") : "Orchestra";
 
   return (
-    <Popover>
-      <SharedTooltipTrigger label={enabled ? "Orchestra is on" : "Orchestra is off"}>
-        <PopoverTrigger
-          render={
-            <ComposerControl
-              size="xs"
-              aria-pressed={enabled}
-              aria-label={enabled ? "Orchestra is on" : "Orchestra is off"}
-              className={enabled ? undefined : "opacity-64"}
+    <>
+      <Popover>
+        <SwitchTrigger enabled={enabled} label={label} />
+        <PopoverPopup width="lg" variant="panel">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <PopoverTitle className="text-sm font-medium">Orchestra</PopoverTitle>
+            <Switch
+              aria-label="Use Orchestra for new threads"
+              checked={enabled}
+              onCheckedChange={(value: boolean) => setEnabled(value)}
             />
-          }
-        >
-          <UsersIcon />
-          <span data-composer-control-label>
-            {enabled ? (chosen?.name ?? "Orchestra") : "Orchestra"}
-          </span>
-        </PopoverTrigger>
-      </SharedTooltipTrigger>
-      <OrchestraPanel
-        context={props.ctx}
-        enabled={enabled}
-        setEnabled={setEnabled}
-        chosenId={chosen?.id ?? ""}
-        choose={choose}
-        locked={locked}
-        damaged={damaged}
-        error={library.error}
-        options={options}
-        agents={chosen?.agents ?? []}
-        approval={chosen?.approval}
+          </div>
+          <SwitchWarnings error={library.error} missing={missing} />
+          <OrchestrationSelect
+            options={options}
+            value={chosen?.id ?? ""}
+            locked={locked}
+            onChange={choose}
+          />
+          <ChosenDetails
+            environmentId={environmentId}
+            chosen={chosen}
+            current={detail === null ? null : currentNode(detail)}
+          />
+          {run === null ? null : <RunLine status={run.status} onOpen={() => setDialog(true)} />}
+        </PopoverPopup>
+      </Popover>
+      <OrchestraRunDialog
+        open={dialog}
+        onOpenChange={setDialog}
+        environmentId={environmentId}
+        threadId={activeThreadId}
+        snapshot={library.snapshot}
+        entry={thread}
       />
-    </Popover>
+    </>
   );
 }
 
-function OrchestraPanel(props: {
-  context: SwitchContext;
-  enabled: boolean;
-  setEnabled: (value: boolean) => void;
-  chosenId: string;
-  choose: (id: string) => void;
-  locked: boolean;
-  damaged: boolean;
-  error: string | null;
+function OrchestrationSelect(props: {
   options: readonly SnapshotOrchestration[];
-  agents: readonly SnapshotAgent[];
-  approval: "always" | "follow-thread" | undefined;
+  value: string;
+  locked: boolean;
+  onChange: (id: string) => void;
 }) {
   return (
-    <PopoverPopup width="lg" variant="panel">
-      <div className="flex items-center justify-between gap-3 px-1">
-        <PopoverTitle className="text-sm font-medium">Orchestra</PopoverTitle>
-        <Switch
-          aria-label="Orchestra"
-          checked={props.enabled}
-          onCheckedChange={(value: boolean) => props.setEnabled(value)}
-        />
-      </div>
+    <label className="flex flex-col gap-1 px-1 pt-3 text-xs">
+      <span className="text-muted-foreground">
+        {props.locked ? "Orchestration in use" : "Orchestration for this thread"}
+      </span>
+      <select
+        className="rounded border border-border bg-background px-1.5 py-1 text-xs"
+        disabled={props.locked}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      >
+        {props.value === "" ? <option value="">Choose an orchestration</option> : null}
+        {props.options.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function SwitchTrigger(props: { enabled: boolean; label: string }) {
+  const { enabled, label } = props;
+  return (
+    <SharedTooltipTrigger
+      render={<span className="flex shrink-0" />}
+      label={enabled ? "Orchestra is on" : "Orchestra is off"}
+    >
+      <PopoverTrigger
+        render={
+          <ComposerControl
+            size="xs"
+            aria-pressed={enabled}
+            aria-label={enabled ? "Orchestra is on: " + label : "Orchestra is off"}
+            className={enabled ? undefined : "opacity-64"}
+          />
+        }
+      >
+        <UsersIcon />
+        <span data-composer-control-label>{label}</span>
+      </PopoverTrigger>
+    </SharedTooltipTrigger>
+  );
+}
+
+function SwitchWarnings(props: { error: string | null; missing: boolean }) {
+  return (
+    <>
       {props.error === null ? null : (
         <p className="px-1 pt-2 text-xs text-destructive">{props.error}</p>
       )}
-      {props.damaged ? (
+      {props.missing ? (
         <p className="px-1 pt-2 text-xs text-destructive">
-          The orchestration this thread chose is no longer in the library.
+          The chosen orchestration is no longer in the library. Choose another one.
         </p>
       ) : null}
-      <label className="flex flex-col gap-1 px-1 pt-3 text-xs">
-        <span className="opacity-70">Orchestration</span>
-        <select
-          className="rounded border border-border bg-background px-1.5 py-1 text-xs"
-          aria-label="Orchestration for this thread"
-          disabled={props.locked}
-          value={props.chosenId}
-          onChange={(event) => props.choose(event.target.value)}
-        >
-          {props.options.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <OrchestraPanelFooter
-        environmentId={props.context.environmentId}
-        agents={props.agents}
-        approval={props.approval}
-      />
-    </PopoverPopup>
+    </>
   );
 }
 
-function OrchestraPanelFooter(props: {
+function RunLine(props: { status: string; onOpen: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-1 pt-3">
+      <span className="text-xs text-muted-foreground">Run {props.status}</span>
+      <Button size="xs" variant="outline" onClick={props.onOpen}>
+        Open run
+      </Button>
+    </div>
+  );
+}
+
+function ChosenDetails(props: {
   environmentId: EnvironmentId;
-  agents: readonly SnapshotAgent[];
-  approval: "always" | "follow-thread" | undefined;
+  chosen: SnapshotOrchestration | null;
+  current: string | null;
 }) {
   return (
     <>
       <div className="px-1 pt-3">
-        <AgentLineup environmentId={props.environmentId} agents={props.agents} />
+        <AgentLineup
+          environmentId={props.environmentId}
+          agents={props.chosen?.agents ?? []}
+          currentNode={props.current}
+        />
       </div>
-      <p className="px-1 pt-3 text-xs opacity-70">
-        {props.approval === "follow-thread"
+      <p className="px-1 pt-3 text-xs text-muted-foreground">
+        {props.chosen?.approval === "follow-thread"
           ? "Approval is automatic in Auto or Full access threads"
           : "You approve the scope in the app"}
       </p>

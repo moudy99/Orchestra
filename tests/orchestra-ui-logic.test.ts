@@ -238,16 +238,11 @@ test("autoApproval answers once, only for the entry that started the run", () =>
       id: "run-1",
       workflow: "orchestra",
       state: "waiting",
-      tags: [
-        "ticket:t1",
-        "orchestration:full-team",
-        "revision:3",
-        "request:abc",
-        "project:C:\\work",
-      ],
+      tags: ["orchestra", "orch:full-team", "rev:3", "ticket:t1"],
     },
     steps: [],
     questions: [{ id: "q1", title: "Approve scope", policy: "follow-thread" }],
+    intake: { project: "c:/work/", requestSha256: "abc" },
   });
   assert.equal(autoApproval(started, waiting, "auto"), "q1");
   assert.equal(autoApproval(started, waiting, "full-access"), "q1");
@@ -265,4 +260,44 @@ test("autoApproval answers once, only for the entry that started the run", () =>
   const foreign = { ...waiting, run: { ...waiting.run, tags: ["ticket:t2"] } };
   assert.equal(autoApproval(started, foreign, "auto"), null);
   assert.equal(autoApproval(null, waiting, "auto"), null);
+  const otherRequest = { ...waiting, intake: { project: "C:\\work", requestSha256: "def" } };
+  assert.equal(autoApproval(started, otherRequest, "auto"), null);
+  const otherProject = { ...waiting, intake: { project: "D:\\work", requestSha256: "abc" } };
+  assert.equal(autoApproval(started, otherProject, "auto"), null);
+  const otherRevision = {
+    ...waiting,
+    run: { ...waiting.run, tags: ["orch:full-team", "rev:4", "ticket:t1"] },
+  };
+  assert.equal(autoApproval(started, otherRevision, "auto"), null);
+  const running = { ...waiting, run: { ...waiting.run, state: "running" } };
+  assert.equal(autoApproval(started, running, "auto"), null);
+  const unstarted: ThreadEntry = { orchestration: "full-team", revision: 3 };
+  assert.equal(autoApproval(unstarted, waiting, "auto"), null);
+});
+
+test("noticesOf reads retried steps, node ids with hyphens and an automatic approval", () => {
+  const notices = noticesOf(
+    detail({
+      steps: [
+        { id: "n-code-review-2-try2", label: "n-code-review-2-try2", state: "running" },
+        {
+          id: "n-code-review-1-done",
+          label: "n-code-review-1-done",
+          state: "done",
+          outcome: "fix",
+        },
+        { id: "intake", label: "intake", state: "done" },
+      ],
+    }),
+    null,
+    "auto",
+  );
+  assert.deepEqual(
+    notices.map((notice) => notice.label),
+    ["code-review is working…", "code-review completed", "Scope approved automatically"],
+  );
+  assert.equal(
+    currentNode(detail({ steps: [{ id: "n-code-review-3", label: "x", state: "running" }] })),
+    "code-review",
+  );
 });

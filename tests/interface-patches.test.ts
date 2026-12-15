@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -63,7 +71,11 @@ test("the real v0.1.16 checkout takes every patch, twice, when a checkout is pre
   const source = join(checkout, composer);
   if (!existsSync(source)) return t.skip("no T3 Code checkout to patch");
   const root = mkdtempSync(join(tmpdir(), "orchestra-patches-real-"));
-  cpSync(join(checkout, "apps"), join(root, "apps"), { recursive: true });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of new Set(patches.map((patch) => patch.file))) {
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    cpSync(join(checkout, file), join(root, file));
+  }
   applyPatches(root);
   applyPatches(root);
   for (const patch of patches)

@@ -4,8 +4,14 @@ import { digest, fromApp, label, stopped, type Handler, type Produced } from "./
 
 const threadModes = ["auto", "full-access"];
 
+function claimedMode(value: Answer["value"]) {
+  const raw = value as Readonly<{ threadMode?: unknown }>;
+  if (raw.threadMode !== undefined) return String(raw.threadMode);
+  return /^thread-mode:(\S+)$/.exec(value.reason ?? "")?.[1];
+}
+
 function markedMode(value: Answer["value"]) {
-  const mode = (value as Readonly<{ threadMode?: string }>).threadMode;
+  const mode = claimedMode(value);
   return mode && threadModes.includes(mode) ? mode : undefined;
 }
 
@@ -14,6 +20,16 @@ function approval(value: Answer["value"], policy: string, draft: string) {
   if (!mode) return JSON.stringify({ approvedBy: "person", revision: draft.slice(0, 8) });
   if (policy !== "follow-thread") return "";
   return JSON.stringify({ approvedBy: "thread-mode", mode, revision: draft.slice(0, 8) });
+}
+
+function approvalHold(answer: Answer, open: boolean, policy: string) {
+  if (open) return "the open questions must be answered before approval";
+  if (!fromApp(answer)) return "approval must be given by the user in the T3 Code app";
+  if (claimedMode(answer.value) === undefined) return undefined;
+  if (!markedMode(answer.value)) return "a thread-mode approval must name auto or full-access";
+  if (policy !== "follow-thread")
+    return "a thread-mode approval is refused under the always policy";
+  return undefined;
 }
 
 function scopeBody(requirements: string, open: readonly string[]) {
@@ -50,20 +66,12 @@ export function* human(ctx: Parameters<Handler>[0], node: string): Flow<Produced
   if (rt.Option.isNone(answer)) return stopped("confirmation timed out");
   const { choice, reason } = (answer as Answer).value;
   if (choice !== "approve" && choice !== "revise") return stopped("stopped by the user");
-  if (choice === "approve" && open)
-    return { hold: "the open questions must be answered before approval" };
-  if (choice === "approve" && !fromApp(answer))
-    return { hold: "approval must be given by the user in the T3 Code app" };
-  const raw = (answer as Answer).value as Readonly<{ threadMode?: unknown }>;
-  if (choice === "approve" && raw.threadMode !== undefined && !markedMode((answer as Answer).value))
-    return { hold: "a thread-mode approval must name auto or full-access" };
-  if (
-    choice === "approve" &&
-    markedMode((answer as Answer).value) &&
-    revision.policy.approval !== "follow-thread"
-  )
-    return { hold: "a thread-mode approval is refused under the always policy" };
-  memo.feedback = reason ?? "";
+  const hold =
+    choice === "approve"
+      ? approvalHold(answer as Answer, open, revision.policy.approval)
+      : undefined;
+  if (hold) return { hold };
+  memo.feedback = claimedMode((answer as Answer).value) === undefined ? (reason ?? "") : "";
   memo.approval =
     choice === "approve" ? approval((answer as Answer).value, revision.policy.approval, draft) : "";
   const outcome: Outcome = { node, outcome: choice, draft };

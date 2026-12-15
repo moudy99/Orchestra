@@ -50,6 +50,7 @@ export const sources: Readonly<Record<string, string>> = {
   "entry.md": "extension/entry.md",
   "call.md": "extension/call.md",
   "start.cmd": "extension/start.cmd",
+  "start-orchestra.cmd": "extension/start-orchestra.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/ModelBadge.tsx": "extension/interface/orchestra/ModelBadge.tsx",

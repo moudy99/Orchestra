@@ -7,6 +7,7 @@ import {
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 
 export function ChatComposer(props: { onToggleKeepFullHistory: () => void }) {
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   return (
     <form>
       <div>
@@ -20,15 +21,7 @@ export function ChatComposer(props: { onToggleKeepFullHistory: () => void }) {
     </form>
   );
 }
-// Trimmed from ChatComposer.tsx v0.1.16: the two anchors patches P3 and P4 sit on.
-function onSelectComposerItem(item: ComposerCommandItem) {
-  if (item.type === "slash-command") {
-    if (item.command === "side" || item.command === "btw") {
-      if (props.sideChatDisabledReason) return;
-    }
-  }
-}
-
+// Trimmed from ChatComposer.tsx v0.1.16: the anchor patch P3 sits on.
 function submitComposer(event: FormEvent) {
   const submission = submitComposerDraft({
     prompt: promptRef.current,

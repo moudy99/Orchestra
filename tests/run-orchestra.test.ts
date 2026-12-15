@@ -291,6 +291,20 @@ test("a request larger than 128 KiB is refused before any agent runs", () => {
   assert.match(String(run.stopped), /larger than 128 KiB/);
 });
 
+test("the app's thread-mode reason is the mark the interface can send", () => {
+  const reason = (text: string) => ({
+    value: { choice: "approve", answeredBySession: "session-1", reason: text },
+  });
+  const accepted = start(fullRun, [reason("thread-mode:full-access")], { library: followed() });
+  assert.equal((accepted.result as { status: string }).status, "completed");
+  const always = start(fullRun, [reason("thread-mode:auto"), stop]);
+  assert.match(String(always.stopped), /refused under the always policy/);
+  const wrong = start(fullRun, [reason("thread-mode:approval-required"), stop], {
+    library: followed(),
+  });
+  assert.match(String(wrong.stopped), /must name auto or full-access/);
+});
+
 test("a thread-mode mark that is not auto or full-access is held", () => {
   const marked = {
     value: { choice: "approve", answeredBySession: "session-1", threadMode: "auto-accept-edits" },

@@ -5,6 +5,7 @@ export { OrchestraRunDialog } from "./OrchestraRunDialog";
 export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
 export { useAutoApproval, useThreadRun } from "./useThreadRun";
+export { useOrchestraSend } from "./useOrchestraSend";
 export {
   defaultKey,
   enabledKey,

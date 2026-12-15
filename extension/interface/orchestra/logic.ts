@@ -65,27 +65,30 @@ export function parseCall(text: string): Parsed {
   const head = lines[0] ?? "";
   if (!head.startsWith("🎼 Orchestra · ")) return { ok: false, reason: "not a call" };
   const markers = lines.filter((line) => line.startsWith("--- orchestra-call "));
-  if (markers.length !== 1) return { ok: false, reason: "expected one call marker" };
-  const index = lines.indexOf(markers[0]);
-  const ticket = markers[0].slice("--- orchestra-call ".length, -" ---".length);
+  const [found] = markers;
+  if (markers.length !== 1 || found === undefined)
+    return { ok: false, reason: "expected one call marker" };
+  const index = lines.indexOf(found);
+  const ticket = found.slice("--- orchestra-call ".length, -" ---".length);
   if (!ticketRule.test(ticket)) return { ok: false, reason: "bad ticket" };
   const callLines = lines.filter((line) => line.startsWith("orchestra-call v1 · "));
   if (callLines.length !== 1) return { ok: false, reason: "expected one call line" };
-  const call = lines[index + 1] ?? "";
-  const parsed = callLine.exec(call);
-  if (!parsed) return { ok: false, reason: "bad call line" };
-  if (parsed[1] !== ticket) return { ok: false, reason: "ticket does not match its marker" };
+  const [, lineTicket, orchestration, revision, thread, hash] =
+    callLine.exec(lines[index + 1] ?? "") ?? [];
+  if (!lineTicket || !orchestration || !revision || !thread || !hash)
+    return { ok: false, reason: "bad call line" };
+  if (lineTicket !== ticket) return { ok: false, reason: "ticket does not match its marker" };
   const request = lines.slice(1, index).join("\n");
-  if (sha256(request) !== parsed[5]) return { ok: false, reason: "request hash does not match" };
+  if (sha256(request) !== hash) return { ok: false, reason: "request hash does not match" };
   return {
     ok: true,
     call: {
-      orchestration: parsed[2],
-      revision: Number(parsed[3]),
-      thread: parsed[4],
+      orchestration,
+      revision: Number(revision),
+      thread,
       ticket,
       request,
-      requestSha256: parsed[5],
+      requestSha256: hash,
     },
   };
 }
@@ -119,20 +122,28 @@ export function sha256(text: string) {
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
   ];
   const w = new Uint32Array(64);
+  const at = (array: ArrayLike<number>, index: number) => array[index] ?? 0;
   for (let block = 0; block < blocks; block++) {
     for (let i = 0; i < 16; i++) w[i] = view.getUint32(block * 64 + i * 4);
     for (let i = 16; i < 64; i++) {
-      const a = w[i - 15];
-      const b = w[i - 2];
+      const a = at(w, i - 15);
+      const b = at(w, i - 2);
       const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
       const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      w[i] = (at(w, i - 16) + s0 + at(w, i - 7) + s1) >>> 0;
     }
-    let [a, b, c, d, e, f, g, hh] = h;
+    let a = at(h, 0);
+    let b = at(h, 1);
+    let c = at(h, 2);
+    let d = at(h, 3);
+    let e = at(h, 4);
+    let f = at(h, 5);
+    let g = at(h, 6);
+    let hh = at(h, 7);
     for (let i = 0; i < 64; i++) {
       const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
       const ch = (e & f) ^ (~e & g);
-      const t1 = (hh + s1 + ch + k[i] + w[i]) >>> 0;
+      const t1 = (hh + s1 + ch + at(k, i) + at(w, i)) >>> 0;
       const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
       const maj = (a & b) ^ (a & c) ^ (b & c);
       const t2 = (s0 + maj) >>> 0;
@@ -145,14 +156,8 @@ export function sha256(text: string) {
       b = a;
       a = (t1 + t2) >>> 0;
     }
-    h[0] = (h[0] + a) >>> 0;
-    h[1] = (h[1] + b) >>> 0;
-    h[2] = (h[2] + c) >>> 0;
-    h[3] = (h[3] + d) >>> 0;
-    h[4] = (h[4] + e) >>> 0;
-    h[5] = (h[5] + f) >>> 0;
-    h[6] = (h[6] + g) >>> 0;
-    h[7] = (h[7] + hh) >>> 0;
+    const v = [a, b, c, d, e, f, g, hh];
+    for (let n = 0; n < 8; n++) h[n] = (at(h, n) + at(v, n)) >>> 0;
   }
   return h.map((value) => value.toString(16).padStart(8, "0")).join("");
 }
@@ -299,9 +304,15 @@ export type RunDetail = Readonly<{
   }>;
   steps: readonly Step[];
   questions: readonly Question[];
+  intake?: Readonly<{ project?: string; requestSha256?: string }>;
 }>;
 
 const doneStep = /^n-(.+)-(\d+)-done$/;
+const nodeStep = /^n-(.+)-(\d+)(?:-try\d+)?$/;
+
+function nodeOf(step: Step) {
+  return nodeStep.exec(step.id)?.[1] ?? step.label;
+}
 
 export type Notice = Readonly<{
   key: string;
@@ -311,67 +322,86 @@ export type Notice = Readonly<{
   tone: "info" | "working" | "waiting" | "done" | "stopped";
 }>;
 
-export function noticesOf(detail: RunDetail, snapshot: Snapshot | null): Notice[] {
+type Roster = Readonly<{ names: Map<string, string>; models: Map<string, Model | null> }>;
+
+function rosterOf(snapshot: Snapshot | null): Roster {
   const names = new Map<string, string>();
+  const models = new Map<string, Model | null>();
   for (const item of snapshot?.orchestrations ?? []) {
-    for (const person of item.agents) names.set(person.role, person.name);
+    for (const person of item.agents) {
+      names.set(person.role, person.name);
+      models.set(person.role, person.model);
+    }
   }
+  return { names, models };
+}
+
+function stepNotice(step: Step, roster: Roster): Notice | null {
+  const done = doneStep.exec(step.id)?.[1];
+  if (done !== undefined)
+    return {
+      key: step.id,
+      label: (roster.names.get(done) ?? done) + " completed",
+      detail: step.outcome ?? "done",
+      model: step.model ?? roster.models.get(done) ?? null,
+      tone: "done",
+    };
+  if (step.state !== "running" || !nodeStep.test(step.id)) return null;
+  const role = nodeOf(step);
+  return {
+    key: step.id,
+    label: (roster.names.get(role) ?? role) + " is working…",
+    detail: "",
+    model: step.model ?? roster.models.get(role) ?? null,
+    tone: "working",
+  };
+}
+
+function finalNotice(run: RunDetail["run"]): Notice | null {
+  if (run.state === "completed")
+    return { key: "final", label: "Orchestra finished · completed", detail: "", tone: "done" };
+  if (run.state !== "failed" && run.state !== "cancelled") return null;
+  return {
+    key: "final",
+    label: "Orchestra stopped · " + (run.reason ?? run.state),
+    detail: "",
+    tone: "stopped",
+  };
+}
+
+export function noticesOf(
+  detail: RunDetail,
+  snapshot: Snapshot | null,
+  approvedBy?: string,
+): Notice[] {
+  const roster = rosterOf(snapshot);
   const notices: Notice[] = [];
   for (const step of detail.steps) {
-    const match = doneStep.exec(step.id);
-    if (match) {
-      const role = match[1];
-      notices.push({
-        key: step.id,
-        label: (names.get(role) ?? role) + " completed",
-        detail: step.label + " · " + (step.outcome ?? "done"),
-        model: step.model ?? null,
-        tone: "done",
-      });
-      continue;
-    }
-    if (step.state === "running") {
-      const role = step.id.startsWith("n-") ? step.id.slice(2).split("-")[0] : step.label;
-      notices.push({
-        key: step.id,
-        label: (names.get(role) ?? role) + " is working…",
-        detail: step.label,
-        model: step.model ?? null,
-        tone: "working",
-      });
-    }
+    const notice = stepNotice(step, roster);
+    if (notice) notices.push(notice);
   }
-  const open = detail.questions.filter((question) => question.answered !== true);
-  for (const question of open) {
+  if (approvedBy !== undefined)
+    notices.push({
+      key: "approved",
+      label: "Scope approved automatically",
+      detail: "this thread runs in " + approvedBy,
+      tone: "info",
+    });
+  for (const question of detail.questions.filter((item) => item.answered !== true))
     notices.push({
       key: "question-" + question.id,
       label: "Orchestra needs you · " + question.title,
       detail: "Answer",
       tone: "waiting",
     });
-  }
-  if (detail.run.state === "completed") {
-    notices.push({
-      key: "final",
-      label: "Orchestra finished · completed",
-      detail: "",
-      tone: "done",
-    });
-  } else if (detail.run.state === "failed" || detail.run.state === "cancelled") {
-    notices.push({
-      key: "final",
-      label: "Orchestra stopped · " + (detail.run.reason ?? detail.run.state),
-      detail: "",
-      tone: "stopped",
-    });
-  }
+  const final = finalNotice(detail.run);
+  if (final) notices.push(final);
   return notices;
 }
 
 export function currentNode(detail: RunDetail) {
-  const running = detail.steps.find((step) => step.state === "running");
-  if (running)
-    return running.id.startsWith("n-") ? running.id.slice(2).split("-")[0] : running.label;
+  const running = detail.steps.find((step) => step.state === "running" && nodeStep.test(step.id));
+  if (running) return nodeOf(running);
   const waiting = detail.questions.find((question) => question.answered !== true);
   if (waiting) return null;
   const done = detail.steps.filter((step) => doneStep.test(step.id)).at(-1);
@@ -383,19 +413,25 @@ export function autoApproval(
   detail: RunDetail,
   threadMode: string,
 ): string | null {
-  if (!entry || entry.approved) return null;
+  if (!entry || entry.approved || !entry.ticket || !entry.requestSha256) return null;
   if (threadMode !== "auto" && threadMode !== "full-access") return null;
+  if (detail.run.state !== "waiting") return null;
   const open = detail.questions.filter((question) => question.answered !== true);
-  if (open.length !== 1) return null;
   const [question] = open;
+  if (open.length !== 1 || question === undefined) return null;
   if (question.policy !== "follow-thread") return null;
-  const tag = (name: string) => detail.run.tags.find((value) => value.startsWith(name + ":"));
-  if (entry.ticket && tag("ticket") !== "ticket:" + entry.ticket) return null;
-  if (tag("orchestration") !== "orchestration:" + entry.orchestration) return null;
-  if (tag("revision") !== "revision:" + entry.revision) return null;
-  if (entry.requestSha256 && tag("request") !== "request:" + entry.requestSha256) return null;
-  if (entry.project && tag("project") && tag("project") !== "project:" + entry.project) return null;
+  const tags = detail.run.tags;
+  if (!tags.includes("ticket:" + entry.ticket)) return null;
+  if (!tags.includes("orch:" + entry.orchestration)) return null;
+  if (!tags.includes("rev:" + entry.revision)) return null;
+  if (detail.intake?.requestSha256 !== entry.requestSha256) return null;
+  if (entry.project !== undefined && !samePath(detail.intake.project, entry.project)) return null;
   return question.id;
+}
+
+function samePath(left: string | undefined, right: string) {
+  const plain = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+  return left !== undefined && plain(left) === plain(right);
 }
 
 export type SendContext = Readonly<{
@@ -404,7 +440,7 @@ export type SendContext = Readonly<{
   applyPromptReplacementStable: (start: number, end: number, text: string) => void;
   environmentId: string;
   activeThreadId: string | null;
-  activeThread: { readonly latestUserMessageAt: string | null } | null;
+  activeThread: { readonly latestUserMessageAt: string | null } | null | undefined;
   routeKind: string;
   draftId: string | null;
   gitCwd: string | null;
@@ -445,10 +481,8 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     orchestration: orchestration.id,
     revision: orchestration.revision,
     ticket,
-    requestSha256: text
-      .slice(text.lastIndexOf("request sha256:") + "request sha256:".length)
-      .split("\n")[0],
-    project: context.gitCwd ?? undefined,
+    requestSha256: sha256(prompt),
+    ...(context.gitCwd === null ? {} : { project: context.gitCwd }),
     startedAt: context.now.toISOString(),
   });
   return "send";
