@@ -71,7 +71,13 @@ function repeatOf(repeats: readonly Repeat[], node: string, outcome: string) {
 
 function reportsHead(graph: Graph, node: string) {
   const report = policyOf(graph.revision.nodes[node].kind)?.report;
-  return report === "review" || report === "scores" || report === "test" || report === "bugs";
+  return (
+    report === "review" ||
+    report === "scores" ||
+    report === "test" ||
+    report === "bugs" ||
+    report === "final"
+  );
 }
 
 function advanceHead(graph: Graph, run: GraphRun, outcome: Outcome): GraphRun | Advance {
