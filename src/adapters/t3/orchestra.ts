@@ -277,7 +277,7 @@ export function defineOrchestra(rt: Runtime, host: OrchestraHost) {
       version: workflowVersion,
       payload: ticketSchema(rt),
       asks: {
-        scope: "Scope approval",
+        scope: "Open questions",
         evidence: "Bug evidence",
         paused: "Paused run",
       },

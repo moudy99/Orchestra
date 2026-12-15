@@ -95,7 +95,6 @@ type Shown = Readonly<{
     status?: string;
     providerInstanceId?: string | null;
     model?: string | null;
-    runtimeMode?: string | null;
     parentThreadId?: string | null;
     relationshipToParent?: string | null;
   }>;
@@ -129,7 +128,6 @@ function showThread(id: string): ThreadView | undefined {
     status: found.thread.status,
     providerInstanceId: found.thread.providerInstanceId ?? null,
     model: found.thread.model ?? null,
-    runtimeMode: found.thread.runtimeMode ?? null,
     parentThreadId: found.thread.parentThreadId ?? null,
     relationship: found.thread.relationshipToParent ?? null,
     task: messages.find((message) => message.role === "user")?.text ?? "",

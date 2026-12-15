@@ -91,12 +91,16 @@ export function delegate(journal: Journal, pending: Pending, ports: ConductPorts
 }
 
 export function question(pending: Pending): Ask {
-  const data = (pending.options.data ?? {}) as Readonly<{ body?: unknown }>;
+  const data = (pending.options.data ?? {}) as Readonly<{
+    body?: unknown;
+    openQuestions?: readonly string[];
+  }>;
   return {
     do: "ask",
     step: pending.name,
     title: String(pending.options.title ?? pending.name),
     body: typeof data.body === "string" ? data.body : "",
     choices: (pending.options.choices ?? []) as readonly Choice[],
+    ...(data.openQuestions?.length ? { questions: data.openQuestions } : {}),
   };
 }

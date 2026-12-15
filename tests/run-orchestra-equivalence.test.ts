@@ -3,7 +3,6 @@ import test from "node:test";
 import { start, stored } from "./support/orchestra.ts";
 import { edit, starter } from "./support/workflows.ts";
 
-const approved = { value: { choice: "approve", answeredBySession: "session-1" } };
 const stop = { value: { choice: "stop" }, answeredBySession: "session-1" };
 const first = "c".repeat(40);
 const second = "d".repeat(40);
@@ -36,7 +35,7 @@ test("a review correction runs the loop once and still finishes", () => {
     "n-validate-1": { head: second, decisions: [] },
     "n-report-1": { head: second, report: "Done." },
   };
-  const run = start(script, [approved]);
+  const run = start(script, []);
   assert.equal(run.stopped, undefined, run.stopped);
   const result = run.result as {
     status: string;
@@ -72,7 +71,7 @@ test("incomplete test coverage holds the step and stops when the second attempt 
     "n-test-1-try2-ux": { head: first, passedCoverage: true, summary: "n/a", bugs: [] },
     "n-test-1-try2-regression": { head: first, passedCoverage: true, summary: "ok", bugs: [] },
   };
-  const run = start(script, [approved, stop]);
+  const run = start(script, [stop]);
   assert.match(String(run.stopped), /incomplete test coverage: functional/);
 });
 
@@ -100,7 +99,7 @@ test("the review allowance stops a run that keeps correcting", () => {
       summary: "round " + round,
     };
   }
-  const run = start(script, [approved, stop]);
+  const run = start(script, [stop]);
   assert.match(String(run.stopped), /reviewFixes limit reached/);
 });
 
@@ -170,7 +169,7 @@ test("a custom four step route runs, and its task loop stops at the budget", () 
     "n-work-2": { outcome: "fix", summary: "second pass", findings: ["F1"] },
     "n-work-3": { outcome: "fix", summary: "third pass", findings: ["F1"] },
   };
-  const run = start(script, [approved, stop], { library: customRoute() });
+  const run = start(script, [stop], { library: customRoute() });
   assert.match(String(run.stopped), /polish limit reached/);
 });
 
@@ -180,7 +179,7 @@ test("the same custom route finishes when the task passes first time", () => {
     "n-work-1": { outcome: "done", summary: "all good", findings: [] },
     "n-report-1": { head: "b0", report: "Done." },
   };
-  const run = start(script, [approved], { library: customRoute() });
+  const run = start(script, [], { library: customRoute() });
   assert.equal(run.stopped, undefined, run.stopped);
   const result = run.result as { status: string; counters: Record<string, number> };
   assert.equal(result.status, "completed");
