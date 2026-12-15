@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -7,6 +15,7 @@ import { sha256 } from "../src/adapters/artifacts/store.ts";
 import { librarySnapshotSchema } from "../src/adapters/contracts/library.ts";
 import { runLibraryCommand, type CliEnv } from "../src/adapters/library/cli.ts";
 import { fileLibraryStore } from "../src/adapters/library/file-store.ts";
+import { libraryLock, lockAddress } from "../src/adapters/library/lock.ts";
 import { nodeFileIo } from "../src/adapters/library/node-io.ts";
 import { compareWithV1 } from "../src/adapters/migrate-team.ts";
 import { compileWorkflow } from "../src/application/compile-workflow.ts";
@@ -165,7 +174,7 @@ test("US4 a revision that no longer matches its digest is listed as damaged and 
   assert.equal(body(runnable).reason, "damaged");
 });
 
-test("US5 check names an uncounted return, a step with no exit and a missing approval gate", async () => {
+test("US5 check names an uncounted return, a step with no exit and an approval it cannot reach", async () => {
   const base = folder();
   const space = env(base);
   const loop = documentFile(
@@ -355,4 +364,359 @@ test("a bad invocation is a usage error and a refused check names every diagnost
   assert.equal(refused.code, 1);
   assert.equal(body(refused).reason, "invalid");
   assert.ok((body(refused).diagnostics as unknown[]).length > 0);
+});
+
+test("a write never deletes a revision it could not load, and an older break does not disable it", async () => {
+  const base = folder();
+  const space = env(base);
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Full Team copy", starter())).ok);
+  assert.ok(
+    (
+      await createWorkflow(
+        { ...library, newWorkflowId: () => "other" },
+        context,
+        "Other",
+        starter(),
+      )
+    ).ok,
+  );
+  const file = join(space.root, "library.json");
+  const rows = JSON.parse(readFileSync(file, "utf8"));
+  rows.revisions[0].document.schemaVersion = 3;
+  writeFileSync(file, JSON.stringify(rows));
+
+  const listed = await run(space, "list");
+  assert.deepEqual(
+    (body(listed).orchestrations as { id: string; damaged: boolean }[]).map((e) => [
+      e.id,
+      e.damaged,
+    ]),
+    [
+      ["orch-proposed", true],
+      ["other", false],
+    ],
+  );
+  const quarantined = await run(space, "show", "orch-proposed");
+  assert.equal(quarantined.code, 0);
+  assert.equal(body(quarantined).damaged, true);
+  assert.equal((body(quarantined).document as { schemaVersion: number }).schemaVersion, 3);
+  assert.equal((await run(space, "show", "orch-proposed", "--runnable", "true")).code, 1);
+
+  const archived = await run(space, "archive", "other");
+  assert.equal(archived.code, 0);
+  const after = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(after.revisions.length, 2);
+  assert.deepEqual(
+    after.revisions.map((r: { document: { schemaVersion: number } }) => r.document.schemaVersion),
+    [2, 3],
+  );
+});
+
+test("an older broken revision is not the current one, so the workflow still runs", async () => {
+  const base = folder();
+  const space = env(base);
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Mine", starter())).ok);
+  assert.ok(
+    (
+      await publishRevision(library, context, {
+        workflowId: "orch-proposed",
+        expectedParent: 1,
+        document: edit(starter(), (d) => (node(d, "report").label = "Final report")),
+      })
+    ).ok,
+  );
+  const file = join(space.root, "library.json");
+  const rows = JSON.parse(readFileSync(file, "utf8"));
+  rows.revisions[0].executionDigest = "sha256:" + "0".repeat(64);
+  writeFileSync(file, JSON.stringify(rows));
+
+  const listed = await run(space, "list");
+  assert.equal((body(listed).orchestrations as { damaged: boolean }[])[0].damaged, false);
+  assert.equal((await run(space, "show", "orch-proposed", "--runnable", "true")).code, 0);
+  assert.equal(
+    (await run(space, "show", "orch-proposed", "--revision", "1", "--runnable", "true")).code,
+    1,
+  );
+});
+
+test("the store refuses a write from a stale read and a document over 1 MiB", async () => {
+  const base = folder();
+  const space = env(base);
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Mine", starter())).ok);
+  const stale = await library.store.read("local");
+  assert.ok(
+    (
+      await publishRevision(library, context, {
+        workflowId: "orch-proposed",
+        expectedParent: 1,
+        document: edit(starter(), (d) => (node(d, "plan").label = "Work plan")),
+      })
+    ).ok,
+  );
+  const written = await library.store.replace("local", stale.version, {
+    ...stale,
+    version: stale.version + 1,
+  });
+  assert.equal(written, false);
+  const before = readFileSync(join(space.root, "library.json"), "utf8");
+  const large = edit(starter(), (d) => (d.assets[0].text = "a".repeat(1_048_577)));
+  await assert.rejects(
+    library.store.replace("local", JSON.parse(before).version, {
+      ...stale,
+      version: JSON.parse(before).version + 1,
+      entries: [],
+      revisions: [{ ...stale.revisions[0], document: large }],
+    }),
+    /exceeds 1 MiB/,
+  );
+  assert.equal(readFileSync(join(space.root, "library.json"), "utf8"), before);
+});
+
+test("the lease admits one writer, is released, and a corrupt index falls back to its backup", async () => {
+  const base = folder();
+  const space = env(base);
+  const first = await libraryLock(space.root);
+  assert.ok(first);
+  assert.equal(await libraryLock(space.root), undefined);
+  await first.release();
+  const second = await libraryLock(space.root);
+  assert.ok(second);
+  await second.release();
+
+  assert.equal((await run(space, "seed")).code, 0);
+  assert.ok(
+    (
+      await createWorkflow(
+        deps(space, () => "second"),
+        context,
+        "Second",
+        starter(),
+      )
+    ).ok,
+  );
+  const file = join(space.root, "library.json");
+  const good = readFileSync(file, "utf8");
+  writeFileSync(file, "{ not json");
+  const recovered = await run(space, "list");
+  assert.equal(recovered.code, 0);
+  assert.deepEqual(
+    (body(recovered).orchestrations as { id: string }[]).map((entry) => entry.id),
+    ["full-team"],
+  );
+  writeFileSync(file, good);
+});
+
+test("models, publish, restore and a repeated proposal answer from the library", async () => {
+  const base = folder();
+  const built = join(base, "interface", "0.1.16");
+  mkdirSync(built, { recursive: true });
+  writeFileSync(join(built, "orchestra-interface.json"), "{}");
+  const space = env(base, { interfaceFolders: [built] });
+  assert.equal((await run(space, "seed")).code, 0);
+  const models = await run(space, "models");
+  assert.equal(models.code, 0);
+  assert.deepEqual(
+    (body(models).slots as { slot: string; binding: unknown }[]).map((s) => [s.slot, s.binding]),
+    [
+      ["reasoning", null],
+      ["coding", null],
+      ["testing", null],
+      ["alternate", null],
+    ],
+  );
+  assert.equal((body(models).agents as unknown[]).length, 9);
+  assert.equal((await run(space, "publish")).code, 0);
+  assert.ok(nodeFileIo.exists(join(built, "orchestra", "library.json")));
+
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Mine", starter())).ok);
+  assert.equal((await run(space, "archive", "orch-proposed")).code, 0);
+  assert.equal((await run(space, "restore", "orch-proposed")).code, 0);
+  assert.equal(body(await run(space, "show", "orch-proposed")).archived, false);
+
+  const path = documentFile(base, starter());
+  const once = await run(
+    space,
+    "propose",
+    path,
+    "--id",
+    "mine",
+    "--name",
+    "Mine",
+    "--thread",
+    "t1",
+  );
+  const twice = await run(
+    space,
+    "propose",
+    path,
+    "--id",
+    "mine",
+    "--name",
+    "Mine",
+    "--thread",
+    "t1",
+  );
+  assert.equal(once.code, 0);
+  assert.equal(body(once).proposal, body(twice).proposal);
+  assert.notEqual(body(once).attempt, body(twice).attempt);
+});
+
+test("a credential in a role name or a step label is refused too", async () => {
+  const base = folder();
+  const space = env(base);
+  const secret = "ghp_" + "b".repeat(36);
+  const named = documentFile(
+    base,
+    edit(starter(), (d) => (d.roles[0].name = "Analyst " + secret)),
+  );
+  const refusedName = await run(space, "check", named);
+  assert.equal(refusedName.code, 1);
+  assert.deepEqual(
+    (body(refusedName).diagnostics as { path: string }[]).map((d) => d.path),
+    ["/roles/0/name"],
+  );
+  const labelled = documentFile(
+    base,
+    edit(starter(), (d) => (d.nodes[0].label = "Step " + secret)),
+  );
+  const refusedLabel = await run(space, "check", labelled);
+  assert.deepEqual(
+    (body(refusedLabel).diagnostics as { path: string }[]).map((d) => d.path),
+    ["/nodes/0/label"],
+  );
+});
+
+test("a failed publish does not turn a completed write into a failure", async () => {
+  const base = folder();
+  const built = join(base, "interface", "0.1.16");
+  mkdirSync(built, { recursive: true });
+  writeFileSync(join(built, "orchestra-interface.json"), "{}");
+  const elsewhere = join(base, "elsewhere");
+  mkdirSync(elsewhere);
+  link(elsewhere, join(built, "orchestra"));
+  const space = env(base, { interfaceFolders: [built] });
+  const seeded = await run(space, "seed");
+  assert.equal(seeded.code, 0, JSON.stringify(body(seeded)));
+  assert.deepEqual(body(seeded).published, []);
+  assert.match(String(body(seeded).publishError), /redirected location/);
+  const listed = await run(space, "list");
+  assert.equal((body(listed).orchestrations as unknown[]).length, 1);
+});
+
+test("a stale lock is cleared, a live one refuses, and an entry with no row is damaged", async () => {
+  const base = folder();
+  const space = env(base);
+  mkdirSync(space.root, { recursive: true });
+  const lock = lockAddress(space.root);
+  const held = (pid: number) => JSON.stringify({ pid, startedAt: "2026-12-15T00:00:00.000Z" });
+  writeFileSync(lock, held(process.pid));
+  assert.equal(await libraryLock(space.root), undefined, "a live owner refuses the lease");
+  writeFileSync(lock, held(2 ** 22 + 7));
+  const cleared = await libraryLock(space.root);
+  assert.ok(cleared, "an owner that is gone is cleared");
+  await cleared.release();
+  writeFileSync(lock, "");
+  assert.equal(
+    await libraryLock(space.root),
+    undefined,
+    "a lock with no owner on disk is refused, never taken from under a writer",
+  );
+  const blocked = await run(space, "list");
+  assert.equal(blocked.code, 1);
+  assert.equal(body(blocked).reason, "contended");
+  assert.equal(body(blocked).lock, lock);
+  unlinkSync(lock);
+
+  assert.equal((await run(space, "seed")).code, 0);
+  const file = join(space.root, "library.json");
+  const rows = JSON.parse(readFileSync(file, "utf8"));
+  rows.entries[0].currentRevision = 99;
+  writeFileSync(file, JSON.stringify(rows));
+  const listed = await run(space, "list");
+  assert.deepEqual(
+    (body(listed).orchestrations as { damaged: boolean; revision: number }[]).map((entry) => [
+      entry.damaged,
+      entry.revision,
+    ]),
+    [[true, 99]],
+  );
+  const shown = await run(space, "show", "full-team");
+  assert.equal(shown.code, 1);
+  assert.equal(body(shown).reason, "not-found");
+});
+
+test("a quarantined row over the limit does not block a later write, and show keeps its shape", async () => {
+  const base = folder();
+  const space = env(base);
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Mine", starter())).ok);
+  assert.ok(
+    (
+      await createWorkflow(
+        deps(space, () => "other"),
+        context,
+        "Other",
+        starter(),
+      )
+    ).ok,
+  );
+  const file = join(space.root, "library.json");
+  const rows = JSON.parse(readFileSync(file, "utf8"));
+  rows.revisions[0].document = { schemaVersion: 2, blob: "a".repeat(1_100_000) };
+  writeFileSync(file, JSON.stringify(rows));
+
+  const archived = await run(space, "archive", "other");
+  assert.equal(archived.code, 0, JSON.stringify(body(archived)));
+  const shown = await run(space, "show", "orch-proposed");
+  assert.equal(shown.code, 0);
+  assert.deepEqual(Object.keys(body(shown)).sort(), [
+    "archived",
+    "current",
+    "damaged",
+    "digest",
+    "document",
+    "id",
+    "name",
+    "ok",
+    "recovered",
+    "revision",
+    "starter",
+    "summary",
+  ]);
+  assert.equal(body(shown).archived, false);
+  assert.equal(body(shown).summary, null);
+  assert.equal(body(shown).damaged, true);
+});
+
+test("a recovered index does not overwrite its own backup", async () => {
+  const base = folder();
+  const space = env(base);
+  const library = deps(space);
+  assert.ok((await createWorkflow(library, context, "Mine", starter())).ok);
+  assert.ok(
+    (
+      await createWorkflow(
+        deps(space, () => "other"),
+        context,
+        "Other",
+        starter(),
+      )
+    ).ok,
+  );
+  const file = join(space.root, "library.json");
+  writeFileSync(file, "{ not json");
+  const recovered = await run(space, "list");
+  assert.equal(recovered.code, 0);
+  assert.equal(body(recovered).recovered, true);
+  assert.equal((body(recovered).orchestrations as unknown[]).length, 1);
+  const archived = await run(space, "archive", "orch-proposed");
+  assert.equal(archived.code, 0);
+  const kept = readFileSync(file + ".bak", "utf8");
+  assert.equal(JSON.parse(kept).entries.length, 1);
+  writeFileSync(file, "{ not json again");
+  assert.equal((await run(space, "list")).code, 0);
 });

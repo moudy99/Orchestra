@@ -22,6 +22,8 @@ This is the boundary the later phases build on. It asserts nothing about a T3 Co
 | US14 | a slot carries `instanceId` and `model`, or `provider` | I decode the document | the first decodes and the second is refused at `/modelSlots/<slot>` |
 | US15 | a `task` report is well formed | I decode it, then add an extra field | the report round-trips and the extra field is refused at `payload` |
 
+**Quarantine and the snapshot** — A workflow whose current revision no longer matches its digest still appears in the snapshot with `damaged: true`. A workflow whose document no longer decodes at all is left out of the snapshot, because there is no agent or route to project; `orchestra-lib list` still shows it as damaged.
+
 **Refusals** — Every refusal carries `reason` and, where it applies, `diagnostics` with a JSON pointer and a message. No refusal echoes the input. A usage error is exit code 2; a refusal is exit code 1; success is 0.
 
 **Owners** — `src/domain/revision.ts` owns the document shape, `src/adapters/contracts/workflow.ts` decodes it, `src/domain/graph.ts` and `src/domain/graph-safety.ts` judge it, `src/adapters/library/*` owns the disk, `src/application/library-snapshot.ts` owns the projection and `src/application/library.ts` owns the use cases.
