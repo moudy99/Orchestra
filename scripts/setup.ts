@@ -217,7 +217,11 @@ async function runInstall(places: Places, version: string) {
   );
   if (!result.ok) return installRefused(result.report.reasons);
   say("Files: " + places.root);
+  if (!orchestraLib(places, version, ["seed"]))
+    warn("The orchestration library was not seeded. Run orchestra-lib seed later.");
   const button = mode === "full" && (await addButton(places, version));
+  if (button && !orchestraLib(places, version, ["publish"]))
+    warn("The library was not published to the interface. Run orchestra-lib publish later.");
   if (mode === "full" && !button) warn("Orchestra works without the button. See the next steps.");
   nextSteps(places, version, button);
   return 0;
@@ -256,11 +260,54 @@ async function runUninstall(places: Places) {
   return stage === "complete" ? 0 : 1;
 }
 
+function libraryIndex(places: Places) {
+  const path = join(places.root, "data", "orchestrations", "library.json");
+  if (!existsSync(path)) return { entries: [], damaged: [] } as LibrarySummary;
+  try {
+    const stored = JSON.parse(readFileSync(path, "utf8")) as {
+      entries?: readonly { name?: string; archived?: boolean; starter?: boolean }[];
+      damaged?: readonly string[];
+    };
+    return {
+      entries: (stored.entries ?? []).filter((entry) => entry.archived !== true),
+      damaged: stored.damaged ?? [],
+    };
+  } catch {
+    return { entries: [], damaged: ["library.json"] } as LibrarySummary;
+  }
+}
+
+type LibrarySummary = Readonly<{
+  entries: readonly Readonly<{ name?: string; archived?: boolean; starter?: boolean }>[];
+  damaged: readonly string[];
+}>;
+
+function orchestraLib(places: Places, version: string, args: readonly string[]) {
+  const bin = join(places.root, "versions", version, "bin", "orchestra-lib.cjs");
+  if (!existsSync(bin)) return undefined;
+  const result = spawnSync([process.execPath, bin, ...args].join(" "), {
+    encoding: "utf8",
+    shell: true,
+    windowsHide: true,
+  });
+  return result.status === 0 ? result.stdout : undefined;
+}
+
 async function runStatus(places: Places) {
   const host = await installDeps(places).host();
   const [mine] = host.registrations;
   say("T3 Code " + places.hostVersion + ", Orchestra folder " + places.root);
   say(mine ? "Registered: Orchestra " + mine.version : "Orchestra is not registered.");
+  const library = libraryIndex(places);
+  const starter = library.entries.find((entry) => entry.starter === true)?.name ?? "none";
+  say(
+    "Orchestrations: " +
+      library.entries.length +
+      " (starter: " +
+      starter +
+      ")" +
+      (library.damaged.length ? ", damaged: " + library.damaged.join(", ") : ""),
+  );
   const builds = join(places.root, "interface");
   const built = existsSync(builds)
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))
