@@ -37,6 +37,7 @@ function fake(script: Script, answers: unknown[]) {
   const seen = new Set<string>();
   const journal = new Map<string, unknown>();
   const last = { head: "" };
+  const calls: { name: string }[] = [];
   const once = <A>(name: string, make: () => A): Op<A> =>
     op(() => {
       if (seen.has(name)) throw Error("Duplicate journal key " + name);
@@ -53,6 +54,7 @@ function fake(script: Script, answers: unknown[]) {
           once(name, () => {
             if (!(name in script)) throw Error("Unexpected agent " + name);
             const value = script[name];
+            calls.push({ name });
             const written = (value ?? {}) as { head?: string };
             if (name.startsWith("implement-") && written.head) last.head = written.head;
             const thread = { id: name };
@@ -80,7 +82,7 @@ function fake(script: Script, answers: unknown[]) {
     Schema: schema(),
     Option: { isNone: (option) => option === none },
   };
-  return { rt, journal, last };
+  return { rt, journal, last, calls };
 }
 
 const pick = (choice: string, reason?: string) => ({
@@ -168,6 +170,27 @@ function remap(script: Script): Script {
 
 type Fresh = { stopped?: string; head?: string; fixes?: number };
 
+function runLegacyOrder(script: Script, answers: unknown[]): string[] {
+  const harness = fake(script, answers);
+  const host = {
+    read: () => ({ project: "p1", request: "Add a greeting", requirements: "R1 greet" }),
+    commit: (_root: string, ref: string) =>
+      ref.startsWith("refs/heads/") ? harness.last.head || "b0" : "b0",
+    contains: () => true,
+    now: () => 0,
+  };
+  const flow = defineFullTeam(harness.rt, fullTeam, host) as unknown as { body: Body };
+  drain(flow.body({ ticket: "t1" }, { id: "run-1abcdefghijk" }));
+  return harness.calls.map((call) => call.name);
+}
+
+function runFreshOrder(script: Script, answers: unknown[]): string[] {
+  const run = startOrchestra(remap(script), answers, {
+    payload: { requirements: "R1 greet" },
+  });
+  return run.calls.map((call) => call.name);
+}
+
 function runFresh(
   script: Script,
   answers: unknown[],
@@ -206,6 +229,19 @@ function same(a: Legacy, b: Fresh, label: string) {
 test("parity: a clean run finishes with the same head", () => {
   const script = clean();
   same(runLegacy(script, [pick("approve")]), runFresh(script, [pick("approve")]), "clean");
+});
+
+test("parity: a clean run visits the same steps in the same order", () => {
+  const script = clean();
+  const legacy = runLegacyOrder(script, [pick("approve")]);
+  const fresh = runFreshOrder(script, [pick("approve")]);
+  assert.deepEqual(
+    fresh.slice(0, 3),
+    legacy.slice(0, 3).map((name) => "n-" + name),
+  );
+  assert.equal(fresh.at(-1), "n-" + legacy.at(-1));
+  const testers = (names: string[]) => names.filter((name) => name.includes("-test-")).sort();
+  assert.deepEqual(testers(fresh), testers(legacy.map((name) => "n-" + name)));
 });
 
 test("parity: a scored finding routes back and finishes with the corrected head", () => {
