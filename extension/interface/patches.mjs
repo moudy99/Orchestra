@@ -2,21 +2,86 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
-const importAnchor = '} from "./ComposerSpeechButton";';
-const slotAnchor = "{speechControls}";
-const importLine = 'import { OrchestraButton, orchestraPrompt } from "./OrchestraButton";';
-const slot = [
-  "<OrchestraButton",
-  "  onUse={() => {",
-  "    if (!promptRef.current.startsWith(orchestraPrompt))",
-  "      applyPromptReplacementStable(0, 0, orchestraPrompt);",
-  "  }}",
-  "/>",
-].join("\n");
+export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
+export const chatView = "apps/web/src/components/ChatView.tsx";
+
+const composerImport = '} from "./ComposerSpeechButton";';
+const composerSlot = "{speechControls}";
+const beforeSend = "const submission = submitComposerDraft({";
+const slashBranch = 'if (item.command === "side" || item.command === "btw") {';
+const modelSwitch = "{modelSwitch ? (";
+const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
+const viewImport = 'import { m } from "../i18n/messages";';
+const footer = "footer={timelineFooter}";
 
 export const patches = [
-  { id: "P1", file: composer, anchor: importAnchor, insert: importLine, before: false },
-  { id: "P2", file: composer, anchor: slotAnchor, insert: slot, before: true },
+  {
+    id: "P1",
+    file: composer,
+    anchor: composerImport,
+    insert: 'import { OrchestraSwitch, orchestraBeforeSend, orchestraSlash } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P2",
+    file: composer,
+    anchor: composerSlot,
+    insert:
+      "<OrchestraSwitch ctx={{ environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }} />",
+    before: true,
+  },
+  {
+    id: "P3",
+    file: composer,
+    anchor: beforeSend,
+    insert:
+      'if (orchestraBeforeSend({ promptRef, applyPromptReplacementStable, environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }) === "cancel") return false;',
+    before: true,
+  },
+  {
+    id: "P4",
+    file: composer,
+    anchor: slashBranch,
+    insert:
+      "if (orchestraSlash(item.command, { trigger, snapshot, applyPromptReplacement, setComposerHighlightedItemId })) return;",
+    before: true,
+  },
+  {
+    id: "P7a",
+    file: userMessageRow,
+    anchor: rowImport,
+    insert: 'import { OrchestraCallDivider } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P7",
+    file: userMessageRow,
+    anchor: modelSwitch,
+    insert: "<OrchestraCallDivider message={row.message} />",
+    before: true,
+  },
+  {
+    id: "P8a",
+    file: chatView,
+    anchor: viewImport,
+    insert: 'import { OrchestraRunNotices } from "./orchestra";',
+    before: false,
+  },
+  {
+    id: "P8",
+    file: chatView,
+    anchor: footer,
+    insert: [
+      "footer={",
+      "  <>",
+      "    {timelineFooter}",
+      "    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} />",
+      "  </>",
+      "}",
+    ].join("\n"),
+    before: false,
+    replace: true,
+  },
 ];
 
 function occurrences(text, anchor) {
@@ -37,10 +102,10 @@ export function insertOnce(text, patch) {
         ": " +
         JSON.stringify(patch.anchor),
     );
-  return text.replace(
-    patch.anchor,
-    patch.before ? patch.insert + "\n" + patch.anchor : patch.anchor + "\n" + patch.insert,
-  );
+  let applied = patch.anchor + "\n" + patch.insert;
+  if (patch.replace) applied = patch.insert;
+  else if (patch.before) applied = patch.insert + "\n" + patch.anchor;
+  return text.replace(patch.anchor, applied);
 }
 
 export function applyPatches(root) {

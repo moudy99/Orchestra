@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { applyPatches, composer, insertOnce, patches } from "../extension/interface/patches.mjs";
+
+const inComposer = patches.filter((patch) => patch.file === composer);
 
 const checkout = process.env.T3CODE_CHECKOUT ?? "/home/sandbox/t3code-0116";
 const fixture = join("tests", "fixtures", "t3code-0.1.16", "ChatComposer.fixture.txt");
@@ -12,12 +14,21 @@ function staged() {
   const root = mkdtempSync(join(tmpdir(), "orchestra-patches-"));
   mkdirSync(join(root, dirname(composer)), { recursive: true });
   cpSync(fixture, join(root, composer));
+  const others = new Map<string, string[]>();
+  for (const patch of patches) {
+    if (patch.file === composer) continue;
+    others.set(patch.file, [...(others.get(patch.file) ?? []), patch.anchor]);
+  }
+  for (const [file, anchors] of others) {
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    writeFileSync(join(root, file), anchors.join("\n") + "\n", "utf8");
+  }
   return root;
 }
 
-test("the fixture holds one of every anchor the table patches", () => {
+test("the fixture holds one of every composer anchor the table patches", () => {
   const text = readFileSync(fixture, "utf8");
-  for (const patch of patches)
+  for (const patch of inComposer)
     assert.equal(text.split(patch.anchor).length - 1, 1, patch.id + " anchor count");
 });
 
@@ -25,8 +36,8 @@ test("every patch is applied once and a second run changes nothing", () => {
   const root = staged();
   applyPatches(root);
   const first = readFileSync(join(root, composer), "utf8");
-  for (const patch of patches) assert.ok(first.includes(patch.insert), patch.id + " is missing");
-  assert.equal(first.split('from "./OrchestraButton"').length - 1, 1);
+  for (const patch of inComposer) assert.ok(first.includes(patch.insert), patch.id + " is missing");
+  assert.equal(first.split('from "../orchestra"').length - 1, 1);
   applyPatches(root);
   assert.equal(readFileSync(join(root, composer), "utf8"), first);
 });
@@ -36,26 +47,30 @@ test("the patched fixture differs from the unpatched one only by the inserts", (
   const before = readFileSync(fixture, "utf8");
   applyPatches(root);
   const after = readFileSync(join(root, composer), "utf8");
-  for (const patch of patches) {
+  for (const patch of inComposer) {
     assert.ok(after.includes(patch.insert), patch.id);
     assert.equal(after.split(patch.insert).length - 1, 1, patch.id + " applied once");
   }
   const strip = (text: string) => {
     let out = text;
-    for (const patch of patches) out = out.split(patch.insert + "\n").join("");
+    for (const patch of inComposer) out = out.split(patch.insert + "\n").join("");
     return out;
   };
   assert.equal(strip(after), strip(before));
 });
 
-test("the real v0.1.16 composer takes the same patches when a checkout is present", (t) => {
+test("the real v0.1.16 checkout takes every patch, twice, when a checkout is present", (t) => {
   const source = join(checkout, composer);
   if (!existsSync(source)) return t.skip("no T3 Code checkout to patch");
   const root = mkdtempSync(join(tmpdir(), "orchestra-patches-real-"));
   cpSync(join(checkout, "apps"), join(root, "apps"), { recursive: true });
   applyPatches(root);
-  const text = readFileSync(join(root, composer), "utf8");
-  for (const patch of patches) assert.ok(text.includes(patch.insert), patch.id + " is missing");
+  applyPatches(root);
+  for (const patch of patches)
+    assert.ok(
+      readFileSync(join(root, patch.file), "utf8").includes(patch.insert),
+      patch.id + " is missing",
+    );
 });
 
 test("a missing anchor stops and names its patch", () => {
@@ -84,7 +99,7 @@ test("a patch that is already applied is left alone", () => {
 });
 
 test("the patch table names every patch it applies", () => {
-  for (const patch of patches) assert.match(patch.id, /^P\d+$/);
+  for (const patch of patches) assert.match(patch.id, /^P\d+[a-z]?$/);
   assert.equal(new Set(patches.map((patch) => patch.id)).size, patches.length);
 });
 
