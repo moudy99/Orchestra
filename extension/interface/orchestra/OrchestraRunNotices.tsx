@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { TimelineSystemDivider } from "~/components/chat/TimelineSystemDivider";
-import { noticesOf } from "./logic";
+import { findOrchestration, noticesOf } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 import { OrchestraRunDialog } from "./OrchestraRunDialog";
 import { useLibrary, useThreadOrchestration } from "./state";
@@ -24,7 +24,8 @@ export function OrchestraRunNotices(props: {
   );
   useAutoApproval(props.environmentId, detail, props.runtimeMode, stored, onApproved);
   if (detail === null || stored === null) return null;
-  const notices = noticesOf(detail, library.snapshot, stored.approved);
+  const orchestration = findOrchestration(library.snapshot, stored.orchestration);
+  const notices = noticesOf(detail, orchestration, stored.approved);
   if (notices.length === 0) return null;
   return (
     <div className="flex flex-col px-3">

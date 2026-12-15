@@ -42,7 +42,7 @@ export const patches = [
     file: composer,
     anchor: beforeSend,
     insert:
-      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread }) === "cancel") return false;',
+      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread }) === "cancel") { event?.preventDefault(); return false; }',
     before: true,
   },
   {
@@ -74,7 +74,7 @@ export const patches = [
       "footer={",
       "  <>",
       "    {timelineFooter}",
-      "    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} runtimeMode={runtimeMode} />",
+      '    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} runtimeMode={(isServerThread ? activeThread?.runtimeMode : undefined) ?? "approval-required"} />',
       "  </>",
       "}",
     ].join("\n"),
