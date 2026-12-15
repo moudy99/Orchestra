@@ -564,9 +564,10 @@ export type SendContext = Readonly<{
 export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const prompt = context.promptRef.current;
   const designer = context.designer?.(prompt);
+  if (designer?.action === "cancel") return "cancel";
   if (designer) {
     context.applyPromptReplacementStable(0, prompt.length, designer.text);
-    return designer.action;
+    return "send";
   }
   const start = shouldStart({
     enabled: context.enabled,
@@ -606,26 +607,6 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   return "send";
 }
 
-export type SlashContext = Readonly<{
-  applyPromptReplacement: (start: number, end: number, text: string) => void;
-  prompt: string;
-  setComposerHighlightedItemId: (id: string | null) => void;
-}>;
-
-const designer = [
-  "🎼 Orchestra design",
-  "Create an orchestration for the following work. Ask me the questions you need before you write it.",
-  "",
-];
-
-export function orchestraSlash(command: string, context: SlashContext): boolean {
-  if (command !== "add-orch" && command !== "edit-orch") return false;
-  const text = designer.join("\n");
-  context.applyPromptReplacement(0, context.prompt.length, text);
-  context.setComposerHighlightedItemId(null);
-  return true;
-}
-
 export type RunRow = Readonly<{
   id: string;
   workflow: string;
@@ -640,18 +621,31 @@ export type RunGroup = Readonly<{ id: string; name: string; runs: readonly RunRo
 
 const newestFirst = (a: RunRow, b: RunRow) => b.startedAt.localeCompare(a.startedAt);
 
+export const savesGroup = ":saves";
+
+function groupOf(run: RunRow) {
+  if (run.workflow === "orchestra-save") return savesGroup;
+  if (run.workflow !== "orchestra") return null;
+  return run.tags.find((tag) => tag.startsWith("orch:"))?.slice(5) ?? "";
+}
+
+function groupName(snapshot: Snapshot | null, id: string) {
+  if (id === savesGroup) return "Designer saves";
+  return findOrchestration(snapshot, id)?.name ?? (id === "" ? "Unknown orchestration" : id);
+}
+
 export function groupRuns(runs: readonly RunRow[], snapshot: Snapshot | null): RunGroup[] {
   const byId = new Map<string, RunRow[]>();
   for (const orchestration of snapshot?.orchestrations ?? [])
     if (!orchestration.archived) byId.set(orchestration.id, []);
   for (const run of runs) {
-    if (run.workflow !== "orchestra") continue;
-    const id = run.tags.find((tag) => tag.startsWith("orch:"))?.slice(5) ?? "";
+    const id = groupOf(run);
+    if (id === null) continue;
     byId.set(id, [...(byId.get(id) ?? []), run]);
   }
   const groups = [...byId].map(([id, list]) => ({
     id,
-    name: findOrchestration(snapshot, id)?.name ?? (id === "" ? "Unknown orchestration" : id),
+    name: groupName(snapshot, id),
     runs: list.toSorted(newestFirst),
   }));
   const latest = (group: RunGroup) => group.runs[0]?.startedAt ?? "";

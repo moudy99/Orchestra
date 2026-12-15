@@ -37,10 +37,16 @@ type Visit = (key: string, path: string, link: boolean) => void;
 
 export const workflowName = "orchestra-full-team";
 export const interfaceMarker = "orchestra-interface.json";
-export type Workflow = Readonly<{ name: string; file: string; legacy: boolean }>;
+export type Workflow = Readonly<{ name: string; file: string; legacy: boolean; needs: string }>;
 export const workflows: readonly Workflow[] = [
-  { name: "orchestra", file: "orchestra.ts", legacy: false },
-  { name: workflowName, file: workflowName + ".ts", legacy: true },
+  { name: "orchestra", file: "orchestra.ts", legacy: false, needs: "lib/adapters/t3/orchestra.js" },
+  {
+    name: "orchestra-save",
+    file: "orchestra-save.ts",
+    legacy: false,
+    needs: "bin/orchestra-save.mjs",
+  },
+  { name: workflowName, file: workflowName + ".ts", legacy: true, needs: "" },
 ];
 const workflowFile = workflowName + ".ts";
 const workflowFiles = workflows.map((workflow) => workflow.file);
@@ -179,6 +185,18 @@ function snapshot(places: Places): HostSnapshot {
 export function shim(places: Places, registrationId: string, version: string, file = workflowFile) {
   const lib = join(places.root, "versions", version, "lib");
   const url = (...parts: string[]) => JSON.stringify(pathToFileURL(join(lib, ...parts)).href);
+  if (file === "orchestra-save.ts")
+    return [
+      "import { defineOrchestraSave } from " +
+        JSON.stringify(
+          pathToFileURL(join(places.root, "versions", version, "bin", "orchestra-save.mjs")).href,
+        ) +
+        ";",
+      "",
+      "const orchestra = " + JSON.stringify({ registrationId, version }) + ";",
+      "defineOrchestraSave({ T3, Effect, Schema, Option }, " + JSON.stringify(places.root) + ");",
+      "",
+    ].join("\n");
   if (file === "orchestra.ts")
     return [
       'import { readFileSync } from "node:fs";',
@@ -222,8 +240,8 @@ export function shim(places: Places, registrationId: string, version: string, fi
 }
 
 function shipped(places: Places, version: string) {
-  const lib = join(places.root, "versions", version, "lib", "adapters", "t3");
-  return workflows.filter((workflow) => workflow.legacy || existsSync(join(lib, "orchestra.js")));
+  const base = join(places.root, "versions", version);
+  return workflows.filter((workflow) => workflow.legacy || existsSync(join(base, workflow.needs)));
 }
 
 function register(places: Places, registrationId: string, version: string) {
@@ -232,6 +250,7 @@ function register(places: Places, registrationId: string, version: string) {
   const folder = join(places.t3Home, "workflows");
   mkdirSync(folder, { recursive: true });
   mkdirSync(unlinked(places, join(places.root, "data", "requests")), { recursive: true });
+  mkdirSync(unlinked(places, join(places.root, "data", "drafts")), { recursive: true });
   for (const { file } of shipped(places, version)) {
     const draft = installerFile(places, file + ".new");
     writeFileSync(draft, shim(places, registrationId, version, file), "utf8");

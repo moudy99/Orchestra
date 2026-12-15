@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   orchestraBeforeSend,
-  orchestraSlash,
   parseCall,
   snapshotSchema,
   customModels,
@@ -92,20 +91,6 @@ test("orchestra off leaves the composer alone", () => {
   const { result, applied } = run({ enabled: false });
   assert.equal(result, "send");
   assert.equal(applied, "");
-});
-
-test("the designer commands fill the composer and other commands are untouched", () => {
-  let applied = "";
-  const context = {
-    prompt: "",
-    applyPromptReplacement: (_s: number, _e: number, text: string) => {
-      applied = text;
-    },
-    setComposerHighlightedItemId: () => undefined,
-  };
-  assert.equal(orchestraSlash("add-orch", context), true);
-  assert.match(applied, /^🎼 Orchestra design/);
-  assert.equal(orchestraSlash("model", context), false);
 });
 
 test("models picked for this thread ride in one line after the call line and stay in the entry", () => {
