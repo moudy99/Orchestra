@@ -13,14 +13,25 @@
 | 2026-12-15 | Payload wiring (P12)              | `build.mjs` copies the whole `extension/interface/orchestra/` folder into `apps/web/src/components/orchestra/` and writes the entry path into the copied `entry.ts`, replacing the single `OrchestraButton.tsx` it used to drop in. The payload ships the folder file by file and no longer ships `interface/OrchestraButton.tsx`. The payload coverage test still passes, which is what proves every listed source exists.                                                                                      |
 | 2026-12-15 | `OrchestraRunDialog`              | The live panel: the orchestration name, the run status, the lineup with the current node marked, and `WorkflowRunFeed` embedded on the node built from the run and its questions, the same way `WorkflowRunsAbout` builds one. It answers through the feed's own question cards, so answers carry `answeredBySession`. Uncompiled; the feed's props were read from `WorkflowRunFeed.tsx:226`.                                                                                                                    |
 
+## Phase 0 results that shape this phase
+
+Recorded by the owner in #74 (`specs/035-orchestration-library/progress.md`, "Phase 0 results"), and these are the parts that change what this phase must build.
+
+- **S3, observed with Codex and Claude:** only `approval-required` blocks writes; `auto-accept-edits` and `auto` both wrote the file. `readOnlyModes` in `src/adapters/t3/kinds/mode.ts` stays empty, because the fallback already gives `approval-required`. No code change.
+- **What that costs, and what this phase owes:** under `approval-required`, a reviewer or tester that runs any shell command waits for a person until its timeout. The run panel must therefore show pending approval requests clearly: the agent, the command it is waiting on, and the fact that the run is held rather than slow. That is a requirement of `OrchestraRunDialog`, not a nicety.
+- **S1:** a folder frontend is read from disk on every request, and only an `index.html` mtime or size change reloads the window. `/orchestra/library.json` therefore holds, and the library refresh in `state.ts` needs no window reload.
+- **S2:** a draft thread's id is a client `randomUUID`, used as-is for the send, so the call carries `threadId` and the engine uses `subject({ threadId })`. This holds for a single-model send only: a multi-model send starts threads with their own ids, so `orchestraBeforeSend` must not assume the draft id survives one.
+- **S4:** both composer anchors exist at `v0.1.16`; the render check folds into this phase's interface build proof.
+
 ## Not observed
 
 - No `.tsx` file has been compiled or rendered here: the interface build needs the owner's machine, where vite is not limited to this box's memory. Everything the PR claims is either a `node --test` result or a fixture run against a real T3 Code 0.1.16 checkout; nothing in the PR is a claim that the UI compiles.
 
 ## Handoff
 
-- **Head**: `2cb06f5` on `038-composer-orchestra`, PR #72, ready for review, not for merge.
-- **Proven here**: `logic.ts` and its 20 `node --test` tests (call format, refusals, SHA-256 against `node:crypto`, ticket form, `shouldStart`, `pickRun`, `noticesOf`, `currentNode`, snapshot schema, automatic approval, first send, designer commands). All 14 patch rows apply twice to a real 0.1.16 checkout and a second run changes nothing. `npm run check` 694 tests, 679 passing, same 15 environmental failures.
+- **Head**: the commit that carries this file on `038-composer-orchestra`, PR #72, ready for source review, retargeted to `main` now that #71 is merged.
+- **Proven here**: `logic.ts` and its 20 `node --test` tests, and all 14 patch rows applying twice to a real T3 Code 0.1.16 checkout, which is present on this box so that test runs rather than skips. `npm run check` 694 tests, 679 passing, the same 15 environmental failures `main` has.
 - **Unproven**: no `.tsx` here has been type-checked or rendered; the run dialog has never been drawn; `WorkflowRunFeed`'s embedded mode has not been tried inside a popover.
-- **Next step**: on the owner's machine, run `npx tsc --noEmit` and `npm run check` in the T3 Code checkout after `build.mjs` copies the folder in, then the build, then the four live checks (switch on and send a call, panel shows the requirements node and answers its questions, off leaves a normal chat working, a per-thread choice overrides the default). Fix what that finds, then answer in the PR.
-- **Pending on the owner**: comment 7730528662 asks whether to merge only after he runs the build, or merge behind the switch and follow up. Nothing else is waiting on him.
+- **Next step**: on the owner's machine, run `npx tsc --noEmit` and `npm run check` in the T3 Code checkout after `build.mjs` copies the folder in, then the build, then the four live checks. Fix what that finds, then answer in the PR.
+- **Pending on the owner**: the merge decision in comment 7730528662 is answered in practice by the phase 0 note: this PR stays ready for source review and merges after his Windows run.
+- **History note**: this branch still carries the pre-rebase 037 commits, so a plain diff against `main` lists phase 4 files as well. A rebase merge drops them, since they are already in `main` as `0e4d4a5`.
