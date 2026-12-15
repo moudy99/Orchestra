@@ -4,24 +4,7 @@ import { join, resolve } from "node:path";
 import { checkManifest, orchestraRoot } from "../installer/windows/manifest.ts";
 import { digest } from "./setup-host.ts";
 
-const version = "1.1.0";
-const packageName = "@moudy99/orchestra";
-const supportedHosts = ["0.1.16"];
-const out = resolve(".run", "npm");
-const sources: Readonly<Record<string, string>> = {
-  "lib/adapters/t3/full-team.js": "dist/src/adapters/t3/full-team.js",
-  "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
-  "lib/adapters/t3/briefs.js": "dist/src/adapters/t3/briefs.js",
-  "lib/adapters/t3/requests.js": "dist/src/adapters/t3/requests.js",
-  "lib/adapters/git/head.js": "dist/src/adapters/git/head.js",
-  "lib/domain/decisions.js": "dist/src/domain/decisions.js",
-  "lib/domain/team.js": "dist/src/domain/team.js",
-  "lib/full-team.json": "templates/full-team.json",
-  "entry.md": "extension/entry.md",
-  "start.cmd": "extension/start.cmd",
-  "interface/build.mjs": "extension/interface/build.mjs",
-  "interface/OrchestraButton.tsx": "extension/interface/OrchestraButton.tsx",
-};
+import { out, packageName, sources, supportedHosts, version } from "./payload-sources.ts";
 
 function content(path: string, source: string) {
   const text = readFileSync(source, "latin1").replaceAll("\r\n", "\n");
