@@ -100,13 +100,19 @@ export function shapeMismatch(shape: Shape, value: unknown, path = "result"): st
   }
 }
 
+const parseAttempts = 2000;
+
 export function extractJson(text: string): unknown {
-  const trimmed = text.trim();
-  const start = trimmed.indexOf("{");
-  if (start < 0) return undefined;
-  for (let end = trimmed.lastIndexOf("}"); end > start; end = trimmed.lastIndexOf("}", end - 1)) {
+  const end = text.lastIndexOf("}");
+  let tried = 0;
+  for (
+    let start = text.indexOf("{");
+    start >= 0 && start < end;
+    start = text.indexOf("{", start + 1)
+  ) {
+    if (++tried > parseAttempts) return undefined;
     try {
-      return JSON.parse(trimmed.slice(start, end + 1)) as unknown;
+      return JSON.parse(text.slice(start, end + 1)) as unknown;
     } catch {
       continue;
     }
