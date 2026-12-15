@@ -337,3 +337,70 @@ test("parity: the review allowance stops both engines on the fourth correction",
   assert.ok(legacy.stopped);
   assert.ok(fresh.stopped);
 });
+
+test("parity: a score out of range is held twice and then the run stops", () => {
+  const base = { ...build(1, "c1", [finding]), ...testers(1, "c1"), ...closing() };
+  const wild = { head: "c1", decisions: [{ id: "R1", score: 11, reason: "x" }] };
+  const script = { ...base, "score-1": wild, "score-1-try2": wild };
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "score range");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: one issue corrected past its allowance stops both engines", () => {
+  const scored = (head: string) => ({ head, decisions: [{ id: "R1", score: 9, reason: "still" }] });
+  const script = {
+    ...build(1, "c1", [finding]),
+    "score-1": scored("c1"),
+    ...build(2, "c2", [finding]),
+    "score-2": scored("c2"),
+    ...build(3, "c3", [finding]),
+    "score-3": scored("c3"),
+  };
+  const legacy = runLegacy(script, [pick("approve")]);
+  const fresh = runFresh(script, [pick("approve")]);
+  same(legacy, fresh, "issue limit");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: a writer with no new commit twice stops both engines", () => {
+  const unchanged = { head: "c1", branch, summary: "s" };
+  const script = {
+    ...build(1, "c1", [finding]),
+    "score-1": { head: "c1", decisions: [{ id: "R1", score: 9, reason: "x" }] },
+    "plan-2": { plan: "plan 2" },
+    "implement-2": unchanged,
+    "implement-2-try2": unchanged,
+  };
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "no new commit");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: a paused step can be retried until it passes", () => {
+  const blocked = tested("c1", [], false);
+  const retest = (attempt: number, ux: unknown): Script => ({
+    ["test-1-try" + attempt + "-functional"]: tested("c1"),
+    ["test-1-try" + attempt + "-ux"]: ux,
+    ["test-1-try" + attempt + "-regression"]: tested("c1"),
+  });
+  const script = {
+    ...clean(),
+    "test-1-ux": blocked,
+    ...retest(2, blocked),
+    ...retest(3, blocked),
+    ...retest(4, tested("c1")),
+  };
+  const answers = () => [pick("approve"), pick("retry"), pick("retry")];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "retry until pass");
+  assert.equal(legacy.head, "c1");
+});
