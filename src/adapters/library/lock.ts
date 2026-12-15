@@ -17,7 +17,6 @@ export type Lease = Readonly<{ release: () => Promise<void> }>;
 const held = new Map<string, Server>();
 const lockName = "library.lock";
 
-/** The Windows pipe the installer uses, under the library's own name. */
 function pipe(root: string) {
   const name = "orchestra-library-" + createHash("sha256").update(root).digest("hex").slice(0, 24);
   return "\\\\.\\pipe\\" + name;
@@ -49,11 +48,6 @@ function holder(path: string): Holder | undefined {
   }
 }
 
-/**
- * The lock is published by `link`, which is atomic: the name appears only once its content is
- * already on disk, and a second link of the same name fails with EEXIST. Nothing is ever observed
- * between "the name exists" and "the name has an owner".
- */
 function publish(path: string) {
   const temporary = path + ".new-" + process.pid + "-" + randomUUID();
   const handle = openSync(temporary, "wx");
@@ -87,15 +81,6 @@ function fileLease(path: string): Lease | undefined {
   };
 }
 
-/**
- * One writer at a time. On Windows the lease is the installer's named pipe, which the operating
- * system releases when the process exits. Elsewhere it is `library.lock` in the library folder,
- * holding its owner's pid and the time it was taken, published atomically by `link`. A lock whose
- * owner is gone is removed once and the attempt repeated; a lock whose owner is alive refuses, and
- * so does a lock file that cannot be read, because guessing it is stale is how two writers get in.
- * Exclusion is the guarantee this gives. A pid that has been reused by another process leaves a
- * lock that only a person can remove; the refusal names the file.
- */
 export async function libraryLock(root: string): Promise<Lease | undefined> {
   if (process.platform === "win32") return pipeLease(root);
   try {

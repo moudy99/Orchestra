@@ -79,7 +79,6 @@ function writerIssues(
     .map(([id]) => issue(code, graph.pointer("assignment:" + id)));
 }
 
-/** Stops at every requirements step, so what it reaches has a path that skips them all. */
 function withoutRequirements(graph: Graph) {
   const { nodes, entry } = graph.revision;
   const scope = new Set(Object.keys(nodes).filter((id) => nodes[id].kind === "requirements"));

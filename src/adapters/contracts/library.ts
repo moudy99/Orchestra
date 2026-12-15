@@ -107,7 +107,6 @@ type Rebuilt =
   | Readonly<{ ok: true; revision: LibraryIndex["revisions"][number]; broken: boolean }>
   | Readonly<{ ok: false }>;
 
-/** A row is usable when it decodes, compiles, and recompiles to the digest stored with it. */
 function rebuild(stored: Stored, hash: (value: string) => string): Rebuilt {
   const decoded = decodeWorkflow(stored.document);
   if (!decoded.ok) return { ok: false };
@@ -148,7 +147,6 @@ function rebuildAll(rows: readonly Stored[], hash: (value: string) => string): R
   return { revisions, quarantined, broken };
 }
 
-/** Only the current revision decides whether a workflow can run; an older broken one does not. */
 function damagedEntries(entries: readonly LibraryEntry[], rebuilt: RebuiltIndex): string[] {
   const broken = new Set(rebuilt.broken.map((key) => key.workflowId + "@" + key.revision));
   const present = new Set(
