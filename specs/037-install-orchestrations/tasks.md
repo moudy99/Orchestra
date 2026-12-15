@@ -37,3 +37,4 @@
 ## Verification
 
 - [ ] T018 Record in [progress.md](progress.md) what ran here and what the owner must run: the real interface build on Windows (`--t3 0.1.16`) and an install over 1.1.0.
+- The composer work (phase 5: the switch, the dialog, the first-send start, the live panel, the step notices, rows P3 to P12) moved to `038-composer-orchestra` on its own branch and PR by the owner's split decision.
