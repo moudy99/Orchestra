@@ -67,6 +67,18 @@ export function brief(
   return [systemPrompt, "# Your task as " + name, task, rules, ...parts].join("\n\n");
 }
 
+export function composeBrief(
+  role: Readonly<{ name?: string; prompt: string; skills: readonly string[] }>,
+  assets: Readonly<Record<string, string>>,
+  task: string,
+  inputs: readonly (readonly [string, string])[],
+) {
+  const prompt = assets[role.prompt] ?? "";
+  const skills = role.skills.map((skill) => assets[skill] ?? "").filter((text) => text.trim());
+  const parts = inputs.map(([title, body]) => section(title, body));
+  return [prompt, ...skills, "# Your task", task, rules, ...parts].join("\n\n");
+}
+
 export function list(items: readonly unknown[]) {
   return items.map((item) => "- " + JSON.stringify(item)).join("\n");
 }

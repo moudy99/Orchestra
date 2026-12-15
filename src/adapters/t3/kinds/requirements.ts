@@ -1,0 +1,35 @@
+import { consult, digest, type Handler, type Produced } from "./common.ts";
+import { reportSchemas } from "../reports.ts";
+import type { Flow } from "../runtime.ts";
+
+const statusRule =
+  " Write only the requirements. Leave out any status, approval or revision line: Orchestra asks the user for approval itself.";
+
+export function* requirements(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
+  const { memo, payload, rt } = ctx;
+  const first = !memo.requirements;
+  if (first && payload.requirements?.trim()) memo.requirements = payload.requirements;
+  else {
+    const task = first
+      ? "Draft the requirements for the request. You cannot talk to the user in this step, so list every decision only the user can make as an open question." +
+        statusRule
+      : "Revise the requirements using the user's feedback. Keep unchanged criteria and their numbers stable. Drop every open question the feedback answers, and keep one only when the work cannot start without that decision." +
+        statusRule;
+    const value = (yield* consult(ctx, node, {
+      task,
+      keep: true,
+      returns: reportSchemas(rt).requirements,
+      inputs: [
+        ["Request", memo.request],
+        ["Current requirements", memo.requirements],
+        ["User feedback", memo.feedback],
+      ],
+    })) as { requirements: string; openQuestions: string[] };
+    if (!value.requirements.trim())
+      return { hold: "the analyst returned no requirements", retry: true };
+    memo.requirements = value.requirements;
+    memo.openQuestions = value.openQuestions;
+    memo.reports[node] = value;
+  }
+  return { node, outcome: "draft", draft: digest(memo.requirements) };
+}
