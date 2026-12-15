@@ -35,8 +35,8 @@ Orchestra is designed to coordinate that team **inside the coding application yo
 
 You decide when the requirements are complete. A revised draft needs fresh confirmation.
 
-| Specialist | Handoff | Instructions |
-| --- | --- | --- |
+| Specialist                                                          | Handoff           | Instructions                                                                                                        |
+| ------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
 | [Requirements Analyst](templates/full-team/agents/analyst/AGENT.md) | `requirements.md` | [System prompt](templates/full-team/agents/analyst/SYSTEM.md) · [Skills](templates/full-team/agents/analyst/skills) |
 
 </details>
@@ -46,12 +46,12 @@ You decide when the requirements are complete. A revised draft needs fresh confi
 
 Staff scores every finding. A score of 5 passes as advisory. A score of 6 returns the finding to the planner.
 
-| Specialist | Handoff | Instructions |
-| --- | --- | --- |
-| [Planner](templates/full-team/agents/planner/AGENT.md) | `plan.md` | [System prompt](templates/full-team/agents/planner/SYSTEM.md) · [Skills](templates/full-team/agents/planner/skills) |
+| Specialist                                                     | Handoff             | Instructions                                                                                                                |
+| -------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [Planner](templates/full-team/agents/planner/AGENT.md)         | `plan.md`           | [System prompt](templates/full-team/agents/planner/SYSTEM.md) · [Skills](templates/full-team/agents/planner/skills)         |
 | [Implementer](templates/full-team/agents/implementer/AGENT.md) | `implementation.md` | [System prompt](templates/full-team/agents/implementer/SYSTEM.md) · [Skills](templates/full-team/agents/implementer/skills) |
-| [Code Reviewer](templates/full-team/agents/reviewer/AGENT.md) | `review.md` | [System prompt](templates/full-team/agents/reviewer/SYSTEM.md) · [Skills](templates/full-team/agents/reviewer/skills) |
-| [Staff Engineer](templates/full-team/agents/staff/AGENT.md) | `evaluation.md` | [System prompt](templates/full-team/agents/staff/SYSTEM.md) · [Skills](templates/full-team/agents/staff/skills) |
+| [Code Reviewer](templates/full-team/agents/reviewer/AGENT.md)  | `review.md`         | [System prompt](templates/full-team/agents/reviewer/SYSTEM.md) · [Skills](templates/full-team/agents/reviewer/skills)       |
+| [Staff Engineer](templates/full-team/agents/staff/AGENT.md)    | `evaluation.md`     | [System prompt](templates/full-team/agents/staff/SYSTEM.md) · [Skills](templates/full-team/agents/staff/skills)             |
 
 </details>
 
@@ -60,10 +60,10 @@ Staff scores every finding. A score of 5 passes as advisory. A score of 6 return
 
 Staff checks all three reports. Any valid defect returns through planning, implementation and review. An incomplete test cannot be counted as a pass.
 
-| Specialist | Handoff | Instructions |
-| --- | --- | --- |
+| Specialist                                                          | Handoff         | Instructions                                                                                                              |
+| ------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | [Functional Tester](templates/full-team/agents/functional/AGENT.md) | `functional.md` | [System prompt](templates/full-team/agents/functional/SYSTEM.md) · [Skills](templates/full-team/agents/functional/skills) |
-| [UI and UX Tester](templates/full-team/agents/ux/AGENT.md) | `ui.md` | [System prompt](templates/full-team/agents/ux/SYSTEM.md) · [Skills](templates/full-team/agents/ux/skills) |
+| [UI and UX Tester](templates/full-team/agents/ux/AGENT.md)          | `ui.md`         | [System prompt](templates/full-team/agents/ux/SYSTEM.md) · [Skills](templates/full-team/agents/ux/skills)                 |
 | [Regression Tester](templates/full-team/agents/regression/AGENT.md) | `regression.md` | [System prompt](templates/full-team/agents/regression/SYSTEM.md) · [Skills](templates/full-team/agents/regression/skills) |
 
 </details>
@@ -73,8 +73,8 @@ Staff checks all three reports. Any valid defect returns through planning, imple
 
 The report ties each approved criterion to evidence on the latest commit and explains residual risks.
 
-| Specialist | Handoff | Instructions |
-| --- | --- | --- |
+| Specialist                                                     | Handoff           | Instructions                                                                                                          |
+| -------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
 | [Final Reporter](templates/full-team/agents/reporter/AGENT.md) | `final-report.md` | [System prompt](templates/full-team/agents/reporter/SYSTEM.md) · [Skills](templates/full-team/agents/reporter/skills) |
 
 </details>
@@ -97,7 +97,7 @@ This illustrates the path in the [synthetic demo](scripts/example.ts). It does n
 Orchestra needs Windows x64, Node.js 24.12 or newer, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
 
 1. Run `npx @moudy99/orchestra@latest`. It checks your machine, copies its files to `%LOCALAPPDATA%\Orchestra`, adds its workflow files (`orchestra`, `orchestra-save` and the 1.x `orchestra-full-team`) to T3 Code's workflows folder and seeds the orchestration library with the Full Team. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and takes about ten minutes. Choose **Workflow only** or add `--no-interface` to skip the button, and run `npx @moudy99/orchestra build-interface` to add it later. The installer never edits T3 Code settings. `npx @moudy99/orchestra doctor` checks your machine without changing anything.
-2. Running the same command again installs a newer release over the older one. Upgrading from 1.1.0 keeps your request files, and runs of `orchestra-full-team` still in flight keep working. Release 1.0.0 was a Windows executable on [Releases](https://github.com/moudy99/Orchestra/releases). Installing from npm replaces it.
+2. Running the same command again installs a newer release over the older one. An upgrade from 1.1.0 keeps your request files, and 2.0 still registers the 1.x `orchestra-full-team` workflow so its runs can finish. Release 1.0.0 was a Windows executable on [Releases](https://github.com/moudy99/Orchestra/releases). Installing from npm replaces it.
 3. In T3 Code turn on **Settings → Labs → Workflows**.
 4. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. Run `npx @moudy99/orchestra build-interface` again after a T3 Code update that a new Orchestra release supports.
 
@@ -105,15 +105,17 @@ Orchestra needs Windows x64, Node.js 24.12 or newer, [T3 Code](https://github.co
 
 Turn on the **Orchestra** switch in the composer, pick an orchestration (the Full Team is the default) and send your request. Your message becomes an Orchestra call, and the agent in that thread starts the run with one command. Notices in the thread say which agent is working, with its person name, role and model, and when each step completes.
 
-The first agent interviews you and writes numbered requirements. T3 Code then asks you to approve, revise or stop. Nothing is planned or changed before you approve, and Orchestra accepts the approval only from the T3 Code app. After approval each agent works in its own thread. A writer commits on a branch named `orchestra/` plus the start of the run id and never pushes. The run asks you again when bug evidence is unclear or a step needs a retry.
+The first agent interviews you and writes numbered requirements. T3 Code then asks you to approve, revise or stop. Nothing is planned or changed before you approve, and Orchestra accepts the approval only from the T3 Code app. The one exception is an orchestration set to follow the thread's mode: in an Auto or Full access thread the Orchestra interface approves the scope for you and records that it did. After approval each agent works in its own thread. A writer commits on a branch named `orchestra/` plus the start of the run id and never pushes. The run asks you again when bug evidence is unclear or a step needs a retry.
 
 By default the team works in the project folder, which switches it to the run branch. Ask for a separate worktree from a branch when you want your folder left alone.
 
 **Open Orchestra** in the switch's menu opens the Orchestra window:
 
-- **Runs** lists every run grouped by orchestration, with its live feed, its questions and the models it used.
+- **Runs** lists every 2.0 run grouped by orchestration, with its live feed, its questions and the models it used.
 - **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. A model picked for one thread applies to that thread only.
 - **How to add** walks through designing a new orchestration.
+
+The switch, the window and the designer are part of the Orchestra button, so they need the custom frontend. Agent names, the models chosen in Definitions and the default orchestration are kept by that frontend on this device. Without the button, start your message with the line the installer printed: it runs the 1.x Full Team workflow.
 
 ### Design your own orchestration
 
@@ -123,11 +125,12 @@ Type `/add-orch` followed by what you want, for example `/add-orch A coder and a
 
 Run `npx @moudy99/orchestra uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too, and `--stop-runs` to cancel runs that are still active. `npx @moudy99/orchestra status` shows what is installed.
 
-### Limits of the pilot
+### Limits
 
 - Only T3 Code 0.1.16 is supported. The installer refuses other versions, and a T3 Code update needs a new Orchestra release.
 - Any agent on your machine can use the `t3` command line, including the command that answers a workflow question. Orchestra counts an approval, a ruling on bug evidence and a retry only when they come from the T3 Code app, but such a command can still send revise or stop.
-- T3 Code 0.1.16 has no read-only mode for an agent. Agents that may not change code run in `approval-required` mode, so any write or command waits for your approval. A reviewer or tester that runs a shell command can wait until it times out.
+- 2.0.0 is the first release of the generic engine and the designer. They pass the offline tests and the T3 Code type check, and their first live runs on T3 Code are being recorded now. If a run misbehaves, report it on GitHub.
+- T3 Code 0.1.16 has no read-only mode for an agent. In 2.0 runs, agents that may not change code run in `approval-required` mode, so any write or command waits for your approval. A reviewer or tester that runs a shell command can wait until it times out.
 - A second model is tried for a read-only role when T3 Code's failure text names a quota or rate limit. T3 Code restarts an agent once by itself when its provider process dies.
 - The `build` and `interface` folders inside the Orchestra folder are generated. The installer replaces them and uninstall removes them as a whole.
 - Each run uses your own provider accounts and models. A Full Team run starts at least seven agent threads.
@@ -153,13 +156,13 @@ The demo ends with `completed | Review fixes 1 | Bug fixes 1`. Checks cover form
 
 ## Explore
 
-| Goal | Start here |
-| --- | --- |
-| Understand the defaults | [Full Team guide](docs/FULL_TEAM.md) |
-| Find a decision or task | [Documentation index](docs/README.md) |
-| Understand the code | [Clean Architecture](docs/ARCHITECTURE.md) |
-| Work with Codex or Claude Code | [Setup](docs/DEVELOPMENT.md) · [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) |
-| Pick up a task | [Handoff](docs/HANDOFF.md) · [Open PRs](https://github.com/moudy99/Orchestra/pulls) · [OpenCode reviews](docs/PR_REVIEW.md) |
+| Goal                           | Start here                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Understand the defaults        | [Full Team guide](docs/FULL_TEAM.md)                                                                                        |
+| Find a decision or task        | [Documentation index](docs/README.md)                                                                                       |
+| Understand the code            | [Clean Architecture](docs/ARCHITECTURE.md)                                                                                  |
+| Work with Codex or Claude Code | [Setup](docs/DEVELOPMENT.md) · [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md)                                              |
+| Pick up a task                 | [Handoff](docs/HANDOFF.md) · [Open PRs](https://github.com/moudy99/Orchestra/pulls) · [OpenCode reviews](docs/PR_REVIEW.md) |
 
 ## License
 

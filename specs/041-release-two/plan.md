@@ -10,9 +10,9 @@
 4. **Then the release**, with the owner's authorization: the GitHub release `v2.0.0` from `main` starts `publish.yml`, which checks the tag against the package version, runs `npm run check` and `npm run package`, and publishes with trusted publishing.
 5. **Then the proof**: the publish run, `npm view`, and `npx @moudy99/orchestra@latest doctor` in a clean folder, all recorded in `progress.md` with the run URL and the shasum.
 
-## What is deliberately not in this branch yet
+## Change of plan
 
-The version bump and the README rewrite. Both describe a release that has not been authorized, and writing them early would put "2.0.0" in a tree that cannot yet be installed as 2.0.0. This branch carries the spec, the design, the tasks and the evidence format; the bump lands as the last commit before the release.
+The version bump and the README rewrite were held back until the other phases merged. Both are on this branch now. The owner's machine had already moved from 1.1.0 through the 2.0 dev builds, so the install that is checked is 2.0.0 from npm over `2.0.0-dev.7`, followed by live runs in the throwaway repository.
 
 ## Rollback
 
