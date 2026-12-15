@@ -1,0 +1,158 @@
+type Model = Readonly<{ instanceId: string; model: string }>;
+type RunRow = Readonly<{
+  id: string;
+  workflow: string;
+  tags: readonly string[];
+  status: string;
+  title: string;
+  thread: string | null;
+  startedAt: string;
+  endedAt: string | null;
+}>;
+
+export type RunState = "running" | "waiting" | "completed" | "stopped";
+export type RunStep = Readonly<{
+  step: string;
+  kind: "agent" | "ask";
+  title: string;
+  state: string;
+  startedAt: number;
+  endedAt?: number;
+  role?: string;
+  model?: Model;
+  thread?: string;
+  note?: string;
+  text?: string;
+}>;
+export type RunEntry = Readonly<{
+  ticket: string;
+  title: string;
+  state: RunState;
+  startedAt: number;
+  updatedAt: number;
+  working: readonly Readonly<{ title: string; role?: string }>[];
+  orchestration?: string;
+  thread?: string;
+}>;
+export type RunView = Omit<RunEntry, "working"> &
+  Readonly<{
+    steps: readonly RunStep[];
+    reason?: string;
+    head?: string;
+    branch?: string;
+    report?: string;
+  }>;
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const states: readonly string[] = ["running", "waiting", "completed", "stopped"];
+export const runPrefix = "run:";
+
+function fields(value: unknown): Fields | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Fields)
+    : null;
+}
+
+function known(value: unknown): value is Fields {
+  const run = fields(value);
+  return (
+    run !== null &&
+    typeof run["ticket"] === "string" &&
+    typeof run["title"] === "string" &&
+    typeof run["startedAt"] === "number" &&
+    typeof run["updatedAt"] === "number" &&
+    states.includes(String(run["state"]))
+  );
+}
+
+function step(value: unknown) {
+  const found = fields(value);
+  return found !== null &&
+    typeof found["step"] === "string" &&
+    typeof found["title"] === "string" &&
+    typeof found["startedAt"] === "number"
+    ? [found as unknown as RunStep]
+    : [];
+}
+
+export function parseRunIndex(value: unknown): readonly RunEntry[] | null {
+  const index = fields(value);
+  if (index === null || index["schema"] !== 1 || !Array.isArray(index["runs"])) return null;
+  return index["runs"]
+    .filter(known)
+    .filter((run) => Array.isArray(run["working"])) as unknown as RunEntry[];
+}
+
+export function parseRunView(value: unknown): RunView | null {
+  if (!known(value) || value["schema"] !== 1 || !Array.isArray(value["steps"])) return null;
+  return { ...(value as unknown as RunView), steps: value["steps"].flatMap(step) };
+}
+
+export function threadRun(
+  runs: readonly RunEntry[],
+  threadId: string | null,
+  ticket: string | undefined,
+): RunEntry | null {
+  const mine = (run: RunEntry) =>
+    (ticket !== undefined && run.ticket === ticket) ||
+    (threadId !== null && run.thread === threadId);
+  return runs.filter(mine).toSorted((left, right) => right.startedAt - left.startedAt)[0] ?? null;
+}
+
+export type Activity = "working" | "waiting" | null;
+
+export function activityOf(run: RunEntry | null): Activity {
+  if (run?.state === "running") return "working";
+  return run?.state === "waiting" ? "waiting" : null;
+}
+
+export function workingRoles(run: RunEntry | null) {
+  if (run?.state !== "running") return [];
+  return run.working.flatMap((agent) => (agent.role === undefined ? [] : [agent.role]));
+}
+
+export function agentName(title: string) {
+  return title.split(" · ")[0] ?? title;
+}
+
+export function runWords(run: RunEntry | null) {
+  if (run === null) return "No run in this thread yet";
+  if (run.state === "waiting") return "The run waits for your answer";
+  if (run.state !== "running") return "Run " + run.state;
+  const names = run.working.map((agent) => agentName(agent.title));
+  return names.length === 0
+    ? "Run running"
+    : names.join(", ") + (names.length === 1 ? " is working" : " are working");
+}
+
+export function elapsed(from: number, to: number) {
+  const seconds = Math.max(0, Math.round((to - from) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes === 0) return seconds + "s";
+  if (minutes < 60) return minutes + "m " + (seconds % 60) + "s";
+  return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
+}
+
+export function runRows(runs: readonly RunEntry[], titles: ReadonlyMap<string, string>): RunRow[] {
+  return runs.map((run) => ({
+    id: runPrefix + run.ticket,
+    workflow: "orchestra",
+    tags: run.orchestration === undefined ? [] : ["orch:" + run.orchestration],
+    status: run.state,
+    title: (run.thread === undefined ? undefined : titles.get(run.thread)) || run.title,
+    thread: run.thread ?? null,
+    startedAt: new Date(run.startedAt).toISOString(),
+    endedAt:
+      run.state === "running" || run.state === "waiting"
+        ? null
+        : new Date(run.updatedAt).toISOString(),
+  }));
+}
+
+export function usedModels(steps: readonly RunStep[]): Readonly<Record<string, Model>> {
+  const models: Record<string, Model> = {};
+  for (const item of steps)
+    if (item.role !== undefined && item.model !== undefined) models[item.role] = item.model;
+  return models;
+}

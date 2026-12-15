@@ -58,9 +58,14 @@ function taskText(pending: Pending) {
 
 type Named = Readonly<{ id: string; name?: string }>;
 
-function agentTitle(journal: Journal, step: string, given: string) {
+export type Cast = Readonly<{ title: string; role?: string; node?: string; model?: AgentModel }>;
+
+export function castOf(journal: Journal, pending: Pending): Cast {
+  const fields = fieldsOf(pending);
+  const given = String(fields.title ?? pending.name);
+  const model = fields.model ? { model: fields.model as AgentModel } : {};
   const stored = journal.entries.find((entry) => entry.name === "library")?.value;
-  if (typeof stored !== "string" || !stored) return given;
+  if (typeof stored !== "string" || !stored) return { title: given, ...model };
   const { document } = JSON.parse(stored) as Readonly<{
     document: Readonly<{ roles: readonly Named[]; nodes: readonly Named[] }>;
   }>;
@@ -68,8 +73,9 @@ function agentTitle(journal: Journal, step: string, given: string) {
   const node = document.nodes
     .map((item) => item.id)
     .sort((left, right) => right.length - left.length)
-    .find((id) => step.startsWith("n-" + id + "-"));
-  return role?.name && node ? role.name + " · " + node : given;
+    .find((id) => pending.name.startsWith("n-" + id + "-"));
+  if (!role?.name || !node) return { title: given, ...model };
+  return { title: role.name + " · " + node, role: role.id, node, ...model };
 }
 
 export function delegate(journal: Journal, pending: Pending, ports: ConductPorts): Delegate {
@@ -79,7 +85,7 @@ export function delegate(journal: Journal, pending: Pending, ports: ConductPorts
   return {
     do: "delegate",
     step: pending.name,
-    title: agentTitle(journal, pending.name, String(fields.title ?? pending.name)),
+    title: castOf(journal, pending).title,
     task:
       "Read the file " +
       file +

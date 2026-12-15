@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.0.0-dev.2";
+export const version = "3.0.0-dev.3";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
@@ -33,7 +33,6 @@ export const sources: Readonly<Record<string, string>> = {
   "start.cmd": "extension/start.cmd",
   "start-save.cmd": "extension/start-save.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
-  "interface/orchestra/AgentApproval.tsx": "extension/interface/orchestra/AgentApproval.tsx",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/AgentModelPicker.tsx": "extension/interface/orchestra/AgentModelPicker.tsx",
   "interface/orchestra/ModelBadge.tsx": "extension/interface/orchestra/ModelBadge.tsx",
@@ -44,13 +43,14 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/OrchestraWindow.tsx": "extension/interface/orchestra/OrchestraWindow.tsx",
   "interface/orchestra/OrchestraCallDivider.tsx":
     "extension/interface/orchestra/OrchestraCallDivider.tsx",
-  "interface/orchestra/OrchestraRunNotices.tsx":
-    "extension/interface/orchestra/OrchestraRunNotices.tsx",
+  "interface/orchestra/OrchestraRunDetails.tsx":
+    "extension/interface/orchestra/OrchestraRunDetails.tsx",
   "interface/orchestra/OrchestraSwitch.tsx": "extension/interface/orchestra/OrchestraSwitch.tsx",
   "interface/orchestra/designer.ts": "extension/interface/orchestra/designer.ts",
   "interface/orchestra/entry.ts": "extension/interface/orchestra/entry.ts",
   "interface/orchestra/index.ts": "extension/interface/orchestra/index.ts",
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
+  "interface/orchestra/runs.ts": "extension/interface/orchestra/runs.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
   "interface/orchestra/useOrchestraSend.ts": "extension/interface/orchestra/useOrchestraSend.ts",
   "interface/orchestra/useThreadRun.ts": "extension/interface/orchestra/useThreadRun.ts",

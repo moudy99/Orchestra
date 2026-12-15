@@ -1,5 +1,5 @@
 import { ticketName } from "../t3/requests.ts";
-import { delegate, question } from "./instruct.ts";
+import { castOf, delegate, question } from "./instruct.ts";
 import {
   refuse,
   settle,
@@ -15,6 +15,7 @@ import {
 } from "./journal.ts";
 import { judged, type Verdict } from "./judge.ts";
 import type { Pending } from "./runtime.ts";
+import { viewOf } from "./view.ts";
 
 export type { ConductPorts, Delegate, Instruction, Journal, Reply, ThreadView } from "./journal.ts";
 
@@ -24,13 +25,15 @@ function instructions(journal: Journal, pending: readonly Pending[], ports: Cond
   const now = ports.host.now();
   for (const item of pending) {
     if (item.kind === "ask") {
-      journal.issued[item.name] ??= { at: now };
-      next.push(question(item));
+      const asked = question(item);
+      journal.issued[item.name] ??= { at: now, title: asked.title };
+      next.push(asked);
       continue;
     }
     const instruction = delegate(journal, item, ports);
     const fresh = journal.issued[item.name] === undefined;
-    if (fresh) journal.issued[item.name] = { at: now, task: instruction.task };
+    if (fresh)
+      journal.issued[item.name] = { at: now, task: instruction.task, ...castOf(journal, item) };
     (fresh ? next : running).push(instruction);
   }
   return { next, running };
@@ -47,9 +50,14 @@ function finish(journal: Journal, ports: ConductPorts): Reply {
   ports.save(journal);
   const { outcome, labels } = settled;
   const head: Head = { ok: true, ticket: journal.ticket, title: labels.title };
-  if (outcome.state !== "waiting") return { ...head, ...outcome };
+  const publish = () => ports.publish?.(viewOf(journal, settled, ports.host.now()));
+  if (outcome.state !== "waiting") {
+    publish();
+    return { ...head, ...outcome };
+  }
   const issued = instructions(journal, outcome.pending, ports);
   ports.save(journal);
+  publish();
   return { ...head, state: "waiting", ...issued };
 }
 

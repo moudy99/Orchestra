@@ -235,6 +235,7 @@ async function runInstall(places: Places, version: string) {
   const button = mode === "full" && (await addButton(places, version));
   if (button && !orchestraLib(places, version, ["publish"]))
     warn("The library was not published to the interface. Run orchestra-lib publish later.");
+  if (button) publishRuns(places, version);
   if (mode === "full" && !button) warn("Orchestra works without the button. See the next steps.");
   if (!button && existsSync(join(interfaceFolder(places), interfaceMarker)))
     warn(
@@ -308,6 +309,17 @@ function orchestraLib(places: Places, version: string, args: readonly string[]) 
     env: { ...process.env, ORCHESTRA_LIB_STARTER: starter },
   });
   return result.status === 0 ? result.stdout : undefined;
+}
+
+function publishRuns(places: Places, version: string) {
+  const bin = join(places.root, "versions", version, "bin", "orchestra-run.cjs");
+  if (!existsSync(bin)) return;
+  const result = spawnSync(process.execPath, [bin, "publish"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0)
+    warn("Earlier runs were not listed in the Orchestra window. They appear after the next run.");
 }
 
 async function runStatus(places: Places) {
@@ -386,6 +398,7 @@ async function rebuilt(places: Places, version: string) {
   const code = await alone(places, () => runBuild(places));
   if (code === 0 && !orchestraLib(places, version, ["publish"]))
     warn("The library was not published to the interface. Run orchestra-lib publish later.");
+  if (code === 0) publishRuns(places, version);
   if (code === 0) nextSteps(places, version, true);
   return closing(code, "The Orchestra button is built.");
 }

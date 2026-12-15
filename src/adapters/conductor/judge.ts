@@ -8,7 +8,7 @@ const workingStates = new Set(["preparing", "queued", "starting", "running", "wa
 
 export type Verdict = Readonly<{ value: unknown; parent?: string }> | Refused;
 
-function intakeThread(journal: Journal) {
+export function intakeThread(journal: Journal) {
   const found = journal.entries.find((entry) => entry.name === "intake")?.value;
   const thread = (found as Readonly<{ threadId?: unknown }> | undefined)?.threadId;
   return typeof thread === "string" && thread !== "new" ? thread : undefined;

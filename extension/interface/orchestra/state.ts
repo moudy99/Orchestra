@@ -9,6 +9,7 @@ import {
   type AgentNames,
   type Snapshot,
 } from "./logic";
+import { parseRunIndex, parseRunView, type RunEntry, type RunView } from "./runs";
 
 export const enabledKey = "orchestra:enabled";
 export const defaultKey = "orchestra:default";
@@ -123,4 +124,42 @@ export function useLibrary(refreshMs: number | null): LibraryState {
     [snapshot, models, names],
   );
   return { snapshot: named, error, reload };
+}
+
+function usePublished<A>(
+  path: string | null,
+  parse: (value: unknown) => A | null,
+  refreshMs: number,
+) {
+  const [read, setRead] = useState<Readonly<{ path: string; value: A }> | null>(null);
+
+  useEffect(() => {
+    if (path === null) return;
+    let live = true;
+    const load = async () => {
+      const value = await fetch(path, { cache: "no-store" })
+        .then(async (response) => (response.ok ? parse(await response.json()) : null))
+        .catch(() => null);
+      if (live && value !== null) setRead({ path, value });
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), refreshMs);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [path, parse, refreshMs]);
+
+  return read !== null && read.path === path ? read.value : null;
+}
+
+const noRuns: readonly RunEntry[] = [];
+
+export function useRunIndex(refreshMs: number): readonly RunEntry[] {
+  return usePublished("/orchestra/runs.json", parseRunIndex, refreshMs) ?? noRuns;
+}
+
+export function useRunView(ticket: string | null, refreshMs: number): RunView | null {
+  const path = ticket === null ? null : "/orchestra/runs/" + encodeURIComponent(ticket) + ".json";
+  return usePublished(path, parseRunView, refreshMs);
 }

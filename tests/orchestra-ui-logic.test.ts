@@ -2,29 +2,30 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import {
+  activityOf,
+  elapsed,
+  parseRunIndex,
+  parseRunView,
+  runRows,
+  runWords,
+  threadRun,
+  usedModels,
+  workingRoles,
+  type RunEntry,
+} from "../extension/interface/orchestra/runs.ts";
+import {
   agentLabel,
-  agentSteps,
-  agentWaits,
-  runActivity,
-  autoApproval,
   buildCall,
-  currentNode,
   renamed,
-  rolesAt,
-  runModels,
   findOrchestration,
   flowOf,
   groupRuns,
   newTicket,
-  noticesOf,
   parseCall,
-  pickRun,
   sha256,
   shouldStart,
   snapshotSchema,
   withNames,
-  type RunDetail,
-  type ThreadEntry,
 } from "../extension/interface/orchestra/logic.ts";
 
 const entry = "C:\\Orchestra\\versions\\2.0.0-dev.1\\conduct.md";
@@ -118,23 +119,6 @@ test("shouldStart is true only for a first, plain, enabled send", () => {
   assert.equal(shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: null }), true);
 });
 
-test("pickRun takes the run of the ticket, else the newest orchestra run", () => {
-  const runs = [
-    { id: "a", workflow: "orchestra", startedAt: "2026-01-01T00:00:00Z", tags: ["ticket:t0"] },
-    { id: "b", workflow: "orchestra", startedAt: "2026-01-02T00:00:00Z", tags: [] },
-    { id: "c", workflow: "orchestra-save", startedAt: "2026-01-03T00:00:00Z", tags: [] },
-  ];
-  assert.equal(pickRun(runs)?.id, "b");
-  assert.equal(pickRun([], "t1"), null);
-  assert.equal(
-    pickRun([{ id: "d", workflow: "other", startedAt: "x", tags: ["ticket:t1"] }], "t1")?.id,
-    "d",
-  );
-  assert.equal(pickRun([], "t1")?.id, undefined);
-  assert.equal(pickRun(runs, "t0")?.id, "a");
-  assert.equal(pickRun(runs, "t9"), null);
-});
-
 test("snapshotSchema accepts a good snapshot and rejects bad ones", () => {
   const good = {
     schema: 1,
@@ -178,158 +162,6 @@ test("snapshotSchema accepts a good snapshot and rejects bad ones", () => {
       ],
     }),
     null,
-  );
-});
-
-const detail = (over: Partial<RunDetail> = {}): RunDetail => ({
-  run: { id: "run-1", workflow: "orchestra", state: "running", tags: [] },
-  steps: [
-    { id: "n-requirements-1-done", label: "Requirements", state: "done", outcome: "accepted" },
-    { id: "n-backend-1", label: "Backend", state: "running" },
-  ],
-  questions: [],
-  ...over,
-});
-
-test("noticesOf turns steps, questions and the final state into notices", () => {
-  const model = { instanceId: "codex", model: "gpt-5" };
-  const snapshot = snapshotSchema({
-    schema: 1,
-    orchestrations: [
-      {
-        id: "full-team",
-        name: "Full team",
-        revision: 1,
-        approval: "always",
-        agents: [{ role: "implementer", name: "Ada", permission: "writes-code", model }],
-        route: [
-          { node: "backend", label: "Backend", kind: "agent", agents: ["implementer"], edges: [] },
-          { node: "requirements", label: "Requirements", agents: ["analyst", "lead"] },
-        ],
-      },
-    ],
-  });
-  const chosen = snapshot?.orchestrations[0] ?? null;
-  assert.deepEqual(rolesAt(chosen, "backend"), ["implementer"]);
-  assert.deepEqual(rolesAt(chosen, "unknown"), []);
-  const notices = noticesOf(
-    detail({
-      questions: [{ id: "q1", title: "Which database?" }],
-      run: { id: "run-1", workflow: "orchestra", state: "completed", tags: [] },
-    }),
-    chosen,
-  );
-  const labels = notices.map((notice) => notice.label);
-  assert.ok(labels.includes("Backend completed") === false);
-  assert.ok(labels.includes("Requirements completed"));
-  assert.equal(labels[0], "Orchestra Full team started");
-  assert.deepEqual(notices.find((notice) => notice.label === "Now Ada started")?.model, model);
-  assert.equal(notices.find((notice) => notice.label === "Now Ada started")?.tone, "working");
-  assert.equal(notices.find((notice) => notice.label === "Requirements completed")?.model, null);
-  assert.ok(labels.includes("Orchestra needs you · Which database?"));
-  assert.ok(labels.includes("Orchestra finished · completed"));
-
-  const stopped = noticesOf(
-    detail({
-      run: { id: "r", workflow: "orchestra", state: "stopped", reason: "no tests", tags: [] },
-    }),
-    chosen,
-  );
-  assert.ok(stopped.some((notice) => notice.label === "Orchestra stopped · no tests"));
-});
-
-test("currentNode follows the running step then the last finished one", () => {
-  assert.equal(currentNode(detail()), "backend");
-  assert.equal(
-    currentNode(
-      detail({ steps: [{ id: "n-requirements-1-done", label: "Requirements", state: "done" }] }),
-    ),
-    "requirements",
-  );
-  assert.equal(currentNode(detail({ steps: [], questions: [{ id: "q", title: "t" }] })), null);
-});
-
-test("autoApproval answers once, only for the entry that started the run", () => {
-  const started: ThreadEntry = {
-    orchestration: "full-team",
-    revision: 3,
-    ticket: "t1",
-    requestSha256: "abc",
-    project: "C:\\work",
-  };
-  const waiting = detail({
-    run: {
-      id: "run-1",
-      workflow: "orchestra",
-      state: "waiting",
-      tags: ["orchestra", "orch:full-team", "rev:3", "ticket:t1"],
-    },
-    steps: [],
-    questions: [{ id: "q1", title: "Approve scope", policy: "follow-thread" }],
-    intake: { project: "c:/work/", requestSha256: "abc" },
-  });
-  assert.equal(autoApproval(started, waiting, "auto"), "q1");
-  assert.equal(autoApproval(started, waiting, "full-access"), "q1");
-  assert.equal(autoApproval(started, waiting, "approval-required"), null);
-  assert.equal(autoApproval({ ...started, approved: "q1" }, waiting, "auto"), null);
-  assert.equal(autoApproval(started, { ...waiting, questions: [] }, "auto"), null);
-  const blocked = { id: "q1", title: "t", policy: "follow-thread", blocked: true };
-  assert.equal(autoApproval(started, { ...waiting, questions: [blocked] }, "auto"), null);
-  assert.equal(
-    autoApproval(
-      started,
-      { ...waiting, questions: [{ id: "q1", title: "t", policy: "always" }] },
-      "auto",
-    ),
-    null,
-  );
-  const foreign = { ...waiting, run: { ...waiting.run, tags: ["ticket:t2"] } };
-  assert.equal(autoApproval(started, foreign, "auto"), null);
-  assert.equal(autoApproval(null, waiting, "auto"), null);
-  const otherRequest = { ...waiting, intake: { project: "C:\\work", requestSha256: "def" } };
-  assert.equal(autoApproval(started, otherRequest, "auto"), null);
-  const otherProject = { ...waiting, intake: { project: "D:\\work", requestSha256: "abc" } };
-  assert.equal(autoApproval(started, otherProject, "auto"), null);
-  const otherRevision = {
-    ...waiting,
-    run: { ...waiting.run, tags: ["orch:full-team", "rev:4", "ticket:t1"] },
-  };
-  assert.equal(autoApproval(started, otherRevision, "auto"), null);
-  const running = { ...waiting, run: { ...waiting.run, state: "running" } };
-  assert.equal(autoApproval(started, running, "auto"), null);
-  const unstarted: ThreadEntry = { orchestration: "full-team", revision: 3 };
-  assert.equal(autoApproval(unstarted, waiting, "auto"), null);
-});
-
-test("noticesOf reads retried steps, node ids with hyphens and an automatic approval", () => {
-  const notices = noticesOf(
-    detail({
-      steps: [
-        { id: "n-code-review-2-try2", label: "n-code-review-2-try2", state: "running" },
-        {
-          id: "n-code-review-1-done",
-          label: "n-code-review-1-done",
-          state: "done",
-          outcome: "fix",
-        },
-        { id: "intake", label: "intake", state: "done" },
-      ],
-    }),
-    null,
-    "auto",
-  );
-  assert.deepEqual(
-    notices.map((notice) => notice.label),
-    [
-      "Orchestra started",
-      "Now code-review started",
-      "code-review completed",
-      "Scope approved automatically",
-    ],
-  );
-  assert.equal(
-    currentNode(detail({ steps: [{ id: "n-code-review-3", label: "x", state: "running" }] })),
-    "code-review",
   );
 });
 
@@ -413,30 +245,6 @@ test("flowOf splits each step's way forward from its loops back", () => {
   ]);
 });
 
-test("runModels reads the models a run used: its per-agent pick, then its slot", () => {
-  const stored = {
-    document: {
-      roles: [
-        { id: "coder", model: { primary: "coding" } },
-        { id: "reviewer", model: { primary: "reasoning" } },
-        { id: "tester", model: { primary: "testing" } },
-      ],
-      modelSlots: {
-        coding: { instanceId: "codex", model: "gpt" },
-        reasoning: { instanceId: "claudeAgent", model: "opus" },
-        testing: null,
-      },
-    },
-  };
-  const intake = { models: { "role:reviewer": { instanceId: "glm", model: "glm-5" } } };
-  assert.deepEqual(runModels(intake, stored), {
-    coder: { instanceId: "codex", model: "gpt" },
-    reviewer: { instanceId: "glm", model: "glm-5" },
-    tester: null,
-  });
-  assert.equal(runModels({}, null), undefined);
-});
-
 test("agents carry a person's name beside their role, starter defaults and edits included", () => {
   const agent = (role: string, name: string) => ({
     role,
@@ -495,91 +303,6 @@ test("agents carry a person's name beside their role, starter defaults and edits
   assert.equal(renamed({}, "x", "y", "A\u202Eb").x?.y, "Ab");
 });
 
-const gpt = { instanceId: "codex", model: "gpt-5" };
-const team = () =>
-  snapshotSchema({
-    schema: 1,
-    orchestrations: [
-      {
-        id: "team",
-        name: "Team",
-        revision: 1,
-        approval: "always",
-        agents: [
-          { role: "implementer", name: "Ada", permission: "writes-code", model: gpt },
-          { role: "functional", name: "Functional", permission: "isolated-test", model: gpt },
-          { role: "ux", name: "UX", permission: "isolated-test", model: gpt },
-        ],
-        route: [
-          { node: "backend", label: "Backend", agents: ["implementer"] },
-          { node: "test-all", label: "Tests", agents: ["functional", "ux"] },
-        ],
-      },
-    ],
-  })?.orchestrations[0] ?? null;
-
-test("agentWaits keeps only this run's agent threads that wait for the user", () => {
-  const shell = (id: string, runId: string | null, approvals: boolean, input = false) => ({
-    id,
-    environmentId: "env",
-    workflowRun: runId === null ? null : { runId, step: "n-backend-1" },
-    hasPendingApprovals: approvals,
-    hasPendingUserInput: input,
-  });
-  const shells = [
-    shell("a", "run-1", true),
-    shell("b", "run-1", false, true),
-    shell("c", "run-1", false),
-    shell("d", "run-2", true),
-    shell("e", null, true),
-    { ...shell("f", "run-1", true), environmentId: "other" },
-  ];
-  assert.deepEqual(agentWaits(shells, "env", "run-1"), [
-    { thread: "a", step: "n-backend-1", approval: true },
-    { thread: "b", step: "n-backend-1", approval: false },
-  ]);
-  assert.deepEqual(agentWaits(shells, "env", null), []);
-});
-
-test("a waiting agent is named in the main thread and links to its own thread", () => {
-  const waits = [
-    { thread: "t1", step: "n-backend-1-try2", approval: true },
-    { thread: "t2", step: "n-test-all-1-try2-ux-alt1", approval: false },
-  ];
-  const notices = noticesOf(detail(), team(), undefined, undefined, waits);
-  const asking = notices.filter((notice) => notice.thread !== undefined);
-  assert.deepEqual(
-    asking.map((notice) => [notice.label, notice.thread, notice.approval, notice.tone]),
-    [
-      ["Ada needs your approval", "t1", true, "waiting"],
-      ["UX has a question for you", "t2", false, "waiting"],
-    ],
-  );
-  const finished = detail({ run: { id: "run-1", workflow: "o", state: "completed", tags: [] } });
-  assert.equal(
-    noticesOf(finished, team(), undefined, undefined, waits).some((notice) => notice.thread),
-    false,
-  );
-});
-
-test("a retried step is announced once, and a stopped run links to the failed agent", () => {
-  const notices = noticesOf(
-    detail({
-      run: { id: "r", workflow: "o", state: "stopped", reason: "Stopped at backend", tags: [] },
-      steps: [
-        { id: "n-backend-1", label: "Backend", state: "failed", thread: "agent-1" },
-        { id: "n-backend-1-paused", label: "paused", state: "done" },
-        { id: "n-backend-1-try2", label: "Backend", state: "failed", thread: "agent-2" },
-      ],
-    }),
-    team(),
-  );
-  assert.equal(notices.filter((notice) => notice.label === "Now Ada started").length, 1);
-  const final = notices.at(-1);
-  assert.equal(final?.tone, "stopped");
-  assert.equal(final?.thread, "agent-2");
-});
-
 test("the call carries the thread mode only when it is a known mode", () => {
   const base = {
     orchestration: "team",
@@ -596,69 +319,93 @@ test("the call carries the thread mode only when it is a known mode", () => {
   assert.equal(parseCall(buildCall({ ...base, runtimeMode: "full-access" })).ok, true);
 });
 
-test("the switch shows work while the run is live and waiting when anyone needs the user", () => {
-  const wait = { thread: "t", step: "n-backend-1", approval: true };
-  assert.equal(runActivity(null, []), null);
-  assert.equal(runActivity(detail(), []), "working");
-  assert.equal(runActivity(detail(), [wait]), "waiting");
-  assert.equal(runActivity(detail({ questions: [{ id: "q", title: "Scope?" }] }), []), "waiting");
-  const done = detail({ run: { id: "r", workflow: "o", state: "completed", tags: [] } });
-  assert.equal(runActivity(done, [wait]), null);
+const entryOf = (over: Partial<RunEntry> = {}): RunEntry => ({
+  ticket: "t1",
+  title: "Orchestra · Full Team · Add a greeting t1",
+  state: "running",
+  startedAt: 1000,
+  updatedAt: 5000,
+  working: [{ title: "Leo · implement", role: "implementer" }],
+  orchestration: "full-team",
+  thread: "th-1",
+  ...over,
 });
 
-test("a run whose stored document was cut short still shows the models picked for it", () => {
-  const intake = { models: { "role:reviewer": { instanceId: "codex", model: "gpt-6.2-sol" } } };
-  assert.deepEqual(runModels(intake, null), {
-    reviewer: { instanceId: "codex", model: "gpt-6.2-sol" },
-  });
-});
-
-test("the window lists only agent steps, named after their agent", () => {
-  const steps = [
-    { kind: "step", name: "intake" },
-    { kind: "agent", name: "n-backend-1" },
-    { kind: "step", name: "n-backend-1-git-after" },
-    { kind: "ask", name: "n-backend-1-paused" },
-    { kind: "agent", name: "n-backend-1-try2" },
-    { kind: "agent", name: "n-backend-2" },
-    { kind: "agent", name: "n-test-all-1-ux-alt1" },
-    { kind: "agent", name: "designer" },
-  ];
-  assert.deepEqual(
-    agentSteps(steps, team()).map((step) => step.name),
-    ["Ada", "Ada · try 2", "Ada · round 2", "UX · fallback 1", "designer"],
-  );
-});
-
-test("nobody is working once the run has ended", () => {
-  const ended = detail({ run: { id: "run-1", workflow: "o", state: "completed", tags: [] } });
-  assert.equal(currentNode(ended), null);
-  assert.equal(currentNode(detail()), "backend");
-});
-
-test("an agent on two stops is named with the stop, so its rows stay apart", () => {
-  const base = team();
-  assert.ok(base);
-  const shared = {
-    ...base,
-    route: [
-      ...base.route,
-      { node: "fix", label: "Fix", kind: "task", agents: ["implementer"], edges: [] },
+test("the published run list is read, and a damaged entry is left out", () => {
+  const good = entryOf();
+  assert.deepEqual(parseRunIndex({ schema: 1, runs: [good, { ticket: 5 }, null] }), [good]);
+  assert.equal(parseRunIndex({ schema: 2, runs: [] }), null);
+  assert.equal(parseRunIndex("nope"), null);
+  const { working: _working, ...run } = good;
+  const view = parseRunView({
+    schema: 1,
+    ...run,
+    steps: [
+      { step: "n-plan-1", kind: "agent", title: "Noah · plan", state: "done", startedAt: 1 },
+      7,
     ],
-  };
-  const steps = [
-    { kind: "agent", name: "n-backend-1" },
-    { kind: "agent", name: "n-fix-1" },
-    { kind: "agent", name: "n-fix-2" },
-    { kind: "agent", name: "n-test-all-1-ux" },
-  ];
+  });
+  assert.equal(view?.steps.length, 1);
+  assert.equal(parseRunView({ schema: 1, ...run }), null);
+});
+
+test("a thread finds its own run by ticket first, then by thread, newest first", () => {
+  const old = entryOf({ ticket: "t0", startedAt: 10 });
+  const mine = entryOf();
+  const other = entryOf({ ticket: "t2", thread: "th-2", startedAt: 9000 });
+  assert.equal(threadRun([old, mine, other], "th-1", undefined)?.ticket, "t1");
+  assert.equal(threadRun([old, mine, other], null, "t2")?.ticket, "t2");
+  assert.equal(threadRun([other], "th-1", undefined), null);
+  assert.equal(threadRun([mine], null, undefined), null);
+});
+
+test("the menu names the agent that works now, and the button shows the run's state", () => {
+  const running = entryOf();
+  assert.equal(runWords(running), "Leo is working");
+  assert.deepEqual([activityOf(running), workingRoles(running)], ["working", ["implementer"]]);
+  const two = entryOf({ working: [{ title: "Omar · test" }, { title: "Lina · test" }] });
+  assert.equal(runWords(two), "Omar, Lina are working");
+  const waiting = entryOf({ state: "waiting", working: [] });
   assert.deepEqual(
-    agentSteps(steps, shared).map((step) => step.name),
-    ["Ada · Backend", "Ada · Fix", "Ada · Fix · round 2", "UX"],
+    [runWords(waiting), activityOf(waiting), workingRoles(waiting)],
+    ["The run waits for your answer", "waiting", []],
+  );
+  const done = entryOf({ state: "completed", working: [] });
+  assert.deepEqual([runWords(done), activityOf(done)], ["Run completed", null]);
+  assert.deepEqual([runWords(null), activityOf(null)], ["No run in this thread yet", null]);
+});
+
+test("conducted runs are listed under their orchestration with the thread's title", () => {
+  const rows = runRows(
+    [entryOf(), entryOf({ ticket: "t2", state: "stopped", thread: "gone" })],
+    new Map([["th-1", "Greeting"]]),
+  );
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.title, row.tags[0], row.endedAt === null]),
+    [
+      ["run:t1", "Greeting", "orch:full-team", true],
+      ["run:t2", "Orchestra · Full Team · Add a greeting t1", "orch:full-team", false],
+    ],
   );
 });
 
-test("a paused run waits for the user on the button", () => {
-  const paused = detail({ run: { id: "run-1", workflow: "o", state: "paused", tags: [] } });
-  assert.equal(runActivity(paused, []), "waiting");
+test("durations read as seconds, minutes and hours, and a run's models come from its steps", () => {
+  assert.deepEqual(
+    [elapsed(0, 900), elapsed(0, 65_000), elapsed(0, 3_720_000), elapsed(5, 1)],
+    ["1s", "1m 5s", "1h 2m", "0s"],
+  );
+  const model = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const steps = [
+    {
+      step: "a",
+      kind: "agent" as const,
+      title: "A",
+      state: "done",
+      startedAt: 1,
+      role: "r",
+      model,
+    },
+    { step: "b", kind: "ask" as const, title: "Q", state: "waiting", startedAt: 2 },
+  ];
+  assert.deepEqual(usedModels(steps), { r: model });
 });
