@@ -326,7 +326,7 @@ test("holds the lock outside the Orchestra folder so that complete removal keeps
 test("reuses an interface build only for the same T3 Code version and entry file", async () => {
   const { places } = await installed();
   const folder = join(places.root, "interface", "0.1.16");
-  const entry = staged(places, "call.md");
+  const entry = staged(places, "conduct.md");
   mkdirSync(folder, { recursive: true });
   const note = (value: object) =>
     writeFileSync(join(folder, interfaceMarker), JSON.stringify(value));
@@ -550,5 +550,33 @@ test("a build without the save workflow removes the save shim an earlier build l
   assert.ok(!existsSync(save), "the save shim of the earlier build is gone");
   assert.equal(foreignWorkflow(places), undefined);
   const again = await install(installDeps(places), without, v2payload);
+  assert.equal(again.ok, true, JSON.stringify(again));
+});
+
+const v3files: Record<string, string> = {
+  ...files,
+  "Orchestra/bin/orchestra-save.mjs": "export const defineOrchestraSave = () => undefined;",
+};
+const v3manifest = {
+  ...manifest,
+  version: "3.0.0-dev.1",
+  ownedPaths: Object.keys(v3files),
+  payloadDigests: Object.fromEntries(
+    Object.entries(v3files).map(([path, text]) => [path, digest(text)]),
+  ),
+};
+const v3payload = { signature: "valid", files: v3files } as const;
+
+test("a 3.0 build without the run engine removes the run workflow a 2.0 build left", async () => {
+  const { places } = await installedWithEngine();
+  const run = join(places.t3Home, "workflows", "orchestra.ts");
+  const save = join(places.t3Home, "workflows", "orchestra-save.ts");
+  assert.ok(existsSync(run));
+  const next = await install(installDeps(places), v3manifest, v3payload);
+  assert.equal(next.ok, true, JSON.stringify(next));
+  assert.ok(!existsSync(run), "the run workflow of the earlier build is gone");
+  assert.match(readFileSync(save, "utf8"), /versions\/3\.0\.0-dev\.1\/bin\/orchestra-save\.mjs/);
+  assert.equal(foreignWorkflow(places), undefined);
+  const again = await install(installDeps(places), v3manifest, v3payload);
   assert.equal(again.ok, true, JSON.stringify(again));
 });

@@ -9,6 +9,7 @@ import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.
 import {
   digest,
   foreignWorkflow,
+  hostWorkers,
   installDeps,
   interfaceMarker,
   interfaceReady,
@@ -214,6 +215,12 @@ async function runInstall(places: Places, version: string) {
   const { manifest, files } = bundle();
   const foreign = foreignWorkflow(places);
   if (foreign) return fail(foreign + " was not written by Orchestra. Move it away first.") ?? 1;
+  if (hostWorkers(places).some((worker) => worker.state === "running"))
+    return (
+      fail(
+        "An Orchestra workflow run is still active. Let it finish or cancel it in T3 Code, then install again.",
+      ) ?? 1
+    );
   const mode = await chooseMode();
   if (!mode) return warn("Cancelled. Nothing was installed.") ?? 1;
   const result = await step(
@@ -229,6 +236,12 @@ async function runInstall(places: Places, version: string) {
   if (button && !orchestraLib(places, version, ["publish"]))
     warn("The library was not published to the interface. Run orchestra-lib publish later.");
   if (mode === "full" && !button) warn("Orchestra works without the button. See the next steps.");
+  if (!button && existsSync(join(interfaceFolder(places), interfaceMarker)))
+    warn(
+      "The Orchestra button built for an earlier version no longer starts runs. Rebuild it with npx " +
+        packageName +
+        " build-interface.",
+    );
   nextSteps(places, version, button);
   return 0;
 }

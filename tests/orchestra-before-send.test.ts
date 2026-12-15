@@ -40,7 +40,7 @@ function run(over: Record<string, unknown> = {}) {
     snapshot,
     defaultId: "full-team",
     threadEntry: null,
-    entry: "C:\\Orchestra\\versions\\2.0.0-dev.1\\call.md",
+    entry: "C:\\Orchestra\\versions\\2.0.0-dev.1\\conduct.md",
     now: new Date("2026-03-04T05:06:00Z"),
     random: () => 0.5,
     store: (entry: unknown) => stored.push(entry),

@@ -4,11 +4,8 @@ import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { sources } from "../scripts/payload-sources.ts";
 
-const roots = [
-  "src/adapters/t3/requests.ts",
-  "src/adapters/t3/orchestra.ts",
-  "src/adapters/t3/full-team.ts",
-];
+const roots = ["src/adapters/t3/requests.ts", "src/adapters/t3/full-team.ts"];
+const retiredRunEngine = "adapters/t3/orchestra.js";
 const imports = /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm;
 
 function reachable(start: string, found = new Set<string>()) {
@@ -41,8 +38,35 @@ test("the payload carries every file the shims name directly", () => {
   );
   assert.ok(named.length > 0);
   const shipped = new Set(Object.keys(sources));
-  const missing = named.filter((path) => !shipped.has("lib/" + path)).sort();
+  const missing = named
+    .filter((path) => path !== retiredRunEngine && !shipped.has("lib/" + path))
+    .sort();
   assert.deepEqual(missing, []);
+});
+
+test("the payload leaves the 2.0 run engine out, so its workflow is no longer registered", () => {
+  const workflow = readFileSync("scripts/setup-host.ts", "utf8");
+  assert.ok(workflow.includes('needs: "lib/' + retiredRunEngine + '"'));
+  assert.equal("lib/" + retiredRunEngine in sources, false);
+});
+
+test("the payload carries the conductor command, its launcher and its instructions", () => {
+  const wanted = ["bin/orchestra-run.cjs", "orchestra-run.cmd", "conduct.md"];
+  assert.deepEqual(
+    wanted.filter((path) => !(path in sources)),
+    [],
+  );
+  const missing = wanted.map((path) => sources[path]).filter((source) => !existsSync(source));
+  assert.deepEqual(missing, [], "run npm run cli:build before the tests");
+});
+
+test("the interface build, the readiness check and the designer call agree on conduct.md", () => {
+  const build = readFileSync("extension/interface/build.mjs", "utf8");
+  const ready = readFileSync("scripts/setup-host.ts", "utf8");
+  const send = readFileSync("extension/interface/orchestra/useOrchestraSend.ts", "utf8");
+  assert.ok(build.includes('option("entry", join(here, "..", "conduct.md"))'));
+  assert.ok(ready.includes('join(places.root, "versions", version, "conduct.md")'));
+  assert.ok(send.includes('orchestraEntry.replace(/conduct\\.md$/, "designer.md")'));
 });
 
 test("no payload entry is listed twice", () => {
