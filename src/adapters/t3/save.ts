@@ -2,13 +2,21 @@ import type { Answer, Flow, Runtime } from "./runtime.ts";
 
 export const saveWorkflowName = "orchestra-save";
 
+type Binding = Readonly<{ instanceId: string; model: string }> | null;
 type Agent = Readonly<{
   role: string;
   name: string;
   permission: string;
-  model: Readonly<{ instanceId: string; model: string }> | null;
+  model: Binding;
+  fallbacks?: readonly Binding[];
 }>;
-type Step = Readonly<{ node: string; kind: string; agents: readonly string[] }>;
+type Step = Readonly<{
+  node: string;
+  kind: string;
+  agents: readonly string[];
+  overrides?: readonly Readonly<{ role: string; model: Binding }>[];
+  outcomes?: readonly string[];
+}>;
 export type SaveReview =
   | Readonly<{
       ok: true;
@@ -18,7 +26,12 @@ export type SaveReview =
         parent: number | null;
         thread: string | null;
       }>;
-      summary: Readonly<{ approval: string; agents: readonly Agent[]; route: readonly Step[] }>;
+      summary: Readonly<{
+        approval: string;
+        agents: readonly Agent[];
+        route: readonly Step[];
+        limits?: Readonly<Record<string, number>>;
+      }>;
     }>
   | Readonly<{ ok: false; reason: string }>;
 export type Saved = Readonly<{ code: number; body: unknown }>;
@@ -31,35 +44,73 @@ type SavePayload = Readonly<{ attempt: string; proposal: string }>;
 type SaveRuntime = Runtime &
   Readonly<{ Effect: Runtime["Effect"] & { promise: (thunk: () => Promise<unknown>) => unknown } }>;
 
-function modelText(agent: Agent) {
-  return agent.model === null ? "no model" : agent.model.instanceId + "/" + agent.model.model;
+export function plain(text: string) {
+  return text.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/[\\`*_[\]<>|#~]/g, "\\$&");
+}
+
+function bindingText(binding: Binding) {
+  return binding === null ? "no model" : plain(binding.instanceId + "/" + binding.model);
+}
+
+function agentRow(agent: Agent) {
+  const fallbacks = (agent.fallbacks ?? []).map(bindingText).join(", ");
+  return (
+    "| " +
+    plain(agent.name) +
+    " | " +
+    plain(agent.permission) +
+    " | " +
+    bindingText(agent.model) +
+    " | " +
+    (fallbacks || "none") +
+    " |"
+  );
+}
+
+function stepLine(step: Step) {
+  const overrides = (step.overrides ?? []).map(
+    (o) => plain(o.role) + " uses " + bindingText(o.model),
+  );
+  const ways = (step.outcomes ?? []).map((way) => plain(way.replace(">", " → ")));
+  const extra = [...overrides, ...ways];
+  return (
+    "- " +
+    plain(step.node) +
+    " (" +
+    plain(step.kind) +
+    ")" +
+    (extra.length ? ": " + extra.join("; ") : "")
+  );
+}
+
+function heading(proposal: Extract<SaveReview, { ok: true }>["proposal"]) {
+  const named = "**" + plain(proposal.name) + "** (" + plain(proposal.id) + ")";
+  return proposal.parent === null
+    ? "New orchestration " + named
+    : "Revision " + (proposal.parent + 1) + " of " + named;
 }
 
 export function saveBody(review: Extract<SaveReview, { ok: true }>) {
   const { proposal, summary } = review;
   const writers = summary.agents.filter((agent) => agent.permission === "edit-and-commit");
+  const limits = Object.entries(summary.limits ?? {}).map(
+    ([key, value]) => plain(key) + " " + value,
+  );
   return [
-    proposal.parent === null
-      ? "New orchestration **" + proposal.name + "** (`" + proposal.id + "`)"
-      : "Revision " +
-        (proposal.parent + 1) +
-        " of **" +
-        proposal.name +
-        "** (`" +
-        proposal.id +
-        "`)",
+    heading(proposal),
     "",
-    "Approval: " + summary.approval,
+    "Approval: " + plain(summary.approval),
     "Agents that can change code: " +
-      (writers.length === 0 ? "none" : writers.map((a) => a.name).join(", ")),
+      (writers.length === 0 ? "none" : writers.map((a) => plain(a.name)).join(", ")),
     "",
-    "| Agent | Permission | Model |",
-    "| --- | --- | --- |",
-    ...summary.agents.map(
-      (a) => "| " + a.name + " | " + a.permission + " | " + modelText(a) + " |",
-    ),
+    "| Agent | Permission | Model | Fallbacks |",
+    "| --- | --- | --- | --- |",
+    ...summary.agents.map(agentRow),
     "",
-    "Route: " + summary.route.map((step) => step.node + " (" + step.kind + ")").join(" → "),
+    "Route:",
+    ...summary.route.map(stepLine),
+    "",
+    "Limits: " + (limits.length ? limits.join(", ") : "none"),
   ].join("\n");
 }
 

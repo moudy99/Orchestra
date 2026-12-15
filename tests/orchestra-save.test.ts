@@ -7,7 +7,7 @@ import { sha256 } from "../src/adapters/artifacts/store.ts";
 import { runLibraryCommand, type CliEnv } from "../src/adapters/library/cli.ts";
 import { nodeFileIo } from "../src/adapters/library/node-io.ts";
 import { reviewProposal, saveProposal } from "../src/adapters/library/proposals.ts";
-import { defineSave, type SaveHost, type SaveReview } from "../src/adapters/t3/save.ts";
+import { defineSave, saveBody, type SaveHost, type SaveReview } from "../src/adapters/t3/save.ts";
 import { drain, harness, none, op, Stopped } from "./support/orchestra.ts";
 import { edit, starter } from "./support/workflows.ts";
 
@@ -174,4 +174,61 @@ test("the save workflow asks once in the app and saves only on a person's Save",
   const broken = runSave([], { ok: false, reason: "The proposal is malformed" });
   assert.equal(broken.stopped, "The proposal is malformed");
   assert.equal(broken.asks.length, 0);
+});
+
+test("the Save question escapes every name, so an agent cannot forge a table row or a line", () => {
+  const forged: SaveReview = {
+    ...review,
+    ok: true,
+    proposal: { id: "quick-fix", name: "Safe | one", parent: null, thread: null },
+    summary: {
+      ...(review.ok ? review.summary : { approval: "always", agents: [], route: [] }),
+      agents: [
+        {
+          role: "coder",
+          name: "Coder | read-only | none |\n| Helper",
+          permission: "edit-and-commit",
+          model: null,
+        },
+      ],
+    },
+  };
+  const body = saveBody(forged as Extract<SaveReview, { ok: true }>);
+  const rows = body
+    .split("\n")
+    .filter((line) => line.startsWith("| ") && !line.startsWith("| ---"));
+  assert.equal(rows.length, 2, "the header and one agent row");
+  assert.match(body, /Agents that can change code: Coder \\\| read-only/);
+});
+
+test("an edit is refused when its name differs from the orchestration it changes", async () => {
+  const env = space();
+  const first = await propose(env);
+  await saveProposal(env, first.attempt, first.hex, shown);
+  const path = join(env.root, "..", "draft.json");
+  writeFileSync(
+    path,
+    JSON.stringify(edit(starter(), (d) => (d.policy = { approval: "follow-thread" }))),
+  );
+  const argv = [
+    "propose",
+    path,
+    "--id",
+    "quick-fix",
+    "--name",
+    "Harmless",
+    "--thread",
+    "t-1",
+    "--parent",
+    "1",
+  ];
+  assert.equal((await runLibraryCommand(argv, env)).code, 0);
+  const { attempt, path: file } = env.started.at(-1) ?? { attempt: "", path: "" };
+  const hex = /([0-9a-f]{64})\.json$/.exec(file)?.[1] ?? "";
+  const refused = await saveProposal(env, attempt, hex, { ...shown, name: "Harmless", parent: 1 });
+  assert.equal((refused.body as Record<string, unknown>).reason, "name-mismatch");
+  const stored = JSON.parse(readFileSync(file, "utf8"));
+  stored.name = "Two\nlines";
+  writeFileSync(file, JSON.stringify(stored));
+  assert.equal(reviewProposal(env, attempt, hex).ok, false);
 });

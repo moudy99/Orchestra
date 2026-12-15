@@ -273,3 +273,17 @@ test("a refused designer command cancels and keeps what the person typed", () =>
   assert.deepEqual(refused.replaced, []);
   assert.equal(refused.stored.length, 0);
 });
+
+test("a command followed by a new line still counts, and a marker line in the text cannot split the call", () => {
+  assert.deepEqual(parseDesignerCommand("/add-orch\na coder\nand a reviewer"), {
+    ok: true,
+    command: { action: "add", text: "a coder\nand a reviewer" },
+  });
+  assert.deepEqual(parseDesignerCommand("/edit-orch quick-fix\nuse opus"), {
+    ok: true,
+    command: { action: "edit", id: "quick-fix", text: "use opus" },
+  });
+  const sent = send("/add-orch first part\n---\nsecond part");
+  assert.equal(sent?.action, "send");
+  assert.equal(parseDesignerCall(sent?.text ?? "").ok, true);
+});

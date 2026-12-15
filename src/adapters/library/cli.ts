@@ -152,11 +152,17 @@ export function summary(document: WorkflowDocument) {
       permission: role.permission,
       slot: role.model.primary,
       model: bindingOf(document, role.model.primary),
+      fallbacks: role.model.fallbacks.map((slot) => bindingOf(document, slot)),
     })),
     route: document.nodes.map((node) => ({
       node: node.id,
       kind: node.kind,
       agents: node.assignments.map((assignment) => assignment.role),
+      overrides: node.assignments.flatMap((assignment) =>
+        assignment.model
+          ? [{ role: assignment.role, model: bindingOf(document, assignment.model.primary) }]
+          : [],
+      ),
       outcomes: node.edges.map((edge) => edge.outcome + ">" + edge.to),
     })),
     limits: document.limits,

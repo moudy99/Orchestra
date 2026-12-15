@@ -14,6 +14,9 @@
 | 2026-12-15 | T006–T011 | `designer.md`; `orchestra-save` in `src/adapters/t3/save.ts` with `proposals.ts`; `start-save.cmd` and `startSave` in `orchestra-lib`; the bundled `bin/orchestra-save.mjs`; the `orchestra-save.ts` shim and the `data\drafts` folder at install; save runs grouped as "Designer saves" in the Orchestra window's Runs tab. 5 new tests: create under the proposed id and replay, an edit on its parent and a stale parent refused, a proposal changed after filing or showing refused, the workflow saving only on a person's app answer, and the save group. |
 | 2026-12-15 | Checks | `npm run check`: 727 tests, 723 passing, 3 skipped, 1 failing before the install fixture gained the save bundle, then 0 failing. T3 Code 0.1.16 `tsc` with every patch and this interface: 0 errors. |
 
+| 2026-12-15 | Local review | No way to save without a person's app click was found. Fixed: every name in the Save question is escaped and a proposal name may not hold control characters, so an agent cannot forge a table row or a line; an edit whose name differs from the orchestration it changes is refused at save (`name-mismatch`); the question now lists fallback models, per-step model overrides, every way out of each step and the limits; a build without the save workflow removes the save shim an earlier build left, so the next install is not refused as foreign; `/add-orch` followed by a new line counts, a `---` line in the text cannot split the call, and the refusal toast uses the designer's own text. 4 more tests. |
+| 2026-12-15 | Security note | The Save click guards the designer path only. A thread agent with file access can still run the existing `orchestra-lib rename`, `archive` and `duplicate` commands, which are reversible, or write under `data\` directly. The thread's mode governs that, as it does for any file. |
+
 ## Not observed
 
 - No designer conversation has run on T3 Code yet, and the save question has not been answered in the app.
