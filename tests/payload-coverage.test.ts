@@ -1,41 +1,46 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { sources } from "../scripts/payload-sources.ts";
 
-const built = "dist/src";
-const imports = /(?:from|import)\s+"([^"]+)"/g;
+const roots = [
+  "src/adapters/t3/requests.ts",
+  "src/adapters/t3/orchestra.ts",
+  "src/adapters/t3/full-team.ts",
+];
+const imports = /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm;
 
 function reachable(start: string, found = new Set<string>()) {
   if (found.has(start) || !existsSync(start)) return found;
   found.add(start);
-  const text = readFileSync(start, "utf8");
-  for (const [, specifier] of text.matchAll(imports)) {
+  for (const [, specifier] of readFileSync(start, "utf8").matchAll(imports)) {
     if (!specifier.startsWith(".")) continue;
     reachable(join(dirname(start), specifier), found);
   }
   return found;
 }
 
-test("the payload carries every module the orchestra workflow loads at run time", (t) => {
-  if (!existsSync(built)) return t.skip("run npm run build first");
-  const needed = reachable(join(built, "adapters", "t3", "orchestra.js"));
+test("the payload carries every module a workflow shim loads at run time", () => {
   const shipped = new Set(Object.values(sources));
-  const missing = [...needed]
-    .filter((path) => !shipped.has(path))
-    .map((path) => relative(built, path))
+  const missing = [...new Set(roots.flatMap((root) => [...reachable(root)]))]
+    .filter((path) => !shipped.has("dist/" + path.replace(/\.ts$/, ".js")))
     .sort();
   assert.deepEqual(missing, []);
 });
 
-test("the payload carries every module the Full Team workflow loads at run time", (t) => {
-  if (!existsSync(built)) return t.skip("run npm run build first");
-  const needed = reachable(join(built, "adapters", "t3", "full-team.js"));
-  const shipped = new Set(Object.values(sources));
-  const missing = [...needed]
-    .filter((path) => !shipped.has(path))
-    .map((path) => relative(built, path))
-    .sort();
+test("the payload carries every file the shims name directly", () => {
+  const shim = readFileSync("scripts/setup-host.ts", "utf8");
+  const named = [...shim.matchAll(/url\(([^)]*)\)/g)].map(([, args]) =>
+    [...args.matchAll(/"([^"]+)"/g)].map(([, part]) => part).join("/"),
+  );
+  assert.ok(named.length > 0);
+  const shipped = new Set(Object.keys(sources));
+  const missing = named.filter((path) => !shipped.has("lib/" + path)).sort();
   assert.deepEqual(missing, []);
+});
+
+test("no payload entry is listed twice", () => {
+  const paths = Object.values(sources);
+  assert.equal(new Set(paths).size, paths.length);
 });
