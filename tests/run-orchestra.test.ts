@@ -187,3 +187,11 @@ test("a failed analyst pauses the run instead of trying another model", () => {
   assert.match(String(run.stopped), /analyst failed: provider refused/);
   assert.equal(run.calls.filter((call) => call.name.includes("alt")).length, 0);
 });
+
+test("every later role is told the user approved this requirements text", () => {
+  const run = start(fullRun, [approved()]);
+  for (const name of ["n-plan-1", "n-implement-1", "n-review-1", "n-report-1"]) {
+    const brief = String(run.calls.find((call) => call.name === name)?.options.brief);
+    assert.match(brief, /The user approved this requirements text .*approval [0-9a-f]{8}/);
+  }
+});

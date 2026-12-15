@@ -1,4 +1,4 @@
-import { consult, type Handler, type Produced } from "./common.ts";
+import { consult, type Handler, type Produced, approved } from "./common.ts";
 import { reportSchemas } from "../reports.ts";
 import type { Flow } from "../runtime.ts";
 
@@ -12,7 +12,7 @@ export function* design(ctx: Parameters<Handler>[0], node: string): Flow<Produce
     keep: true,
     returns: reportSchemas(rt).plan,
     inputs: [
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       ["Current commit", run.head || run.base],
       ["Accepted issues to correct", run.pending.join(", ")],
     ],

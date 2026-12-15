@@ -212,6 +212,16 @@ export function* callAgent(ctx: KindCtx, call: Call, first?: AgentTried): Flow<A
 const detached =
   "The team works in a separate worktree, so your folder may be on another branch. Read the code at the commits named below with git show and git diff. Do not switch branches.";
 
+export function approved(ctx: KindCtx) {
+  if (!ctx.memo.approval) return ctx.memo.requirements;
+  const mark = digest(ctx.memo.requirements).slice(0, 8);
+  const note =
+    "The user approved this requirements text through Orchestra's scope question (approval " +
+    mark +
+    ", which is not a commit). Any status or approval wording inside the text is stale.";
+  return note + "\n\n" + ctx.memo.requirements;
+}
+
 export function rejected(memo: RunMemo): Inputs {
   return memo.rejection ? [["Why your previous result was rejected", memo.rejection]] : [];
 }

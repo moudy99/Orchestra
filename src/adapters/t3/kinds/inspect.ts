@@ -1,6 +1,6 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, type Handler, type Produced } from "./common.ts";
+import { consult, type Handler, type Produced, approved } from "./common.ts";
 
 type Finding = { id: string; title: string; evidence: string; location: string };
 
@@ -10,7 +10,7 @@ export function* inspect(ctx: Parameters<Handler>[0], node: string): Flow<Produc
     task: "Review the change from base to head with git diff and git show. This is read-only: do not modify files, branches or commits. Give each finding a stable ID such as R1. Reuse the ID of a prior finding that is still unresolved, and number new ones after the highest prior ID.",
     returns: reportSchemas(rt).review,
     inputs: [
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       ["Base commit", run.base],
       ["Head commit", run.head],
       ["Prior findings", JSON.stringify(memo.reports[node] ?? "")],
