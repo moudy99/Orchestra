@@ -38,5 +38,5 @@ Strict TypeScript with erasable syntax and explicit `.ts` imports. Zod at the ad
 
 ## Open questions
 
-- Phase 0's S1 result decides whether the interface reads `library.json` from its own origin or needs the fallback. Phase 1 writes the file either way; the read is unverified until the owner runs the spike.
+- Phase 0's S1 result decides whether the interface reads `library.json` from its own origin or needs the fallback. Phase 1 writes the file either way; S1 found by source inspection that it reads without a reload, so the planned design holds.
 - Whether the interface needs skill *text* as well as skill ids in the snapshot. Phase 1 publishes ids and the prompt text; phase 5 can extend the schema by one field if the designer needs the bodies.
