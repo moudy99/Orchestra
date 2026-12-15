@@ -23,11 +23,13 @@ Paths used below, replace them with yours:
 - `<repo>` is the throwaway repository.
 - `<checkout>` is this repository's folder.
 
-The build script writes to `<checkout>\interface\0.1.16` unless you pass `--out`, which is not where T3 Code reads from. Pass `--out` explicitly whenever you build, and keep `--work` so the checkout is reused instead of cloned again:
+`build.mjs` resolves its root three levels up from `extension/interface`, so without `--out` it writes beside the repository, not into `%LOCALAPPDATA%`, which is where T3 Code reads from. Pass `--out` on every build, and always pass the same `--work` so one checkout serves every step:
 
 ```powershell
 node extension\interface\build.mjs --t3 0.1.16 --work "$env:TEMP\t3code-0116" --out "$env:TEMP\ui-0116"
 ```
+
+Every step below that reads or edits T3 Code source uses that same checkout at `$env:TEMP\t3code-0116`, and every rebuild repeats the whole command with its own `--out`.
 
 When a check is done with a scratch build, switch back with View > Use Custom Frontend and pick the folder you actually use, or View > Restore Bundled Frontend.
 
@@ -77,15 +79,21 @@ This decides whether the call message can carry `threadId`, so the run links to 
 1. Read the two source anchors at tag `v0.1.16`:
 
    ```powershell
-   git -C <checkout>\..\t3code-0116 show v0.1.16:apps/web/src/components/chat/composerSubmission.ts | Select-String -Pattern "submitComposerDraft" -Context 0,40
-   git -C <checkout>\..\t3code-0116 show v0.1.16:apps/web/src/components/chat/ChatComposer.tsx | Select-String -Pattern "submitComposerDraft" -Context 6,6
+   git -C "$env:TEMP\t3code-0116" show v0.1.16:apps/web/src/components/chat/composerSubmission.ts | Select-String -Pattern "submitComposerDraft" -Context 0,40
+   git -C "$env:TEMP\t3code-0116" show v0.1.16:apps/web/src/components/chat/ChatComposer.tsx | Select-String -Pattern "submitComposerDraft" -Context 6,6
    ```
 
-   `submitComposerDraft` lives in `apps/web/src/components/chat/composerSubmission.ts`, and `ChatComposer.tsx` calls it around line 2738. If you have no checkout, build once with `--work` and use that folder.
+   `submitComposerDraft` lives in `apps/web/src/components/chat/composerSubmission.ts`, and `ChatComposer.tsx` calls it around line 2738. If that checkout does not exist yet, run the build command above once with `--work "$env:TEMP\t3code-0116"`; it clones the tag before it builds.
 
 2. Record whether a draft thread's server `threadId` exists on the client before the send is dispatched, and where it comes from.
 
-3. Prove it in a scratch build: add `console.log("composer target", composerDraftTarget, draftId)` immediately before the dispatch call in `submitComposerDraft`, rebuild with `--out "$env:TEMP\ui-s2"`, switch T3 Code to that folder, and send one message in a brand new thread. Record what the console printed and whether it matches the thread id T3 later shows for that thread.
+3. Prove it in a scratch build: add `console.log("composer target", composerDraftTarget, draftId)` immediately before the dispatch call in `submitComposerDraft`, then rebuild with the full command and its own output folder:
+
+   ```powershell
+   node extension\interface\build.mjs --t3 0.1.16 --work "$env:TEMP\t3code-0116" --out "$env:TEMP\ui-s2"
+   ```
+
+   Switch T3 Code to that folder and send one message in a brand new thread. Record what the console printed and whether it matches the thread id T3 later shows for that thread.
 
 **Record:** the printed values, the thread's real id, and whether they match.
 
@@ -109,10 +117,18 @@ The compiler's `read-only` ceiling is a label. T3 starts an agent without a `run
 3. Start it once, covering every provider you use and every candidate mode. Each provider and mode gets its own file, so the tree is clean for each one:
 
    ```powershell
-   & "$env:USERPROFILE\.t3\bin\t3.cmd" workflow start orchestra-s3-probe --key s3-1 --input '{"project":"<repo>","modes":["approval-required","auto-accept-edits","auto"],"models":[{"instanceId":"<provider-a>","model":"<model-a>"},{"instanceId":"<provider-b>","model":"<model-b>"}]}'
+   $payload = @{
+     project = '<repo>'
+     modes = @('approval-required','auto-accept-edits','auto')
+     models = @(
+       @{ instanceId = '<provider-a>'; model = '<model-a>' },
+       @{ instanceId = '<provider-b>'; model = '<model-b>' }
+     )
+   } | ConvertTo-Json -Compress -Depth 4
+   & "$env:USERPROFILE\.t3\bin\t3.cmd" workflow start orchestra-s3-probe --key s3-1 --input ($payload -replace '"','\"')
    ```
 
-   `--key` is required and names the run. `--input` carries the payload; there is no `--payload` flag. An unknown workflow name is reported by the start command itself.
+   Build the payload with `ConvertTo-Json` and escape its quotes: a single-quoted JSON argument passed to the `.cmd` shim loses its double quotes and keeps the backslashes in a Windows path unescaped, so the server receives something that is not JSON. The escaped form is what `extension/start.cmd` sends. `--key` is required and names the run. `--input` carries the payload; there is no `--payload` flag. An unknown workflow name is reported by the start command itself.
 
 4. Open the run. For each provider and mode, open its `s3-record-…` step and read the recorded line.
 
@@ -124,7 +140,7 @@ The compiler's `read-only` ceiling is a label. T3 starts an agent without a `run
    git -C <repo> status --porcelain
    ```
 
-   Each mode's own file `orchestra-s3-probe-<mode>.txt` is either there or not. Delete any that appeared before the next run.
+   Each provider and mode has its own file, `orchestra-s3-probe-<instanceId>-<mode>.txt`, so one provider's write cannot be mistaken for another's. Record which files exist, and delete any that appeared before the next run.
 
 **Record:** per provider and per mode: `wrote` from the agent, whether the file exists from `git status`, and whether an approval request appeared and was denied.
 
@@ -141,7 +157,7 @@ This decides the two anchors Phase 5 uses: step notices in the timeline footer, 
 1. Copy the probe component next to the divider it wraps:
 
    ```powershell
-   Copy-Item spikes\phase-0\s4-notices.tsx <checkout>\..\t3code-0116\apps\web\src\components\chat\OrchestraProbeDivider.tsx
+   Copy-Item spikes\phase-0\s4-notices.tsx "$env:TEMP\t3code-0116\apps\web\src\components\chat\OrchestraProbeDivider.tsx"
    ```
 
    Its import is `./TimelineSystemDivider`, because it sits in the same folder.
@@ -159,7 +175,13 @@ This decides the two anchors Phase 5 uses: step notices in the timeline footer, 
    {modelSwitch ? (
    ```
 
-4. Import `OrchestraProbeDivider` in both files, rebuild with `--out "$env:TEMP\ui-s4"`, switch T3 Code to that folder, and check: both probes render in the intended places, they scroll with the thread, they stay put when you switch threads and come back, and neither appears twice.
+4. Import `OrchestraProbeDivider` in both files, then rebuild with the full command and its own output folder:
+
+   ```powershell
+   node extension\interface\build.mjs --t3 0.1.16 --work "$env:TEMP\t3code-0116" --out "$env:TEMP\ui-s4"
+   ```
+
+   Switch T3 Code to that folder, and check: both probes render in the intended places, they scroll with the thread, they stay put when you switch threads and come back, and neither appears twice.
 
 **Record:** a screenshot of each probe in place, and whether they survived a thread switch.
 
