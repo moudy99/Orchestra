@@ -501,3 +501,16 @@ test("refuses a partial 2.0 layout and names the workflow file that is missing",
   assert.ok(!existsSync(engine), "a refused install writes nothing");
   assert.match(readFileSync(shim, "utf8"), /versions\/2\.0\.0-dev\.1\/lib\/adapters\/t3\//);
 });
+
+test("a build without the save workflow removes the save shim an earlier build left", async () => {
+  const { places } = await installedWithEngine();
+  const save = join(places.t3Home, "workflows", "orchestra-save.ts");
+  assert.ok(existsSync(save));
+  const without = { ...v2manifest, version: "2.0.0-dev.9" };
+  const next = await install(installDeps(places), without, v2payload);
+  assert.equal(next.ok, true, JSON.stringify(next));
+  assert.ok(!existsSync(save), "the save shim of the earlier build is gone");
+  assert.equal(foreignWorkflow(places), undefined);
+  const again = await install(installDeps(places), without, v2payload);
+  assert.equal(again.ok, true, JSON.stringify(again));
+});

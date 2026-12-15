@@ -251,10 +251,15 @@ function register(places: Places, registrationId: string, version: string) {
   mkdirSync(folder, { recursive: true });
   mkdirSync(unlinked(places, join(places.root, "data", "requests")), { recursive: true });
   mkdirSync(unlinked(places, join(places.root, "data", "drafts")), { recursive: true });
-  for (const { file } of shipped(places, version)) {
+  const files = shipped(places, version).map((workflow) => workflow.file);
+  for (const file of files) {
     const draft = installerFile(places, file + ".new");
     writeFileSync(draft, shim(places, registrationId, version, file), "utf8");
     renameSync(draft, shimPath(places, file));
+  }
+  for (const file of workflowFiles.filter((name) => !files.includes(name))) {
+    const path = shimPath(places, file);
+    if (entry(path)?.isFile() && marked(readFileSync(path, "utf8"))) rmSync(path);
   }
 }
 

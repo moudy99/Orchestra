@@ -95,16 +95,16 @@ export function useOrchestraSend(context: {
       toastManager.add({
         type: "error",
         title: "Orchestra could not start",
-        description: cancelReason(input.promptRef.current, library.snapshot),
+        description: cancelReason(designer(input.promptRef.current), library.snapshot),
       });
     return outcome;
   };
 }
 
-function cancelReason(prompt: string, snapshot: Snapshot | null) {
-  if (prompt.trim().startsWith("/edit-orch"))
-    return "No orchestration with that id. Pick one from the list.";
-  return snapshot === null
-    ? "The Orchestra library could not be read. Turn Orchestra off or try again."
+function cancelReason(refusal: ReturnType<typeof designerSend>, snapshot: Snapshot | null) {
+  if (snapshot === null)
+    return "The Orchestra library could not be read. Turn Orchestra off or try again.";
+  return refusal?.action === "cancel"
+    ? refusal.text
     : "Choose an orchestration in the Orchestra menu, or turn Orchestra off.";
 }
