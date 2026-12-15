@@ -6,13 +6,13 @@
 
 Each feature has a named branch and dedicated PR. Its entry appears on that branch and becomes visible on main after merge. See [the full plan](../docs/FULL_PLAN.md).
 
-| Spec | Scope | Status |
-| --- | --- | --- |
-| [006](006-review-gate/spec.md) | Protect main, classify findings and gate automated updates | Neon repairs disabled |
-| [001](001-t3-integration/spec.md) | T3 activation, compatibility and execution ownership | Decided on 0.1.16 |
-| [003](003-pr-review/spec.md) | Build validation and advisory OpenCode review | Implemented |
-| [004](004-workflow-guide/spec.md) | Full Team diagram and interactive walkthrough | Browser tested |
-| [005](005-review-skills/spec.md) | Diagnose missing reviews and triage findings | Contributor skills |
+| Spec                              | Scope                                                      | Status                |
+| --------------------------------- | ---------------------------------------------------------- | --------------------- |
+| [006](006-review-gate/spec.md)    | Protect main, classify findings and gate automated updates | Neon repairs disabled |
+| [001](001-t3-integration/spec.md) | T3 activation, compatibility and execution ownership       | Decided on 0.1.16     |
+| [003](003-pr-review/spec.md)      | Build validation and advisory OpenCode review              | Implemented           |
+| [004](004-workflow-guide/spec.md) | Full Team diagram and interactive walkthrough              | Browser tested        |
+| [005](005-review-skills/spec.md)  | Diagnose missing reviews and triage findings               | Contributor skills    |
 
 - [007-approve-scope](007-approve-scope/spec.md) · Approve one requirements draft · W02a · [Offline decision and tests](../docs/SCOPE_APPROVAL.md)
 
@@ -57,3 +57,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [033-ship-live-extension](033-ship-live-extension/spec.md) · Ship the live Full Team extension for Windows · W15b · [Pilot, observed on T3 Code 0.1.16](033-ship-live-extension/progress.md)
 - [034-npm-installer](034-npm-installer/spec.md) · Install Orchestra from npm with an interactive terminal · W15b · [Published as 1.1.0 on npm](034-npm-installer/progress.md)
 - [035-orchestration-library](035-orchestration-library/spec.md) · Durable orchestration library and the document additions · 2.0 phases 1 and 2 · [Implemented offline, phase 0 spike not observed](035-orchestration-library/progress.md)
+- [036-generic-engine](036-generic-engine/spec.md) · One generic engine that runs any compiled orchestration · 2.0 phase 3 · [Ready for review](036-generic-engine/progress.md)
