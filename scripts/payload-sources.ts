@@ -61,5 +61,14 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
   "interface/orchestra/useThreadRun.ts": "extension/interface/orchestra/useThreadRun.ts",
+  "interface/orchestra/OrchestrationCard.tsx":
+    "extension/interface/orchestra/OrchestrationCard.tsx",
+  "interface/orchestra/OrchestrationDetails.tsx":
+    "extension/interface/orchestra/OrchestrationDetails.tsx",
+  "interface/orchestra/OrchestrationHistory.tsx":
+    "extension/interface/orchestra/OrchestrationHistory.tsx",
+  "interface/orchestra/OrchestraSettingsPage.tsx":
+    "extension/interface/orchestra/OrchestraSettingsPage.tsx",
+  "interface/orchestra/RouteView.tsx": "extension/interface/orchestra/RouteView.tsx",
   "interface/patches.mjs": "extension/interface/patches.mjs",
 };
