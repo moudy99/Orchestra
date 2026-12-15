@@ -91,11 +91,11 @@ Total: roughly 17–20 working days including local reviews, plus the owner's li
   - the interface decodes `library.json` with an Effect Schema before use.
 - **No path traversal:** every library and interface path goes through `unlinked()` and the existing link checks. Ids are slug-validated before they are joined to a path.
 - **Prompt injection:** all user and agent text in briefs stays marked as data. The designer cannot grant permissions the compiler refuses. Writer roles (`edit-and-commit`) need an explicit user statement recorded in the proposal. Every route must pass `checkGates`.
-- **Approvals:** the default policy is `always` (a person clicks in the app). `follow-thread` is opt-in for each orchestration and is shown in Settings and in the dialog. With it, Orchestra's interface answers the approval question in the app when the thread's own `runtimeMode`, read from T3's thread shell, is `auto` or `full-access` and no open questions remain. The answer is an app answer (`answeredBySession`) marked `thread-mode:<mode>`, and the workflow refuses that mark when the policy is `always`. No mode is taken from an agent or a request file.
-- **Read-only agents:** the compiler's permission ceiling is a label. T3 runs an agent without a `runtimeMode` in the project's default mode, which can be `full-access` (`stages.ts fresh`, T3 `WorkflowAgentThreads.ts:245`). Spike S3 finds the mode that stops writes. Phase 3 passes it for every non-writer, or the engine refuses to start and says why.
-- **Designer saves need an app click:** `/add-orch` and `/edit-orch` never write the library from the agent. The agent files a proposal, and a small `orchestra-save` workflow shows the compiler's own summary of that exact document in the app. Only an app answer bound to the document digest, id and parent revision saves it (Phase 7). An agent with full file access can still edit files directly. That is governed by the thread's mode, as for any file.
+- **Approvals:** the default policy is `always` (a person clicks in the app). `follow-thread` is opt-in for each orchestration and is shown in Settings and in the dialog. With it, Orchestra's interface answers the approval question in the app only for a run it started itself: the run's `ticket:` tag, orchestration, revision, project and request hash must match the entry the interface saved at send time, the thread's own `runtimeMode` (read from T3's thread shell) must be `auto` or `full-access`, and no open questions may remain. The ticket is used for one approval only. The answer is an app answer (`answeredBySession`) marked `thread-mode:<mode>`, and the workflow refuses that mark when the policy is `always`. No mode is taken from an agent or a request file.
+- **Read-only agents:** the compiler's permission ceiling is a label. T3 runs an agent without a `runtimeMode` in the project's default mode, which can be `full-access` (`stages.ts fresh`, T3 `WorkflowAgentThreads.ts:245`). Spike S3 finds the mode that stops writes for each provider. Phase 3 passes it for every non-writer. Where none exists, non-writers run in `approval-required`, so no write happens without a person's approval. After every non-writer step the engine also checks with Git that the head did not move, and holds the run if it did.
+- **Designer saves need an app click:** `/add-orch` and `/edit-orch` never write the library from the agent. The agent files a proposal, and a small `orchestra-save` workflow shows the compiler's own summary of that exact document in the app. The workflow repeats every check itself (decode, compile, credential scan), shows writer permissions, model bindings, the approval policy and prompt changes, and saves only on a person's app answer bound to that proposal's attempt, digest, id and parent revision (Phase 7). An agent with full file access can still edit files directly. That is governed by the thread's mode, as for any file.
 - **Call messages:** the request is cut out by a marker that contains the random ticket, and its SHA-256 is carried in the call line and checked by the start helper and the workflow (Phase 5).
-- **Request files:** created with exclusive create (`wx`), read only as regular files with no link on the path, and at most 128 KiB, in the start helper and in `requests.ts` (Phase 3).
+- **Request files:** written by the thread agent, then read by the start helper and by `requests.ts` only as regular files with no link on the path, at most 128 KiB, with a matching request hash. The helper refuses a ticket that already has a run (Phase 3).
 - **No secrets in orchestrations:** `orchestra-lib check` scans every prompt, skill, name and label for credential-like text. The scan is moved out of `exchange-workflow.ts` into a shared validator, because `checkPackage` expects a `PortableTeam` and refuses any bound model slot.
 - **XSS:** names, prompts and reports are rendered as React text only, never with `dangerouslySetInnerHTML`.
 - **Trademark:** the built interface stays local. The package description and README keep "unofficial".
@@ -123,7 +123,7 @@ Total: roughly 17–20 working days including local reviews, plus the owner's li
 
 ### Phase 0 · Spike: prove the four unknowns on T3 Code 0.1.16
 
-Owner-authorized tests on the owner's own T3 Code 0.1.16 with the throwaway repository. No model runs are needed. Results go into `specs/035-orchestration-library/progress.md` as observed rows. Each result decides one design branch below.
+Owner-authorized tests on the owner's own T3 Code 0.1.16 with the throwaway repository. S1, S2 and S4 need no model runs. S3 needs two short agent turns per provider the owner uses (small real runs, already agreed). Results go into `specs/035-orchestration-library/progress.md` as observed rows. Each result decides one design branch below.
 
 #### S1 · Can the built interface read a JSON file from its own folder without reloading?
 
@@ -158,12 +158,12 @@ Lead: T3 v0.1.16 already reads `activeThread.id` before dispatch (`useComposerSe
 **Why:** `read-only` is only a label in the compiler. T3 starts an agent without a `runtimeMode` in the project's default mode (`WorkflowAgentThreads.ts:245`), which can be `full-access`.
 
 **Steps:**
-1. In a scratch workflow on the throwaway repository, start one agent per mode (`approval-required`, `auto-accept-edits`) with a prompt that tries to create a file.
-2. Record which mode blocks the write without pausing the run on an approval nobody can see.
+1. In a scratch workflow on the throwaway repository, for each provider the owner uses, start one agent per mode (`approval-required`, `auto-accept-edits`) with a prompt that tries to create a file.
+2. Record which mode blocks the write, and whether its approval request is visible in the run.
 
 **Outcomes:**
 - A mode blocks writes: Phase 3 passes it for every non-writer.
-- None does: non-writers run in `approval-required`, their approval requests show in the run panel, and Settings says "Reads only, asks before any change".
+- None does: non-writers run in `approval-required` for that provider. Any write then waits for a person, the request shows in the run panel, and Settings says "Reads only, asks before any change". This is the only fallback.
 
 #### S4 · Custom thread notices placement
 
@@ -242,7 +242,7 @@ All output is JSON on stdout. Exit codes: `0` ok, `1` refused (the JSON carries 
 | `list` | `listWorkflows`, as `{id, name, revision, archived, starter}` |
 | `show <id> [--revision n]` | `readRevision`, the full document plus a readable summary |
 | `check <file>` | Reads the file (at most 1 MiB, regular file, not a link), runs `decodeWorkflow`, `compileWorkflow` and the shared credential scan over every prompt, skill, name and label. Prints diagnostics with `path` and `message`. Saves nothing |
-| `propose <file> --id <id> --name <name> [--parent <n>] --thread <threadId>` | `check`, then stores the document as `data\proposals\<sha256>.json` (exclusive create) and starts the `orchestra-save` workflow for it (Phase 7). It never writes the library |
+| `propose <file> --id <id> --name <name> [--parent <n>] --thread <threadId>` | `check`, then stores the document as `data\proposals\<sha256>.json` (reused when the hash of an existing file matches) and starts the `orchestra-save` workflow with a new attempt id (Phase 7). It never writes the library |
 | `seed` | Installs the starter when the library is empty (installer only) |
 | `duplicate <id> --name <name>` / `archive <id>` / `restore <id>` / `rename <id> --name <name>` | the existing use cases. The starter is protected (`refuseLifecycle`) |
 | `publish` | Re-publishes the snapshot (the installer calls this after building the interface) |
@@ -276,7 +276,7 @@ Input rules: ids match `^[a-z][a-z0-9-]{0,63}$`, names are 1–200 characters af
 
 ### Phase 2 · Orchestration document additions: approval policy, score threshold, generic `task` kind, concrete models
 
-Lands with `035-orchestration-library`, or as `036` if the review gets too large. The v2 document (`src/adapters/contracts/workflow.ts`, `src/domain/revision.ts`) is offline-only today, so these are additive changes with no migration of user data.
+Lands with `035-orchestration-library`. The v2 document (`src/adapters/contracts/workflow.ts`, `src/domain/revision.ts`) is offline-only today, so these are additive changes with no migration of user data.
 
 #### 1. Approval policy (R12)
 
@@ -356,7 +356,8 @@ export type GraphRun = Readonly<{
   node: string; visit: number; visits: number; elapsed: number;
   counters: Readonly<Record<string, number>>;          // repeat counters + budgets used
   fixes: number; perIssue: Readonly<Record<string, number>>;
-  head: string | null; commits: readonly string[]; draft: string | null;
+  base: string; head: string;                          // base resolved at intake; head starts at base
+  commits: readonly string[]; draft: string | null;
   pending: readonly string[];                           // open issue ids carried to the next writer
 }>;
 export type Outcome = Readonly<{
@@ -373,7 +374,7 @@ export function advance(graph: CompiledGraph, limits: Limits, run: GraphRun, out
 
 **Rules ported from `decisions.ts` and generalised:**
 - **The outcome must be allowed.** It must be one of `policyOf(kind).outcomes` and have an edge. Otherwise `hold("unknown outcome")`.
-- **Head binding.** An implementation report sets `run.head` after Git verifies its new commit. Every later head-bound report (`graph.ts:42`: review, scores, test, bugs) and the final report must carry `head === run.head`. Otherwise `hold("stale head")`. A route with no `change` node binds to `run.base`, the commit resolved at intake.
+- **Head binding.** An implementation report sets `run.head` after Git verifies its new commit. Every later head-bound report (`graph.ts:42`: review, scores, test, bugs) and the final report must carry `head === run.head`. Otherwise `hold("stale head")`. A route with no `change` node keeps `head === base`, so its reports bind to the starting commit. Its `summarize` checks that the project's HEAD still equals `base` instead of the writer branch tip (`stages.ts:480` assumes a writer branch).
 - **Stale confirmation.** On a `human` approve, `draft` must equal `run.draft`. Otherwise `hold("stale confirmation")`. This is `decisions.ts:125-127`.
 - **Repeat edges.** Increment `counters[repeat]`. Above the limit from `graph.repeats` (`reviewFixes`/`bugFixes`/`approval → maxSteps`/budget), the run ends with `final("stopped", "<counter> limit reached")`. A correction counter also adds to `fixes` (checked against `totalFixes`) and to `perIssue[id]` (checked against `fixesPerIssue`).
 - **Step and time caps.** `visits > maxSteps` gives `final("stopped","step limit")`. Run time is checked by the caller, as today (`run.elapsed >= runMinutes`).
@@ -386,7 +387,7 @@ Each handler is `(ctx: KindCtx, node: CompiledNode) => Generator<Effect, Outcome
 | File | Kind | Ported from |
 | --- | --- | --- |
 | `requirements.ts` | `requirements` | `stages.ts interview` (holds on empty requirements, drops answered open questions) |
-| `human.ts` | `human` | `stages.ts confirm`. It adds the approval policy (Phase 2). The ask name stays `confirm-<visit>[-tryN]-<digest8>` and keeps `data: {body, revision}`. With `follow-thread` and an allowed mode, it journals the approval step instead of asking |
+| `human.ts` | `human` | `stages.ts confirm`. It adds the approval policy (Phase 2). The ask name stays `confirm-<visit>[-tryN]-<digest8>`. It always asks, with `data: {body, revision, policy, draftDigest, openQuestions}`, and journals the approval only after it checks the app answer (a `thread-mode:` mark is refused under `always`) |
 | `design.ts` | `design` | `stages.ts plan` |
 | `change.ts` | `change` | `stages.ts implement` and `verified()`: branch `orchestra/<runId12>` (`runBranch`), tip check, base-ancestor check, no second writer, the failed writer's thread kept |
 | `inspect.ts` | `inspect` | `stages.ts review` |
@@ -436,12 +437,13 @@ export function defineOrchestra(globals: Globals, host: OrchestraHost): Workflow
     orchestration: id, revision: int ≥ 1,
     threadId?: string ≤ 128, environmentId?: string ≤ 128, requestSha256: hex }
   ```
+- **Intake checks and result:** the request file must be a regular file with no link on the path, at most 128 KiB, and `sha256(request)` must equal `requestSha256`. The `intake` step returns `{ project, orchestration, revision, requestSha256 }`, which the interface compares before an automatic approval (Phase 5).
 - **Library read:** `host.library(orchestration, revision)` returns a `StoredRevision`, validated and recompiled. The digest must match, otherwise `final("stopped","orchestration revision is damaged")`. A missing one gives `final("stopped","orchestration not found")`. Both happen before any agent starts.
 - **Run labels:**
   - `title("Orchestra · " + name + " · " + firstLine(request, 80))`
   - `tags(["orchestra", "orch:" + id, "rev:" + revision, "ticket:" + ticket])`
   - `subject({ threadId })` when `threadId` is present
-- **The loop:** reuses `full-team.ts settle` semantics. Each node visit runs its handler under `tick(label + "-clock")`. Holds keep the retry allowlist of `full-team.ts:107`: only reasons in `retryable` retry once on their own, and a writer whose result is uncertain never retries without an app answer. Other holds become a pause question `<label>-paused` (retry counted only `fromApp`). Each outcome goes to `advance`.
+- **The loop:** reuses `full-team.ts settle` semantics. Each node visit runs its handler under `tick(label + "-clock")`. Holds keep the retry classification of `full-team.ts:107` unchanged: `retryable`, `exhausted` and the handler's `produced.retry` / `produced.final` flags (used by incomplete coverage and invalid scores). New reasons such as `stale head` are not retried on their own. A writer whose result is uncertain never retries without an app answer. The equivalence suite checks this. Other holds become a pause question `<label>-paused` (retry counted only `fromApp`). Each outcome goes to `advance`.
 - **Journal names are unique per visit:** `n-<nodeId>-<visit>[-tryN]`. The compiler (Phase 2) refuses node ids `intake`, `base`, `started` and anything starting with `n-`.
 - **Result:** completed runs return `{ status, orchestration: {id, revision}, branch, commits, counters, minutes }`. A stopped run calls `T3.stop(reason)`, as `full-team.ts` does, because a returned `{status:"stopped"}` would be recorded as completed. The interface reads the reason from the run's `detail`.
 - **`asks`** declares `scope`, `evidence` and `paused`, as `full-team.ts:151` does, plus the new kind `question` for interview questions.
@@ -478,7 +480,7 @@ Spec `037-install-orchestrations`, on its own branch and PR. Depends on Phase 3.
 | --- | --- |
 | One `workflowName` / `workflowFile` / `shimPath` (`:38-40, 90-92`) | `const workflows = [{ name: "orchestra", file: "orchestra.ts", module: "lib/adapters/t3/orchestra.js", define: "defineOrchestra" }, { name: "orchestra-save", file: "orchestra-save.ts", module: "lib/adapters/t3/save.js", define: "defineSave" }, { name: "orchestra-full-team", file: "orchestra-full-team.ts", module: "lib/adapters/t3/full-team.js", define: "defineFullTeam", legacy: true }]` |
 | `shim(places, registrationId, version)` writes one file (`:137-154`) | `shim(places, workflow, registrationId, version)`. The `orchestra` shim imports `defineOrchestra`, `requestReader`/`now` (`requests.js`), `resolveCommit`/`containsCommit` (`git/head.js`) and `fileLibraryStore` (`library/file-store.js`). It builds `host = { read, commit, contains, now, library }` and keeps the `const orchestra = { registrationId, version }` marker |
-| `registrations()` returns at most one (`:94-106`) | Still one logical registration, so `installer/windows/install.ts:88,103,129` keeps its "exactly one" rule. It is active only when all three files equal their regenerated shims byte for byte |
+| `registrations()` returns at most one (`:94-106`) | Still one logical registration, so `installer/windows/install.ts:88,103,129` keeps its "exactly one" rule. It is active only when all three files equal their regenerated shims byte for byte. The exact 1.1.0 layout (only `orchestra-full-team.ts`, equal to the 1.1.0 shim) is recognised as an upgrade source, so `foreignWorkflow()` (`setup.ts:209`) does not block it. A partial or changed 2.0 layout is named and refused |
 | `foreignWorkflow()` checks one file (`:108-111`) | Checks every target name. A foreign `orchestra.ts` refuses the install with the file named |
 | `snapshot()` skips our file (`:113-135`) | Skips every Orchestra workflow file. Otherwise `hostChanges` in `installer/windows/verify.ts:84-99` reports `host-changed` |
 | `selfTest()` checks `team.steps.length === 9` (`:166-175`) | Per module: `orchestra.js` must export `workflowName === "orchestra"`. `lib/full-team.v2.json` must compile with `compileWorkflow` and match `compareWithV1` |
@@ -487,7 +489,7 @@ Spec `037-install-orchestrations`, on its own branch and PR. Depends on Phase 3.
 
 #### Changes in `scripts/package-extension.ts`
 
-- **Version:** each phase that changes the payload uses its own pre-release, `2.0.0-dev.<n>`, so installing a later phase never hits `payload-mismatch`. Only Phase 8 sets `2.0.0`.
+- **Version:** each phase that changes the payload uses its own pre-release, `2.0.0-dev.<n>`, so installing a later phase never hits `payload-mismatch`. Only Phase 8 sets `2.0.0`. Both version checks accept only numeric triples today (`installer/windows/manifest.ts:27`, `scripts/setup-host.ts:45`), so both change to `^\d+\.\d+\.\d+(-dev\.\d+)?$`, with tests for installing and upgrading a pre-release.
 - **New `sources` entries** (the payload allowlist):
   - Engine: `lib/adapters/t3/orchestra.js`, `lib/adapters/t3/reports.js`, `lib/adapters/t3/kinds/*.js` (listed one by one).
   - Graph run and compiler: `lib/domain/graph-run.js`, `graph.js`, `graph-safety.js`, `revision.js`, `canonical.js`, `library.js`, `lib/application/compile-workflow.js`, `library.js`, `library-snapshot.js`, `start.js` (for `deepFreeze`).
@@ -515,7 +517,7 @@ Spec `037-install-orchestrations`, on its own branch and PR. Depends on Phase 3.
 | --- | --- | --- | --- |
 | P1 | `apps/web/src/components/chat/ChatComposer.tsx` | `} from "./ComposerSpeechButton";` | `import { OrchestraSwitch, orchestraBeforeSend, orchestraSlash } from "../orchestra";` |
 | P2 | `ChatComposer.tsx` | `{speechControls}` | `<OrchestraSwitch ctx={{ environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd, projectName }} />` before the anchor |
-| P3 | `ChatComposer.tsx` | `const submission = submitComposerDraft({` | before: `if (await orchestraBeforeSend({ promptRef, applyPromptReplacementStable, environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }) === "cancel") return false;` (async for the SHA-256) |
+| P3 | `ChatComposer.tsx` | `const submission = submitComposerDraft({` | before: `if (orchestraBeforeSend({ promptRef, applyPromptReplacementStable, environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }) === "cancel") return false;`. It stays synchronous, because `submitComposer` (`ChatComposer.tsx:2690`) is synchronous |
 | P4 | `ChatComposer.tsx` | `if (item.command === "side" \|\| item.command === "btw") {` | before: `if (orchestraSlash(item.command, { trigger, snapshot, applyPromptReplacement, setComposerHighlightedItemId })) return;` |
 | P5 | `apps/web/src/composer-logic.ts` | `export type ComposerSlashCommand = "model" \| "side" \| "btw" \| "clear";` | replace with the same union plus `\| "add-orch" \| "edit-orch"` |
 | P6 | `apps/web/src/components/chat/useComposerMenuItems.ts` | `] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;` | before: the two items `{ id: "slash:add-orch", type: "slash-command", command: "add-orch", label: "/add-orch", description: "Create an Orchestra orchestration" }` and `/edit-orch` |
@@ -533,11 +535,12 @@ Spec `037-install-orchestrations`, on its own branch and PR. Depends on Phase 3.
 
 #### Tests (`tests/install-extension.test.ts`, `tests/npm-installer.test.ts`)
 
-1. All three shims are written and recognised as one registration, and every new payload file is present after install. A changed `orchestra.ts` counts as foreign and refuses install. Uninstall removes both and names a changed one.
-2. `snapshot` ignores both files (no `host-changed`).
-3. Upgrading from a 1.1.0 layout (fixture) keeps the request files and seeds the starter once.
-4. `build.mjs`: running the patch table on a fixture copy of the v0.1.16 files applies each patch once. A second run changes nothing, and a missing anchor stops with `P<n>`. Fixtures come from `git show v0.1.16:<path>`, trimmed to the anchor lines.
-5. `doctor` and `status` show the library state.
+1. All three shims are written and recognised as one registration, and every new payload file is present after install. A changed `orchestra.ts` or `orchestra-save.ts` counts as foreign and refuses install. Uninstall removes all three and names a changed one.
+2. `snapshot` ignores all three files (no `host-changed`), and `workers()` sees runs of all three.
+3. Upgrading from the 1.1.0 single-shim layout (fixture) is accepted, keeps the request files and seeds the starter once. A partial 2.0 layout is refused.
+4. A `2.0.0-dev.<n>` manifest installs, and a later dev version upgrades it.
+5. `build.mjs`: running the patch table on a fixture copy of the v0.1.16 files applies each patch once. A second run changes nothing, and a missing anchor stops with `P<n>`. Fixtures come from `git show v0.1.16:<path>`, trimmed to the anchor lines.
+6. `doctor` and `status` show the library state.
 
 #### Acceptance
 
@@ -573,7 +576,7 @@ These use `useLocalStorage(key, initial, schema)` from `apps/web/src/hooks/useLo
 | --- | --- |
 | `orchestra:enabled` | `boolean`, default `false` |
 | `orchestra:default` | `string \| null` (orchestration id), default `"full-team"` |
-| `orchestra:thread:<environmentId>:<threadOrDraftId>` | `{ orchestration: string; revision: number; ticket?: string; startedAt?: string }` |
+| `orchestra:thread:<environmentId>:<threadOrDraftId>` | `{ orchestration: string; revision: number; ticket?: string; requestSha256?: string; project?: string; startedAt?: string; approved?: string }` |
 
 **`useLibrary()`:**
 - It fetches `/orchestra/library.json` with `cache: "no-store"`.
@@ -618,25 +621,25 @@ When true:
    Before anything else, read and follow <%LOCALAPPDATA%>\Orchestra\versions\<v>\call.md
    ```
    - The request is exactly the text between the first line and the marker line. The marker contains the random ticket, so the user's text cannot contain it. `parseCall` requires exactly one marker and one `orchestra-call v1` line, after the marker.
-   - `sha256` is computed with `crypto.subtle.digest` over the UTF-8 request. The start helper and the workflow intake both refuse a request file whose text has another hash.
+   - `sha256` is computed over the UTF-8 request by a small synchronous SHA-256 in `logic.ts`, tested against `node:crypto`, because `crypto.subtle` is async and the send path is not. The start helper and the workflow intake both refuse a request file whose text has another hash.
    - The `<v>` path is written by `build.mjs` (as `__ORCHESTRA_ENTRY__` is today).
    - The thread mode is not in the call. The interface reads it from the thread when it answers a `follow-thread` approval.
    - `threadId` follows spike S2. If it is not known at send time, it is `new`, and the run is found by its `ticket:<ticket>` tag (Phase 3).
-4. Save `orchestra:thread:<env>:<thread>` = `{orchestration, revision, ticket, startedAt}`.
+4. Save `orchestra:thread:<env>:<thread>` = `{orchestration, revision, ticket, requestSha256, project: gitCwd, startedAt}`.
 5. Let the send continue (return `"send"`). The message is visible in the thread, which is the "predefined call message" the owner asked for.
 
 #### `extension/call.md` (new, shipped in the payload)
 
 Instructions for the thread agent. This is the agent path, accepted by the owner.
 1. Parse the `orchestra-call v1` line exactly. If it does not parse, reply "This Orchestra call is damaged. Send the request again." and stop.
-2. Create `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` (a new file; the helper refuses one that exists):
+2. Write `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json`:
    - `project`: the agent's working folder, absolute.
    - `request`: the text between the first line and the marker line, unchanged.
    - `orchestration`, `revision`, `requestSha256`.
    - `threadId` from the line.
    - `models`: only if the user named models in the request.
    - No `requirements`: the run's requirements node interviews the user through the panel.
-3. Run `start.cmd <ticket>`. It now starts `orchestra`; the legacy helper is renamed `start-full-team.cmd`. The helper checks the file (regular, no link on the path, at most 128 KiB, the hash matches) before it starts the run.
+3. Run `start.cmd <ticket>`. It now starts `orchestra`; the legacy helper is renamed `start-full-team.cmd`. The helper checks the file (regular, no link on the path, at most 128 KiB, the hash matches) and refuses a ticket that already has a run.
 4. Reply exactly: `Orchestra started · <name>. Follow it in the Orchestra panel.` Then stop. Do not do the task, do not answer workflow questions, and do not edit files other than the request file.
 
 **Thread mode:** in `approval-required` threads the user approves the agent's one command, as T3 Code does for any command.
@@ -661,8 +664,8 @@ Instructions for the thread agent. This is the agent path, accepted by the owner
 
 **`useThreadRun(environmentId, threadId)`:**
 - It reads `serverEnvironment.workflowRunsAbout({ environmentId, input: { subject: threadId } })`.
-- It picks with `pickRun`: workflow `orchestra`, newest `startedAt`. When the thread entry has a ticket and no run has the thread as subject, it searches `workflowsLive` for the `ticket:<ticket>` tag.
-- **Automatic approval:** when the run waits on a scope question with `data.policy = "follow-thread"`, the thread's `runtimeMode` is `auto` or `full-access`, and the requirements have no open questions, it answers with `answerWorkflowQuestion` and the mark `thread-mode:<mode>`. It does this once per question and shows a notice.
+- It picks with `pickRun`: workflow `orchestra`, newest `startedAt`. Runs of `orchestra-save` with this thread as subject are tracked separately, with their questions, so the save notice and its result show in the thread. When the thread entry has a ticket and no run has the thread as subject, it searches `workflowsLive` for the `ticket:<ticket>` tag.
+- **Automatic approval:** it answers with `answerWorkflowQuestion` and the mark `thread-mode:<mode>` only when all of these hold: the run waits on a scope question with `data.policy = "follow-thread"` and no open questions; the run's `ticket:` tag equals the ticket in this thread's entry; its orchestration and revision tags and its intake step's project and request hash equal the entry; the thread's `runtimeMode` is `auto` or `full-access`; and the entry has no `approved` value yet. It then stores the question id in `approved` and shows a notice. A run the interface did not start is never approved automatically.
 - It reads detail with `serverEnvironment.workflowRun`.
 - It re-reads when `workflowsLive` reports a change for that run (`updatedAt` differs).
 
@@ -691,7 +694,8 @@ Notices are client-only: they are not stored in the thread, and they are rebuilt
 
 **`tests/orchestra-ui-logic.test.ts`** (pure `logic.ts`):
 - `buildCall`/`parseCall` round-trip, refuse a changed line, a second marker or call line, and a request whose hash differs.
-- The automatic approval rule: answers only for `follow-thread`, only in `auto` or `full-access`, only without open questions, and once.
+- The automatic approval rule: answers only for `follow-thread`, only in `auto` or `full-access`, only without open questions, only when ticket, orchestration, revision, project and hash match the entry, and once.
+- The synchronous SHA-256 matches `node:crypto` on empty, ASCII, emoji and 64 KiB input.
 - `shouldStart` truth table.
 - `newTicket` format.
 - `pickRun` with several runs, the ticket tag and foreign workflows.
@@ -984,11 +988,11 @@ Then ask: "Create it?" (or "Save these changes?"). Only a clear yes counts. Anyt
 
 ##### 6. Save
 
-- Run `orchestra-lib propose <file> --id <id> --name "<name>" --thread <threadId>`, plus `--parent <n>` for `edit`.
+- Run `orchestra-lib propose <file> --id <id> --name "<name>" --thread <threadId>`, plus `--parent <n>` for `edit`. Each call is a new attempt with its own random id. The proposal file is named by its hash; when the same content is proposed again, the existing file is reused after its full hash is checked.
 - Reply with one line: `Proposed · <name>. Click Save in the Orchestra notice to keep it.` Delete the draft file.
 - The `orchestra-save` workflow (`src/adapters/t3/save.ts`, registered in Phase 4):
-  - reads `data\proposals\<sha256>.json`, re-hashes it and recompiles it;
-  - asks `save-<sha8>` in the app with the compiler's summary, the id, the name and the parent revision, and with subject the thread;
+  - reads `data\proposals\<sha256>.json`, re-hashes it and repeats every check itself: decode, compile and the shared credential scan, because a run can be started without the CLI;
+  - asks `save-<attempt>` in the app, with subject the thread. The question shows the compiler's summary, the id, the name and the parent revision, and, for an edit, before → after for every writer permission, model binding (with options), the approval policy and each changed prompt or skill;
   - on a person's **Save** (`answeredBySession`), creates the orchestration with that id or publishes a revision on that parent, then publishes the snapshot;
   - on `stale-parent`, stops with the changes in between and saves nothing; on **Don't save** or no app answer, saves nothing.
 - The thread's notices show the save question and its result, like any Orchestra run.
@@ -1005,7 +1009,7 @@ Then ask: "Create it?" (or "Save these changes?"). Only a clear yes counts. Anyt
 
 | Command | Change |
 | --- | --- |
-| `check <file>` | Also prints `summary` (the same text `orchestra-save` shows): agents with their model slot, route rows and loops, so the designer's proposal matches what the compiler sees |
+| `check <file>` | Also prints `summary` (the same text `orchestra-save` shows): agents with their permission and model binding, route rows and loops, and the approval policy, so the designer's proposal matches what the compiler sees |
 | `show <id>` | `--revision` is optional and prints `current` when older |
 | `drafts clean` | Removes draft files older than 7 days; the installer calls it on install and update |
 
@@ -1024,7 +1028,9 @@ The drafts folder goes through the same link check as the library. Draft files a
 - `check` prints a `summary` that lists a feedback loop with its limit.
 - `check` refuses a draft without an approve edge, with a loop without a limit, and with a credential in a prompt, each with a `path`.
 - `propose` stores the document under its hash and never writes the library.
-- `orchestra-save` saves only after a person's app answer for the same hash, id and parent; a CLI answer, a changed proposal file or an old parent saves nothing.
+- `orchestra-save` saves only after a person's app answer for the same attempt, hash, id and parent; a CLI answer, a changed proposal file, a credential in the document or an old parent saves nothing.
+- The save question lists a new writer permission, a changed model and a changed approval policy.
+- Proposing the same content twice gives two attempts and one proposal file.
 - `drafts clean` removes only old files and refuses a junction.
 - The schema reference lists every kind and permission.
 
@@ -1057,7 +1063,7 @@ Spec `041-release-two` (docs and version only), on its own branch and PR. Depend
 #### Release steps
 
 1. `npm ci --ignore-scripts`, `npm run check`, `npm run package`. Record the test count and the pack listing in `progress.md`.
-2. Install the packed tarball over 1.1.0 on the owner's machine (authorized real install). Check `orchestra status` shows 2.0.0, both workflows are registered, the library has the Full Team, and the interface was built.
+2. Install the packed tarball over 1.1.0 on the owner's machine (authorized real install). Check `orchestra status` shows 2.0.0, all three workflow files (`orchestra`, `orchestra-save`, `orchestra-full-team`) are registered, the library has the Full Team, and the interface was built.
 3. Run the definition-of-done checks from section 6 on that install and record each result.
 4. Local review delegate on the release branch, fix its findings, then push and open the PR. Merge with rebase after the owner agrees.
 5. With the owner's authorization, create the GitHub release `v2.0.0` from `main`. `publish.yml` runs on `release: published`, checks the tag equals the package version, runs `npm run check` and `npm run package`, and publishes with trusted publishing (no token).
