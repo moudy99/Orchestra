@@ -29,7 +29,6 @@ function flushFolder(folder: string) {
   }
 }
 
-/** The library's file port on a real disk: a temp file, a flush, a backup, then a rename. */
 export const nodeFileIo: FileIo = {
   lstat: (path) => {
     const found = lstatSync(path, { throwIfNoEntry: false });

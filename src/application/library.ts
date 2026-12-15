@@ -19,7 +19,6 @@ export type StoredRevision = Readonly<{
   document: WorkflowDocument;
   graph: CompiledGraph;
 }>;
-/** A stored revision whose document no longer decodes or compiles, kept exactly as it was read. */
 export type QuarantinedRevision = Readonly<{
   workflowId: string;
   revision: number;
@@ -33,13 +32,9 @@ export type LibraryIndex = Readonly<{
   version: number;
   entries: readonly LibraryEntry[];
   revisions: readonly StoredRevision[];
-  /** Rows that cannot be rebuilt, written back unchanged so no write deletes them. */
   quarantined?: readonly QuarantinedRevision[];
-  /** Revisions that do not recompile to their stored digest, current or older. */
   broken?: readonly RevisionKey[];
-  /** Workflow ids whose current revision is broken, so it cannot run. */
   damaged?: readonly string[];
-  /** True when the index was read from its backup because the main file would not decode. */
   recovered?: boolean;
 }>;
 export type LibraryStore = Readonly<{

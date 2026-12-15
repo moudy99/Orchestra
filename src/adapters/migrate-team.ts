@@ -94,7 +94,6 @@ function migrateNode(step: Team["steps"][number], fixAbove: number): Node {
   return { id: step.id, label: step.id, kind: step.kind, assignments, edges, ...settings };
 }
 
-/** A version 1 slot names a provider; a version 2 slot names a concrete instance. */
 export function migrateSlots(slots: Team["modelSlots"]): Record<string, ModelBinding | null> {
   return Object.fromEntries(
     Object.entries(slots).map(([name, slot]) => [

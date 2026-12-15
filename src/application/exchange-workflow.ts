@@ -117,7 +117,8 @@ function capabilities(workflow: WorkflowDocument): Permission[] {
 }
 
 function digestFaults(team: PortableTeam, hash: (text: string) => string) {
-  const refused = new Set(scanCredentials(team.workflow, "/workflow").map((d) => d.path));
+  const scanned = scanCredentials(team.workflow, "/workflow");
+  const refused = new Set(scanned.map((d) => d.path));
   const found = team.workflow.assets.flatMap((asset, i) => {
     const at = "/workflow/assets/" + i;
     if (refused.has(at))

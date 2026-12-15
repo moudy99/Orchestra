@@ -25,10 +25,6 @@ function allRows(index: LibraryIndex) {
   return [...index.revisions.map(row), ...(index.quarantined ?? [])];
 }
 
-/**
- * The graph is never stored: it is rebuilt from the document on every read. A quarantined row is
- * written back exactly as it was read, so a write never deletes a revision it could not load.
- */
 function stored(index: LibraryIndex) {
   return { version: index.version, entries: index.entries, revisions: allRows(index) };
 }
@@ -46,7 +42,6 @@ function unreadable(decoded: ReturnType<typeof decodeLibraryIndex>) {
   );
 }
 
-/** The main file, then its backup when the main file no longer decodes. */
 function loaded(folder: string, io: FileIo, hash: (value: string) => string) {
   const file = unlinkedPath(folder, indexFile(folder), io);
   if ((io.lstat(file)?.bytes ?? 0) > maxIndexBytes)
@@ -73,10 +68,6 @@ function bounded(index: LibraryIndex) {
       );
 }
 
-/**
- * One index file per user. `replace` compares the stored version, so a second writer that read an
- * older copy is refused instead of overwriting the first, and the swap itself is atomic.
- */
 export function fileLibraryStore(
   folder: string,
   io: FileIo,
