@@ -118,3 +118,35 @@ export function parseDesignerCall(text: string): DesignerCallParsed {
     },
   };
 }
+
+export type DesignerSend = Readonly<{ action: "send" | "cancel"; text: string }>;
+
+/** The rule the composer runs before a normal send: a designer command becomes a designer call. */
+export function designerSend(
+  prompt: string,
+  input: {
+    orchestration: (id: string) => Readonly<{ name: string; revision: number }> | null;
+    thread: string;
+    library: string;
+    models: readonly string[];
+    entry: string;
+  },
+): DesignerSend | null {
+  const parsed = parseDesignerCommand(prompt);
+  if (parsed === null) return null;
+  const unknown = "No orchestration with that id. Pick one from the list.";
+  if (!parsed.ok) return { action: "cancel", text: unknown };
+  const command = parsed.command;
+  const target = command.action === "edit" ? input.orchestration(command.id) : null;
+  if (command.action === "edit" && target === null) return { action: "cancel", text: unknown };
+  const call = buildDesignerCall({
+    command,
+    name: target?.name ?? "",
+    revision: target?.revision ?? 0,
+    thread: input.thread,
+    library: input.library,
+    models: input.models,
+    entry: input.entry,
+  });
+  return { action: "send", text: call };
+}
