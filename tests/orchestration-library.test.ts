@@ -15,11 +15,12 @@ import { sha256 } from "../src/adapters/artifacts/store.ts";
 import { librarySnapshotSchema } from "../src/adapters/contracts/library.ts";
 import { runLibraryCommand, type CliEnv } from "../src/adapters/library/cli.ts";
 import { fileLibraryStore } from "../src/adapters/library/file-store.ts";
+import { newWorkflowId } from "../src/adapters/library/ids.ts";
 import { libraryLock, lockAddress } from "../src/adapters/library/lock.ts";
 import { nodeFileIo } from "../src/adapters/library/node-io.ts";
 import { compareWithV1 } from "../src/adapters/migrate-team.ts";
 import { compileWorkflow } from "../src/application/compile-workflow.ts";
-import { createWorkflow, publishRevision } from "../src/application/library.ts";
+import { createWorkflow, duplicateWorkflow, publishRevision } from "../src/application/library.ts";
 import { parseTeam } from "../src/adapters/team-schema.ts";
 import { edit, node, starter } from "./support/workflows.ts";
 
@@ -125,7 +126,7 @@ test("US2 two saves from the same parent: the first wins and the second names th
   });
 });
 
-test("US3 a redirected library folder or a linked index is refused", async () => {
+test("US3 a redirected library folder or a linked index is refused", async (t) => {
   const base = folder();
   const elsewhere = join(base, "elsewhere");
   mkdirSync(elsewhere);
@@ -148,9 +149,9 @@ test("US3 a redirected library folder or a linked index is refused", async () =>
       process.platform === "win32" ? "file" : undefined,
     );
   } catch (error) {
-    // A file symlink needs Developer Mode or an elevated account on Windows.
-    if ((error as NodeJS.ErrnoException).code === "EPERM") return;
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+    t.skip("file symlinks need Developer Mode on Windows");
+    return;
   }
   const linkedIndex = await run(space, "list");
   assert.equal(linkedIndex.code, 1);
@@ -746,4 +747,29 @@ test("a recovered index does not overwrite its own backup", async () => {
   assert.equal(JSON.parse(kept).entries.length, 1);
   writeFileSync(file, "{ not json again");
   assert.equal((await run(space, "list")).code, 0);
+});
+
+test("US9 the id the CLI really generates survives a duplicate and a list", async () => {
+  const base = folder();
+  const space = env(base);
+  const made = await createWorkflow(deps(space), context, "Mine", starter());
+  assert.ok(made.ok);
+  for (let index = 0; index < 50; index++) {
+    const copy = await duplicateWorkflow(
+      deps(space, newWorkflowId),
+      context,
+      made.entry.workflowId,
+      "Copy " + index,
+    );
+    assert.ok(copy.ok, JSON.stringify(copy));
+  }
+  const listed = await run(space, "list");
+  assert.equal(listed.code, 0);
+  const entries = body(listed).orchestrations as { id: string; damaged: boolean }[];
+  assert.equal(entries.length, 51);
+  assert.deepEqual(
+    entries.filter((entry) => entry.damaged),
+    [],
+  );
+  for (const entry of entries) assert.match(entry.id, /^[a-z][a-z0-9-]{0,63}$/);
 });
