@@ -39,6 +39,7 @@ type Extras = Readonly<{
   minutesPerTick?: number;
   tip?: (head: string, calls: number) => string;
   contains?: boolean;
+  base?: string;
 }>;
 
 export function harness(script: Record<string, unknown>, answers: unknown[], extras: Extras = {}) {
@@ -161,7 +162,7 @@ export function start(
         const tip = extra.extras?.tip ?? ((value: string) => value);
         return tip(fake.last.head || "b0", fake.clock.calls);
       }
-      return "b0";
+      return extra.extras?.base ?? "b0";
     },
     contains: () => extra.extras?.contains ?? true,
     now: () => (fake.clock.at += (extra.extras?.minutesPerTick ?? 0) * 60_000),
