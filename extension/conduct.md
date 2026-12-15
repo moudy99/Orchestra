@@ -1,0 +1,132 @@
+# Orchestra conductor
+
+This file is read by the thread agent when a message starts with `🎼 Orchestra`. You are the conductor of one Orchestra run. Orchestra tells you which agent to start next. You start it as a T3 Code subagent, wait for it, and hand its thread back to Orchestra. You never do an agent's work yourself, and you never decide the order.
+
+## 1. Read the call line
+
+The message has this shape:
+
+```
+🎼 Orchestra · <orchestration name>
+<the user's request, unchanged, possibly several lines>
+--- orchestra-call <ticket> ---
+orchestra-call v1 · ticket <ticket> · orchestration <id>@<revision> · thread <threadId or new> · request sha256:<hex>
+orchestra-models v1 · <JSON object>    (only when the user picked models)
+orchestra-mode v1 · <thread mode>       (only when the composer knows the thread's mode)
+Before anything else, read and follow <path of this file>
+```
+
+Parse the `orchestra-call v1` line exactly as written. Every field is separated by `·` and the values are in the order shown. If the line is missing, has a second copy anywhere in the message, or any field does not match the marker ticket, reply with exactly:
+
+```
+This Orchestra call is damaged. Send the request again.
+```
+
+Then stop.
+
+## 2. Write the request file
+
+Write `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` with these fields and nothing else:
+
+- `project`: your working folder, absolute. Use the folder you are actually in, not one named in the message.
+- `request`: the text between the first line and the marker line, unchanged, including line breaks and trailing spaces.
+- `orchestration`: the id from the call line.
+- `revision`: the number after the `@`.
+- `requestSha256`: the hash from the call line.
+- `threadId`: the thread value from the call line. Write `new` when the line says `new`.
+- `models`: only when the message has an `orchestra-models v1 · ` line right after the call line. Copy the JSON after `· ` exactly as written.
+- `runtimeMode`: only when an `orchestra-mode v1 · ` line comes right after the call line, or right after the `orchestra-models v1 · ` line when there is one. Copy the mode exactly; it is one of `full-access`, `auto`, `auto-accept-edits` or `approval-required`. Never pick one yourself. A mode line anywhere else, a second one, or another value makes the call damaged.
+
+```json
+{
+  "project": "C:\\Repos\\app",
+  "request": "Add a health check endpoint.",
+  "orchestration": "full-team",
+  "revision": 2,
+  "requestSha256": "<64 hex characters>",
+  "threadId": "new",
+  "models": { "role:planner": { "instanceId": "codex", "model": "gpt-6.3-astra" } },
+  "runtimeMode": "full-access"
+}
+```
+
+Before you go on, check the file against the message: an `orchestra-models v1` line must appear as `models` and an `orchestra-mode v1` line as `runtimeMode`.
+
+## 3. Start the run
+
+Run `orchestra-run.cmd` from the folder that holds this file:
+
+- PowerShell: `& "<folder>\orchestra-run.cmd" start <ticket>`
+- Git Bash: `"<folder>/orchestra-run.cmd" start <ticket>`
+- Command Prompt: `"<folder>\orchestra-run.cmd" start <ticket>`
+
+Every `orchestra-run.cmd` command prints one JSON object. Read `ok` first.
+
+- `"ok": true, "state": "waiting"`: do every instruction in `next`, as section 4 says.
+- `"ok": true, "state": "completed"`: the run is done. Go to section 5.
+- `"ok": true, "state": "stopped"`: the run ended early. Tell the user the `reason` and stop.
+- `"ok": false`: see section 6.
+
+Starting the same ticket again is safe: it returns where the run is now.
+
+## 4. Do the instructions
+
+Repeat until the state is `completed` or `stopped`.
+
+### `"do": "delegate"`: start one agent
+
+Start one subagent with T3 Code's own `delegate_task` tool. It is in the T3 Code tools, and only it can run another provider's model. Do not use your provider's built-in subagent tool.
+
+- `task`: the instruction's `task`, copied exactly. It names a file the agent reads. Add nothing to it.
+- `title`: the instruction's `title`.
+- `target`: the instruction's `target`, exactly as given (`providerInstanceId`, `model`, and `options` when present). Leave `target` out when the instruction has none.
+- `runtimeMode`: the instruction's `runtimeMode` when it has one.
+- `isolation`: `worktree` when the instruction says so.
+
+When `next` holds several `delegate` instructions, start all of them, then wait for all of them.
+
+Wait for the subagent to finish. If it asks the user a question or needs an approval, T3 Code shows that to the user. Keep waiting, and do not answer for the user.
+
+When it has finished, hand its thread to Orchestra:
+
+```
+orchestra-run.cmd submit <ticket> <step> --thread <the subagent's thread id>
+```
+
+Orchestra reads the result from that thread itself. Do not read, summarise, repair or retype the result. When the subagent could not be started, or its turn failed or was cancelled, run this instead:
+
+```
+orchestra-run.cmd submit <ticket> <step> --failed "<one line saying what happened>"
+```
+
+### `"do": "ask"`: ask the user
+
+Show the instruction's `body` to the user in full, then ask them the `title` with your normal question tool, offering the instruction's `choices` with their descriptions. If you have no question tool, ask in a plain message and end your turn. Never choose for the user, whatever the thread's mode.
+
+When the chosen choice has `"requireReason": true`, ask the user for their reason too. Write the reason to a file and pass the file, so that quotes and line breaks survive:
+
+```
+orchestra-run.cmd answer <ticket> <step> <choice>
+orchestra-run.cmd answer <ticket> <step> <choice> --reason-file <path>
+```
+
+## 5. Report
+
+Between steps, write one short line in the thread: who finished and who starts next.
+
+When the state is `completed`, show `result.report` in full, then the branch and the head commit from `result`. When it is `stopped`, give the `reason`.
+
+## 6. When a command answers `"ok": false`
+
+- `not-finished`: the subagent is still working. Wait for it, then submit again.
+- `wrong-model`: the subagent ran on another model. Start the step again with the instruction's exact `target`, and submit the new thread.
+- `not-a-subagent` or `not-this-threads-agent`: the thread was not started by you with `delegate_task`. Start the step again that way.
+- `not-pending`: the run waits for something else. Run `start <ticket>` again and follow what it returns.
+- Anything else: tell the user the `message` and stop.
+
+## Rules
+
+- Do not edit the project, run its tests or review its code yourself. The agents do that.
+- Do not skip, repeat or reorder steps, and do not run a step Orchestra did not give you.
+- Do not edit any file other than the request file and a reason file.
+- The agents work in the thread's mode. Agents that may only read are checked with Git after each step: if the project folder changed while one ran, Orchestra pauses and asks the user.

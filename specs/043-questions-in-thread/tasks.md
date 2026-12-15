@@ -7,4 +7,4 @@
 - [x] T003 No agent working once the run has ended (`currentNode` test).
 - [x] T004 The lineup's models survive a cut-short library result (`runModels` fallback test).
 - [x] T005 Agent steps only, named after their agent, in the window (patches P10a to P10c, `agentSteps` test).
-- [ ] T006 Version 2.0.2, review, PR and merge. Release and install only with the owner's authorization.
+- [x] T006 Version 2.0.2, review, PR and merge. Release and install only with the owner's authorization.
