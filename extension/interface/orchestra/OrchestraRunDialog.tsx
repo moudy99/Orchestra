@@ -64,6 +64,7 @@ function RunPanel(props: {
             environmentId={props.environmentId}
             agents={orchestration?.agents ?? []}
             current={rolesAt(orchestration, currentNode(detail))}
+            {...(props.entry?.models ? { chosen: props.entry.models } : {})}
           />
           {run.endedAt === null ? (
             <CancelRun environmentId={props.environmentId} runId={run.runId} />

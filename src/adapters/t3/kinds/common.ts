@@ -117,6 +117,15 @@ function slotOf(binding: ModelBinding | null | undefined) {
   return { instanceId: binding.instanceId, model: binding.model, options: binding.options };
 }
 
+function roleModel(ctx: KindCtx, roleId: string) {
+  return ctx.payload.models?.["role:" + roleId];
+}
+
+export function firstSlot(ctx: KindCtx, roleId: string) {
+  if (roleModel(ctx, roleId)) return null;
+  return nextSlot(ctx, ctx.revision.roles[roleId].model, []);
+}
+
 export function modelFor(ctx: KindCtx, slot: string) {
   return ctx.payload.models?.[slot] ?? slotOf(ctx.revision.modelSlots[slot]) ?? undefined;
 }
@@ -155,7 +164,10 @@ export function provider(ctx: KindCtx, roleId: string) {
   const choice = ctx.revision.roles[roleId].model;
   const slot = choice.primary;
   return (
-    ctx.payload.models?.[slot]?.instanceId ?? ctx.revision.modelSlots[slot]?.instanceId ?? slot
+    roleModel(ctx, roleId)?.instanceId ??
+    ctx.payload.models?.[slot]?.instanceId ??
+    ctx.revision.modelSlots[slot]?.instanceId ??
+    slot
   );
 }
 
@@ -183,9 +195,15 @@ export function roleTitle(ctx: KindCtx, node: string) {
 
 type Call = Readonly<{ name: string; node: string; role: string; options: Fields }>;
 
-function launched(ctx: KindCtx, options: Fields, slot: string | null): Fields {
-  const binding = slot === null ? undefined : modelFor(ctx, slot);
+export function launched(
+  ctx: KindCtx,
+  options: Fields,
+  roleId: string,
+  slot: string | null,
+): Fields {
   const timeout = ctx.revision.limits.stepMinutes + " minutes";
+  if ("thread" in options) return { timeout, ...options };
+  const binding = slot === null ? roleModel(ctx, roleId) : modelFor(ctx, slot);
   return { timeout, ...options, ...(binding ? { model: binding } : {}) };
 }
 
@@ -194,16 +212,18 @@ export function* callAgent(ctx: KindCtx, call: Call, first?: AgentTried): Flow<A
   const attempt = rt.T3.agent.try;
   const role = ctx.revision.roles[call.role];
   const writer = role.permission === "edit-and-commit";
-  const attempted: string[] = [];
-  let slot = nextSlot(ctx, role.model, attempted);
-  let tried = first ?? (yield* attempt(call.name, launched(ctx, call.options, slot)));
-  while (tried.outcome === "failed" && slot !== null && !writer) {
-    attempted.push(slot);
+  const continued = "thread" in call.options;
+  const chosen = !continued && roleModel(ctx, call.role) !== undefined;
+  const attempted: string[] = chosen ? ["role:" + call.role] : [];
+  let slot = continued ? null : firstSlot(ctx, call.role);
+  let tried = first ?? (yield* attempt(call.name, launched(ctx, call.options, call.role, slot)));
+  while (tried.outcome === "failed" && (slot !== null || chosen) && !writer) {
+    if (slot !== null) attempted.push(slot);
     slot = nextSlot(ctx, role.model, attempted, capacity(tried.reason));
     if (slot === null) break;
     tried = yield* attempt(
       call.name + "-alt" + attempted.length,
-      launched(ctx, call.options, slot),
+      launched(ctx, call.options, call.role, slot),
     );
   }
   return tried;
