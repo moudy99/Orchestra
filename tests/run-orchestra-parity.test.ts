@@ -121,7 +121,7 @@ type Legacy = { stopped?: string; head?: string; reviews?: number; bugs?: number
 function runLegacy(
   script: Script,
   answers: unknown[],
-  extras: { contains?: boolean } = {},
+  extras: { contains?: boolean; minutesPerTick?: number } = {},
 ): Legacy {
   const harness = fake(script, answers);
   let tips = 0;
@@ -130,7 +130,7 @@ function runLegacy(
     commit: (_root: string, ref: string) =>
       ref.startsWith("refs/heads/") ? harness.last.head || "b0" : "b0",
     contains: () => extras.contains ?? true,
-    now: () => (tips += 0),
+    now: () => (tips += (extras.minutesPerTick ?? 0) * 60_000),
   };
   const flow = defineFullTeam(harness.rt, fullTeam, host) as unknown as { body: Body };
   try {
@@ -158,7 +158,11 @@ function remap(script: Script): Script {
 
 type Fresh = { stopped?: string; head?: string; fixes?: number };
 
-function runFresh(script: Script, answers: unknown[], extras: { contains?: boolean } = {}): Fresh {
+function runFresh(
+  script: Script,
+  answers: unknown[],
+  extras: { contains?: boolean; minutesPerTick?: number } = {},
+): Fresh {
   const run = startOrchestra(remap(script), answers, {
     payload: { requirements: "R1 greet" },
     extras,
@@ -469,4 +473,28 @@ test("parity: two testers using the same bug id are kept apart", () => {
   const fresh = runFresh(script, [pick("approve")], {});
   same(legacy, fresh, "shared bug ids");
   assert.equal(legacy.head, "c1");
+});
+
+test("parity: a stale final report stops both engines", () => {
+  const script = {
+    ...clean(),
+    "report-1": { head: "old", report: "# Done" },
+    "report-1-try2": { head: "old", report: "# Done" },
+  };
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers(), {});
+  const fresh = runFresh(script, answers(), {});
+  same(legacy, fresh, "stale report");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: the run clock stops both engines", () => {
+  const script = clean();
+  const answers = () => [pick("approve")];
+  const legacy = runLegacy(script, answers(), { minutesPerTick: 60 });
+  const fresh = runFresh(script, answers(), { minutesPerTick: 60 });
+  same(legacy, fresh, "run clock");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
 });

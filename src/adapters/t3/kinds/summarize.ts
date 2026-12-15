@@ -1,15 +1,16 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, resolved, runBranch, type Handler, type Produced } from "./common.ts";
+import { consult, label, resolved, runBranch, type Handler, type Produced } from "./common.ts";
 
 export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, run, rt } = ctx;
+  const name = label(ctx, node);
   if (run.commits.length) {
-    const tip = yield* resolved(ctx, "n-" + node + "-tip", "refs/heads/" + runBranch(ctx));
+    const tip = yield* resolved(ctx, name + "-tip", "refs/heads/" + runBranch(ctx));
     if (tip !== run.head)
       return { hold: "branch " + runBranch(ctx) + " moved after it was tested" };
   } else {
-    const tip = yield* resolved(ctx, "n-" + node + "-tip", "HEAD");
+    const tip = yield* resolved(ctx, name + "-tip", "HEAD");
     if (tip !== run.base) return { hold: "the project moved after it was read" };
   }
   const value = (yield* consult(ctx, node, {

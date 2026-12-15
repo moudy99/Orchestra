@@ -178,7 +178,7 @@ test("the same custom route finishes when the task passes first time", () => {
   const script = {
     "n-requirements-1": { requirements: "R1 greet", openQuestions: [] },
     "n-work-1": { outcome: "done", summary: "all good", findings: [] },
-    "n-report-1": { head: "", report: "Done." },
+    "n-report-1": { head: "b0", report: "Done." },
   };
   const run = start(script, [approved], { library: customRoute() });
   assert.equal(run.stopped, undefined, run.stopped);
