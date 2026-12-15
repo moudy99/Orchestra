@@ -17,6 +17,7 @@ import {
   shapes,
 } from "../src/adapters/conductor/shape.ts";
 import type { Shape } from "../src/adapters/conductor/shape.ts";
+import { indexOf, isRunView, type RunView } from "../src/adapters/conductor/view.ts";
 import { digest } from "../src/adapters/t3/kinds/common.ts";
 import { payload, stored } from "./support/orchestra.ts";
 
@@ -55,6 +56,7 @@ function bench(setup: Setup = {}) {
     text: "",
   });
   const clock = { at: 0 };
+  const views: RunView[] = [];
   const written = { head: "" };
   const ports: ConductPorts = {
     host: {
@@ -76,6 +78,7 @@ function bench(setup: Setup = {}) {
       return path;
     },
     thread: (id) => threads.get(id),
+    publish: (view) => void views.push(view),
   };
   const agent = (id: string, step: Extract<Instruction, { do: "delegate" }>, text: string) => {
     threads.set(id, {
@@ -90,7 +93,7 @@ function bench(setup: Setup = {}) {
     const reported = extractJson(text) as { head?: string } | undefined;
     if (step.step.startsWith("n-implement-") && reported?.head) written.head = reported.head;
   };
-  return { ports, tasks, threads, files, agent };
+  return { ports, tasks, threads, files, agent, views };
 }
 
 function waiting(reply: Reply) {
@@ -386,4 +389,81 @@ test("the JSON is found after prose with braces, and the last object wins", () =
   assert.deepEqual(extractJson('I ran function f() { return 1 } and got:\n{"a":1}'), { a: 1 });
   assert.deepEqual(extractJson('Earlier: {"a":1}\nFinal: {"a":2}'), { a: 2 });
   assert.equal(extractJson("{ not json }"), undefined);
+});
+
+test("every command publishes the run: who is working, on which model, since when", () => {
+  const made = bench({ payload: { models: picked } });
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  const [begun] = made.views;
+  assert.ok(isRunView(begun));
+  assert.deepEqual(
+    [begun.ticket, begun.state, begun.thread, begun.orchestration],
+    ["t1", "running", "main", "wf-1"],
+  );
+  const [working] = begun.steps;
+  assert.deepEqual(
+    [working.step, working.kind, working.state, working.title, working.role],
+    ["n-interview-1", "agent", "running", "Requirements Analyst · interview", "analyst"],
+  );
+  assert.deepEqual(working.model, { instanceId: "codex", model: "gpt-6.2-sol" });
+  assert.equal(working.endedAt, undefined);
+  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
+  waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
+  const [done, next] = made.views.at(-1)?.steps ?? [];
+  assert.deepEqual([done.state, done.thread, done.text], ["done", "a1", "R1 greet"]);
+  assert.ok((done.endedAt ?? 0) > done.startedAt);
+  assert.deepEqual([next.step, next.state], ["n-plan-1", "running"]);
+  assert.deepEqual(
+    indexOf([made.views.at(-1) as RunView], 5).runs[0].working.map((item) => item.role),
+    ["planner"],
+  );
+});
+
+test("a finished run publishes its report, and a question shows as waiting, then answered", () => {
+  const made = bench();
+  const ask = openQuestion(made);
+  const asked = made.views.at(-1);
+  assert.equal(asked?.state, "waiting");
+  assert.deepEqual(
+    asked?.steps.map((step) => [step.kind, step.state]),
+    [
+      ["agent", "done"],
+      ["ask", "waiting"],
+    ],
+  );
+  assert.equal(asked?.steps[0].note, "1 open question");
+  waiting(answer(made.ports, "t1", ask.step, { choice: "revise", reason: "Everyone" }));
+  const answered = made.views.at(-1)?.steps[1];
+  assert.deepEqual(
+    [answered?.state, answered?.note, answered?.text],
+    ["answered", "revise", "Everyone"],
+  );
+  const whole = bench();
+  const { reply } = drive(whole, fullRun, []);
+  assert.ok(reply.ok && reply.state === "completed");
+  const last = whole.views.at(-1);
+  assert.deepEqual([last?.state, last?.report, last?.head], ["completed", "Done.", head]);
+  assert.equal(
+    last?.steps.every((step) => step.state === "done"),
+    true,
+  );
+});
+
+test("a stopped run closes the steps nobody finished, and the list keeps the newest runs", () => {
+  const made = bench();
+  const stopped = answer(made.ports, "t1", openQuestion(made).step, { choice: "stop" });
+  assert.ok(stopped.ok && stopped.state === "stopped");
+  const view = made.views.at(-1) as RunView;
+  assert.equal(view.state, "stopped");
+  assert.match(view.reason ?? "", /stopped by the user/);
+  assert.equal(view.steps.at(-1)?.state, "answered");
+  const older = { ...view, ticket: "t0", startedAt: view.startedAt - 1 };
+  const index = indexOf([older, view], 1);
+  assert.deepEqual(
+    index.runs.map((run) => run.ticket),
+    ["t1"],
+  );
+  assert.deepEqual(index.runs[0].working, []);
+  assert.equal(isRunView({ schema: 2 }), false);
 });

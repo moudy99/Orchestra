@@ -1,6 +1,6 @@
 import { digest } from "../t3/kinds/common.ts";
 import { defineOrchestra, type OrchestraHost } from "../t3/orchestra.ts";
-import type { Flow, Op } from "../t3/runtime.ts";
+import type { AgentModel, Flow, Op } from "../t3/runtime.ts";
 import {
   drain,
   localRuntime,
@@ -10,9 +10,17 @@ import {
   type Pending,
   type Recorder,
 } from "./runtime.ts";
+import type { RunView } from "./view.ts";
 
 export type Entry = Readonly<{ name: string; value: unknown; at: number }>;
-export type Issued = Readonly<{ at: number; task?: string }>;
+export type Issued = Readonly<{
+  at: number;
+  task?: string;
+  title?: string;
+  role?: string;
+  node?: string;
+  model?: AgentModel;
+}>;
 export type Journal = {
   schema: 1;
   ticket: string;
@@ -38,6 +46,7 @@ export type ConductPorts = Readonly<{
   save: (journal: Journal) => void;
   writeTask: (ticket: string, step: string, text: string) => string;
   thread: (id: string) => ThreadView | undefined;
+  publish?: (view: RunView) => void;
 }>;
 
 export type Target = Readonly<{
