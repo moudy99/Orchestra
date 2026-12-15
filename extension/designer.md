@@ -55,7 +55,7 @@ Run:
 propose <absolute path to the draft> --id <id> --name "<name>" --thread <thread from the call line> [--parent <revision>]
 ```
 
-Give `--parent <revision>` only for an edit, using the revision from the call line. When it prints `ok: true`, reply with exactly:
+Give `--parent <revision>` only for an edit, using the revision from the call line, and keep the orchestration's current name from `show`: an edit cannot rename it. When it prints `ok: true`, reply with exactly:
 
 ```
 Proposal ready · <name>. Open the Orchestra window, then Runs › Designer saves, and choose Save.
@@ -67,4 +67,4 @@ Then stop. When `propose` refuses, report its `reason` and `message` and stop.
 
 - Never edit `library.json`, the files under `data\orchestrations` or any project file. The only file you write is your draft.
 - Never answer the save question for the user. Only a person in the app can save.
-- If the app reports that the parent revision is stale, run `show <id>` again and redo the edit on the current revision.
+- If the user reports that the save stopped with `stale-parent`, run `show <id>` again and redo the edit on the current revision.

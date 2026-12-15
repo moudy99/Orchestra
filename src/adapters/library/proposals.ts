@@ -20,6 +20,7 @@ const attemptPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const digestPattern = /^[0-9a-f]{64}$/;
 const idPattern = /^[a-z][a-z0-9-]{0,63}$/;
 const threadPattern = /^[A-Za-z0-9._:-]{1,128}$/;
+const namePattern = /^[^\p{Cc}\p{Cf}]{1,200}$/u;
 
 export type Proposal = Readonly<{
   attempt: string;
@@ -39,10 +40,10 @@ function fieldsOf(value: unknown) {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
   const name = typeof record.name === "string" ? record.name.trim() : "";
+  if (!namePattern.test(name)) return null;
   const parent = record.parent ?? null;
   const thread = typeof record.thread === "string" ? record.thread : "";
   if (typeof record.id !== "string" || !idPattern.test(record.id)) return null;
-  if (name.length < 1 || name.length > 200) return null;
   if (parent !== null && !(Number.isSafeInteger(parent) && (parent as number) >= 1)) return null;
   if (!threadPattern.test(thread)) return null;
   return {
@@ -116,7 +117,11 @@ export async function saveProposal(
     expectedParent: proposal.parent,
     document: proposal.document,
   };
-  return guarded(env, async (library) =>
-    changed(env, library, await publishRevision(library, context, draft)),
-  );
+  return guarded(env, async (library) => {
+    const index = await library.store.read(context.projectId);
+    const entry = index.entries.find((e) => e.workflowId === proposal.id);
+    if (entry && entry.name !== proposal.name)
+      return refused("name-mismatch", { id: proposal.id, name: entry.name });
+    return changed(env, library, await publishRevision(library, context, draft));
+  });
 }

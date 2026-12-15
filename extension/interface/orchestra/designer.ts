@@ -24,16 +24,19 @@ const idRule = /^[a-z][a-z0-9-]{0,63}$/;
 const callLine =
   /^orchestra-design v1 · action (add|edit)(?: · orchestration (\S+)@(\d+))? · thread (\S+) · library (\S+)$/;
 
+const addCommand = /^\/add-orch(?:\s+([\s\S]*))?$/;
+const editCommand = /^\/edit-orch(?:\s+(\S+)(?:\s+([\s\S]*))?)?$/;
+
 export function parseDesignerCommand(prompt: string): DesignerParsed | null {
   const trimmed = prompt.trim();
-  if (trimmed === "/add-orch" || trimmed.startsWith("/add-orch "))
-    return { ok: true, command: { action: "add", text: trimmed.slice(9).trim() } };
-  if (!(trimmed === "/edit-orch" || trimmed.startsWith("/edit-orch "))) return null;
-  const rest = trimmed.slice(10).trim();
-  if (rest === "") return { ok: false, reason: "no id" };
-  const [id = "", ...tail] = rest.split(/\s+/);
+  const add = addCommand.exec(trimmed);
+  if (add) return { ok: true, command: { action: "add", text: (add[1] ?? "").trim() } };
+  const edit = editCommand.exec(trimmed);
+  if (!edit) return null;
+  const id = edit[1];
+  if (id === undefined) return { ok: false, reason: "no id" };
   if (!idRule.test(id)) return { ok: false, reason: "bad id" };
-  return { ok: true, command: { action: "edit", id, text: tail.join(" ") } };
+  return { ok: true, command: { action: "edit", id, text: (edit[2] ?? "").trim() } };
 }
 
 export function modelChoices(models: readonly string[]) {
@@ -53,7 +56,10 @@ export function buildDesignerCall(input: {
   const title = edit
     ? '🎼 Orchestra designer · Edit "' + input.name + '"'
     : "🎼 Orchestra designer · New orchestration";
-  const text = input.command.text === "" ? "No description yet." : input.command.text;
+  const text =
+    input.command.text === ""
+      ? "No description yet."
+      : input.command.text.replace(/^---$/gm, "- - -");
   const target =
     input.command.action === "edit"
       ? " · orchestration " + input.command.id + "@" + input.revision
