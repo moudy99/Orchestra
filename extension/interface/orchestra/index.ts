@@ -1,6 +1,7 @@
 export { AgentLineup } from "./AgentLineup";
 export { ModelBadge } from "./ModelBadge";
 export { OrchestraCallDivider } from "./OrchestraCallDivider";
+export { OrchestraRunDialog } from "./OrchestraRunDialog";
 export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
 export { useAutoApproval, useThreadRun } from "./useThreadRun";
