@@ -195,3 +195,18 @@ test("every later role is told the user approved this requirements text", () => 
     assert.match(brief, /The user approved this requirements text .*approval [0-9a-f]{8}/);
   }
 });
+
+test("a run replays from any point of its journal without repeating recorded work", () => {
+  const first = start(fullRun, [approved()]);
+  const recorded = [...first.journal];
+  assert.ok(recorded.length > first.calls.length);
+  for (let kept = 0; kept <= recorded.length; kept++) {
+    const journal = new Map(recorded.slice(0, kept));
+    const answered = [...journal.keys()].some((name) => name.startsWith("n-confirm-"))
+      ? []
+      : [approved()];
+    const again = start(fullRun, answered, { extras: { journal } });
+    assert.deepEqual(again.result, first.result, "prefix " + kept);
+    assert.deepEqual([...journal.keys()], [...first.journal.keys()], "prefix " + kept);
+  }
+});
