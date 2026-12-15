@@ -1,0 +1,339 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fullTeam } from "../src/adapters/template.ts";
+import { defineFullTeam } from "../src/adapters/t3/full-team.ts";
+import type { Flow, Op, Runtime } from "../src/adapters/t3/runtime.ts";
+import { none, start as startOrchestra } from "./support/orchestra.ts";
+
+class Stopped extends Error {}
+type Script = Record<string, unknown>;
+type Body = (payload: { ticket: string }, run: { id: string }) => Flow<unknown>;
+
+function op<A>(make: () => A): Op<A> {
+  return { [Symbol.iterator]: () => ({ next: () => ({ done: true as const, value: make() }) }) };
+}
+
+function drain<A>(pending: Op<A>): A {
+  const steps = pending[Symbol.iterator]();
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+function schema(): Runtime["Schema"] {
+  return {
+    String: "string",
+    Number: "number",
+    Boolean: "boolean",
+    Struct: (fields) => ({ fields }),
+    Array: (item) => ({ item }),
+    Literals: (values) => ({ values }),
+    Record: (key, value) => ({ key, value }),
+    optional: (value) => ({ optional: value }),
+  };
+}
+
+function fake(script: Script, answers: unknown[]) {
+  const seen = new Set<string>();
+  const journal = new Map<string, unknown>();
+  const last = { head: "" };
+  const once = <A>(name: string, make: () => A): Op<A> =>
+    op(() => {
+      if (seen.has(name)) throw Error("Duplicate journal key " + name);
+      seen.add(name);
+      if (!journal.has(name)) journal.set(name, make());
+      return journal.get(name) as A;
+    });
+  const rt: Runtime = {
+    T3: {
+      workflow: (name, options, body) => ({ name, options, body }),
+      step: (name, _options, effect) => once(name, () => drain(effect as Op<unknown>)),
+      agent: {
+        try: (name) =>
+          once(name, () => {
+            if (!(name in script)) throw Error("Unexpected agent " + name);
+            const value = script[name];
+            const written = (value ?? {}) as { head?: string };
+            if (name.startsWith("implement-") && written.head) last.head = written.head;
+            const thread = { id: name };
+            if (value instanceof Error)
+              return { outcome: "failed" as const, reason: value.message, thread };
+            return { outcome: "done" as const, value, thread };
+          }),
+      },
+      ask: (name) =>
+        once(name, () => {
+          if (!answers.length) throw Error("Unexpected question " + name);
+          return answers.shift();
+        }),
+      title: () => op(() => undefined),
+      stop: (reason) =>
+        op((): never => {
+          throw new Stopped(reason);
+        }),
+    },
+    Effect: {
+      sync: (thunk) => op(thunk),
+      fn: (body) => body,
+      all: (ops) => op(() => ops.map(drain)),
+    },
+    Schema: schema(),
+    Option: { isNone: (option) => option === none },
+  };
+  return { rt, journal, last };
+}
+
+const pick = (choice: string, reason?: string) => ({
+  value: { choice, reason, answeredBySession: "session-1" },
+});
+const stop = pick("stop");
+const finding = { id: "R1", title: "Missing null check", evidence: "e", location: "a.ts:1" };
+const bug = { id: "BUG-1", title: "Crash on empty name", reproduction: "r", evidence: "e" };
+const tested = (head: string, bugs: unknown[] = [], passedCoverage = true) => ({
+  head,
+  passedCoverage,
+  summary: "done",
+  bugs,
+});
+const branch = "orchestra/run-1abcdefg";
+
+function build(round: number, head: string, findings: unknown[] = []): Script {
+  return {
+    ["plan-" + round]: { plan: "plan " + round },
+    ["implement-" + round]: { head, branch, summary: "summary " + round },
+    ["review-" + round]: { head, findings },
+  };
+}
+
+function testers(visit: number, head: string, bugs: unknown[] = []): Script {
+  return {
+    ["test-" + visit + "-functional"]: tested(head, bugs),
+    ["test-" + visit + "-ux"]: tested(head),
+    ["test-" + visit + "-regression"]: tested(head, bugs),
+  };
+}
+
+const closing = (head = "c1"): Script => ({ "report-1": { head, report: "# Done" } });
+const clean = (): Script => ({ ...build(1, "c1"), ...testers(1, "c1"), ...closing() });
+
+type Legacy = { stopped?: string; head?: string; reviews?: number; bugs?: number };
+
+function runLegacy(script: Script, answers: unknown[]): Legacy {
+  const harness = fake(script, answers);
+  let tips = 0;
+  const host = {
+    read: () => ({ project: "p1", request: "Add a greeting", requirements: "R1 greet" }),
+    commit: (_root: string, ref: string) =>
+      ref.startsWith("refs/heads/") ? harness.last.head || "b0" : "b0",
+    contains: () => true,
+    now: () => (tips += 0),
+  };
+  const flow = defineFullTeam(harness.rt, fullTeam, host) as unknown as { body: Body };
+  try {
+    const result = drain(flow.body({ ticket: "t1" }, { id: "run-1abcdefghijk" })) as {
+      head: string;
+      reviewCorrections: number;
+      bugCorrections: number;
+    };
+    return { head: result.head, reviews: result.reviewCorrections, bugs: result.bugCorrections };
+  } catch (error) {
+    if (!(error instanceof Stopped)) throw error;
+    return { stopped: error.message };
+  }
+}
+
+function remap(script: Script): Script {
+  return Object.fromEntries(
+    Object.entries(script).map(([key, value]) => {
+      const entry = { ...(value as Record<string, unknown>) };
+      if (entry.branch === branch) entry.branch = "orchestra/run-1";
+      return ["n-" + key, entry] as const;
+    }),
+  );
+}
+
+type Fresh = { stopped?: string; head?: string; fixes?: number };
+
+function runFresh(script: Script, answers: unknown[]): Fresh {
+  const run = startOrchestra(remap(script), answers, { payload: { requirements: "R1 greet" } });
+  if (run.stopped !== undefined) return { stopped: String(run.stopped) };
+  const result = run.result as { head: string; fixes: number };
+  return { head: result.head, fixes: result.fixes };
+}
+
+function same(a: Legacy, b: Fresh, label: string) {
+  if (a.stopped === undefined) {
+    assert.equal(
+      b.stopped,
+      undefined,
+      label + ": the new engine stopped where the old one finished",
+    );
+    assert.equal(b.head, a.head, label + ": heads differ");
+    return;
+  }
+  assert.notEqual(
+    b.stopped,
+    undefined,
+    label + ": the new engine finished where the old one stopped",
+  );
+}
+
+test("parity: a clean run finishes with the same head", () => {
+  const script = clean();
+  same(runLegacy(script, [pick("approve")]), runFresh(script, [pick("approve")]), "clean");
+});
+
+test("parity: a scored finding routes back and finishes with the corrected head", () => {
+  const script = {
+    ...build(1, "c1", [finding]),
+    "score-1": { head: "c1", decisions: [{ id: "R1", score: 8, reason: "crash" }] },
+    ...build(2, "c2"),
+    ...testers(1, "c2"),
+    ...closing("c2"),
+  };
+  const legacy = runLegacy(script, [pick("approve")]);
+  const fresh = runFresh(script, [pick("approve")]);
+  same(legacy, fresh, "review fix");
+  assert.equal(legacy.reviews, 1);
+  assert.equal(fresh.fixes, 1);
+});
+
+test("parity: an advisory finding is not corrected", () => {
+  const script = {
+    ...build(1, "c1", [finding]),
+    "score-1": { head: "c1", decisions: [{ id: "R1", score: 5, reason: "style" }] },
+    ...testers(1, "c1"),
+    ...closing(),
+  };
+  const legacy = runLegacy(script, [pick("approve")]);
+  const fresh = runFresh(script, [pick("approve")]);
+  same(legacy, fresh, "advisory");
+  assert.equal(legacy.reviews, 0);
+  assert.equal(fresh.fixes, 0);
+});
+
+test("parity: a valid bug routes back through plan, implement and review", () => {
+  const script = {
+    ...build(1, "c1"),
+    ...testers(1, "c1", [bug]),
+    "validate-1": {
+      head: "c1",
+      decisions: ["functional:BUG-1", "regression:BUG-1"].map((id) => ({
+        id,
+        verdict: "valid",
+        rationale: "r",
+      })),
+    },
+    ...build(2, "c2"),
+    ...testers(2, "c2"),
+    "validate-2": { head: "c2", decisions: [] },
+    ...closing("c2"),
+  };
+  const legacy = runLegacy(script, [pick("approve")]);
+  const fresh = runFresh(script, [pick("approve")]);
+  same(legacy, fresh, "bug fix");
+  assert.equal(legacy.bugs, 1);
+  assert.equal(fresh.fixes, 1);
+});
+
+test("parity: a stale review is retried once and then the run stops", () => {
+  const stale = { head: "old", findings: [] };
+  const script = {
+    ...clean(),
+    "review-1": stale,
+    "review-1-try2": { head: "c1", findings: [] },
+  };
+  const legacy = runLegacy(script, [pick("approve")]);
+  const fresh = runFresh(script, [pick("approve")]);
+  same(legacy, fresh, "stale review recovered");
+  const stuck = { ...clean(), "review-1": stale, "review-1-try2": stale };
+  const legacyStuck = runLegacy(stuck, [pick("approve"), stop]);
+  const freshStuck = runFresh(stuck, [pick("approve"), stop]);
+  same(legacyStuck, freshStuck, "stale review stuck");
+});
+
+test("parity: incomplete tester coverage stops both engines", () => {
+  const script = {
+    ...build(1, "c1"),
+    ...testers(1, "c1"),
+    "test-1-functional": tested("c1", [], false),
+    "test-1-try2-functional": tested("c1", [], false),
+    "test-1-try2-ux": tested("c1"),
+    "test-1-try2-regression": tested("c1"),
+    ...closing(),
+  };
+  const legacy = runLegacy(script, [pick("approve"), stop]);
+  const fresh = runFresh(script, [pick("approve"), stop]);
+  same(legacy, fresh, "coverage");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: declining or staying silent stops before any agent runs", () => {
+  const script = clean();
+  const declined = runLegacy(script, [pick("stop")]);
+  const freshDeclined = runFresh(script, [pick("stop")]);
+  same(declined, freshDeclined, "declined");
+  assert.ok(declined.stopped);
+  const silent = runLegacy(script, [none]);
+  const freshSilent = runFresh(script, [none]);
+  same(silent, freshSilent, "silent");
+  assert.ok(silent.stopped);
+});
+
+test("parity: an analyst draft with open questions, then a revision, then approval", () => {
+  const script = {
+    ...clean(),
+    "interview-1": { requirements: "A1 hello", openQuestions: ["tone?"] },
+    "interview-2": { requirements: "A1 hello, formal", openQuestions: [] },
+  };
+  const answers = () => [pick("revise", "formal"), pick("approve")];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "requirements revision");
+  assert.equal(legacy.head, "c1");
+});
+
+test("parity: an inconclusive bug ruled valid routes back for a correction", () => {
+  const script = {
+    ...build(1, "c1"),
+    ...testers(1, "c1", [bug]),
+    "validate-1": {
+      head: "c1",
+      decisions: ["functional:BUG-1", "regression:BUG-1"].map((id) => ({
+        id,
+        verdict: "inconclusive",
+        rationale: "r",
+      })),
+    },
+    ...build(2, "c2"),
+    ...testers(2, "c2"),
+    "validate-2": { head: "c2", decisions: [] },
+    ...closing("c2"),
+  };
+  const answers = () => [pick("approve"), pick("valid")];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "evidence ruling");
+  assert.equal(legacy.bugs, 1);
+  assert.equal(fresh.fixes, 1);
+});
+
+test("parity: the review allowance stops both engines on the fourth correction", () => {
+  const heads = ["c1", "c2", "c3", "c4", "c5"];
+  const script: Script = { ...build(1, heads[0]) };
+  for (let round = 1; round <= 4; round++) {
+    Object.assign(script, build(round, heads[round - 1], [finding]));
+    script["score-" + round] = {
+      head: heads[round - 1],
+      decisions: [{ id: "R1", score: 9, reason: "needed" }],
+    };
+    Object.assign(script, build(round + 1, heads[round]));
+  }
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers());
+  const fresh = runFresh(script, answers());
+  same(legacy, fresh, "correction limit");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});

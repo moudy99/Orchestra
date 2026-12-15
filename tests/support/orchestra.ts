@@ -6,7 +6,7 @@ import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import type { Fields, Flow, Op, Runtime } from "../../src/adapters/t3/runtime.ts";
 
 export class Stopped extends Error {}
-const none = Symbol("none");
+export const none = Symbol("none");
 type Call = { name: string; options: Fields };
 type Body = (payload: Record<string, unknown>, run: { id: string }) => Flow<unknown>;
 
