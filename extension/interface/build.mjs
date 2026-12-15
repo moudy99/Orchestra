@@ -51,10 +51,16 @@ function fetchSource(work, version) {
   run("git", [...flags, source, '"' + work + '"']);
 }
 
-function addButton(work, entry) {
-  const button = readFileSync(join(here, "OrchestraButton.tsx"), "utf8");
-  const target = join(work, dirname(composer), "OrchestraButton.tsx");
-  writeFileSync(target, button.replace("__ORCHESTRA_ENTRY__", entry.replaceAll("\\", "\\\\")));
+function addOrchestra(work, entry) {
+  const from = join(here, "orchestra");
+  const to = join(work, "apps", "web", "src", "components", "orchestra");
+  mkdirSync(to, { recursive: true });
+  cpSync(from, to, { recursive: true });
+  const target = join(to, "entry.ts");
+  writeFileSync(
+    target,
+    readFileSync(target, "utf8").replace("__ORCHESTRA_ENTRY__", entry.replaceAll("\\", "\\\\")),
+  );
   patchTable(work);
 }
 
@@ -98,7 +104,7 @@ const entry = resolve(option("entry", join(here, "..", "entry.md")));
 
 if (!kept) rmSync(work, { recursive: true, force: true });
 fetchSource(work, version);
-addButton(work, entry);
+addOrchestra(work, entry);
 build(work);
 publish(work, out, version);
 if (!kept) rmSync(work, { recursive: true, force: true });
