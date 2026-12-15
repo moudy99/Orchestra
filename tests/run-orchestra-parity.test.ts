@@ -118,14 +118,18 @@ const clean = (): Script => ({ ...build(1, "c1"), ...testers(1, "c1"), ...closin
 
 type Legacy = { stopped?: string; head?: string; reviews?: number; bugs?: number };
 
-function runLegacy(script: Script, answers: unknown[]): Legacy {
+function runLegacy(
+  script: Script,
+  answers: unknown[],
+  extras: { contains?: boolean } = {},
+): Legacy {
   const harness = fake(script, answers);
   let tips = 0;
   const host = {
     read: () => ({ project: "p1", request: "Add a greeting", requirements: "R1 greet" }),
     commit: (_root: string, ref: string) =>
       ref.startsWith("refs/heads/") ? harness.last.head || "b0" : "b0",
-    contains: () => true,
+    contains: () => extras.contains ?? true,
     now: () => (tips += 0),
   };
   const flow = defineFullTeam(harness.rt, fullTeam, host) as unknown as { body: Body };
@@ -154,8 +158,11 @@ function remap(script: Script): Script {
 
 type Fresh = { stopped?: string; head?: string; fixes?: number };
 
-function runFresh(script: Script, answers: unknown[]): Fresh {
-  const run = startOrchestra(remap(script), answers, { payload: { requirements: "R1 greet" } });
+function runFresh(script: Script, answers: unknown[], extras: { contains?: boolean } = {}): Fresh {
+  const run = startOrchestra(remap(script), answers, {
+    payload: { requirements: "R1 greet" },
+    extras,
+  });
   if (run.stopped !== undefined) return { stopped: String(run.stopped) };
   const result = run.result as { head: string; fixes: number };
   return { head: result.head, fixes: result.fixes };
@@ -402,5 +409,64 @@ test("parity: a paused step can be retried until it passes", () => {
   const legacy = runLegacy(script, answers());
   const fresh = runFresh(script, answers());
   same(legacy, fresh, "retry until pass");
+  assert.equal(legacy.head, "c1");
+});
+
+test("parity: an analyst that returns nothing is asked again", () => {
+  const script = {
+    ...clean(),
+    "interview-1": { requirements: " ", openQuestions: [] },
+    "interview-1-try2": { requirements: "A1", openQuestions: [] },
+  };
+  const legacy = runLegacy(script, [pick("approve")], {});
+  const fresh = runFresh(script, [pick("approve")], {});
+  same(legacy, fresh, "empty requirements");
+  assert.equal(legacy.head, "c1");
+});
+
+test("parity: a branch that does not contain the starting commit stops both engines", () => {
+  const script = {
+    ...clean(),
+    "implement-1-try2": { head: "c1", branch, summary: "s" },
+  };
+  const answers = () => [pick("approve"), stop];
+  const legacy = runLegacy(script, answers(), { contains: false });
+  const fresh = runFresh(script, answers(), { contains: false });
+  same(legacy, fresh, "unrelated branch");
+  assert.ok(legacy.stopped);
+  assert.ok(fresh.stopped);
+});
+
+test("parity: a failed writer is paused and can be retried on the same thread", () => {
+  const script = {
+    ...clean(),
+    "implement-1": Error("429 rate limit exceeded"),
+    "implement-1-try2": build(1, "c1")["implement-1"],
+  };
+  const answers = () => [pick("approve"), pick("retry")];
+  const legacy = runLegacy(script, answers(), {});
+  const fresh = runFresh(script, answers(), {});
+  same(legacy, fresh, "writer failure");
+  assert.equal(legacy.head, "c1");
+});
+
+test("parity: two testers using the same bug id are kept apart", () => {
+  const other = { ...bug, title: "Wrong colour" };
+  const script = {
+    ...clean(),
+    "test-1-functional": tested("c1", [bug]),
+    "test-1-ux": tested("c1", [other]),
+    "validate-1": {
+      head: "c1",
+      decisions: ["functional:BUG-1", "ux:BUG-1"].map((id) => ({
+        id,
+        verdict: "invalid",
+        rationale: "r",
+      })),
+    },
+  };
+  const legacy = runLegacy(script, [pick("approve")], {});
+  const fresh = runFresh(script, [pick("approve")], {});
+  same(legacy, fresh, "shared bug ids");
   assert.equal(legacy.head, "c1");
 });
