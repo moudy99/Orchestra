@@ -58,3 +58,4 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [034-npm-installer](034-npm-installer/spec.md) · Install Orchestra from npm with an interactive terminal · W15b · [Published as 1.1.0 on npm](034-npm-installer/progress.md)
 - [035-orchestration-library](035-orchestration-library/spec.md) · Durable orchestration library and the document additions · 2.0 phases 1 and 2 · [Implemented offline, phase 0 spike not observed](035-orchestration-library/progress.md)
 - [036-generic-engine](036-generic-engine/spec.md) · One generic engine that runs any compiled orchestration · 2.0 phase 3 · [Ready for review](036-generic-engine/progress.md)
+- [037-install-orchestrations](037-install-orchestrations/spec.md) · Install several orchestrations, seed the library and publish it · 2.0 phase 4 · [In progress](037-install-orchestrations/progress.md)
