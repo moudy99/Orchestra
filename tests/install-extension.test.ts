@@ -24,7 +24,10 @@ import {
   removeGenerated,
   tidy,
   uninstallDeps,
+  hostWorkers,
+  snapshotFiles,
   workflowName,
+  workflows,
   type Places,
 } from "../scripts/setup-host.ts";
 
@@ -339,4 +342,100 @@ test("reuses an interface build only for the same T3 Code version and entry file
   assert.equal(interfaceReady(places, "1.0.0"), false);
   note({});
   assert.equal(interfaceReady(places, "1.0.0"), false);
+});
+
+const engine = {
+  ...files,
+  "Orchestra/lib/adapters/t3/orchestra.js": 'export const workflowName = "orchestra";',
+  "Orchestra/lib/adapters/library/file-store.js": "export const fileLibraryStore = () => ({});",
+  "Orchestra/lib/adapters/artifacts/store.js": 'export const sha256 = () => "";',
+};
+const withEngine = {
+  ...manifest,
+  ownedPaths: Object.keys(engine),
+  payloadDigests: Object.fromEntries(
+    Object.entries(engine).map(([path, text]) => [path, digest(text)]),
+  ),
+};
+
+async function installedWithEngine() {
+  const host = machine();
+  const result = await install(installDeps(host.places), withEngine, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  return host;
+}
+
+test("a payload with the engine registers both workflow files under one marker", async () => {
+  const { places } = await installedWithEngine();
+  const folder = join(places.t3Home, "workflows");
+  const names = workflows.map((workflow) => workflow.file);
+  assert.deepEqual(
+    names.filter((name) => existsSync(join(folder, name))),
+    names,
+  );
+  const markers = names.map(
+    (name) => /^const orchestra = (\{.*\});$/m.exec(readFileSync(join(folder, name), "utf8"))?.[1],
+  );
+  assert.equal(new Set(markers).size, 1);
+  const engineShim = readFileSync(join(folder, "orchestra.ts"), "utf8");
+  assert.match(engineShim, /defineOrchestra/);
+  assert.match(engineShim, /library/);
+});
+
+test("a hand-written orchestra workflow refuses the install and is named", async () => {
+  const host = machine();
+  writeFileSync(join(host.places.t3Home, "workflows", "orchestra.ts"), "export const mine = 1;");
+  await assert.rejects(
+    install(installDeps(host.places), withEngine, { signature: "valid", files: engine } as const),
+    /orchestra\.ts exists and was not written by Orchestra/,
+  );
+});
+
+test("the snapshot leaves out every workflow file Orchestra owns", async () => {
+  const { places } = await installedWithEngine();
+  const snap = snapshotFiles(places);
+  assert.deepEqual(
+    Object.keys(snap).filter((key) => key.startsWith("T3/workflows/orchestra")),
+    [],
+  );
+});
+
+test("uninstall removes every owned workflow file and refuses a changed one", async () => {
+  const first = await installedWithEngine();
+  const done = await uninstall(uninstallDeps(first.places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.equal(done.ok, true, JSON.stringify(done));
+  for (const workflow of workflows)
+    assert.ok(!existsSync(join(first.places.t3Home, "workflows", workflow.file)));
+
+  const second = await installedWithEngine();
+  const target = join(second.places.t3Home, "workflows", "orchestra.ts");
+  writeFileSync(target, "export const changed = 1;");
+  const refused = await uninstall(uninstallDeps(second.places), {
+    holder: "t",
+    dataChoice: { kind: "retain" },
+  });
+  assert.equal(existsSync(target), true);
+  assert.equal(refused.ok, true);
+  await assert.rejects(
+    install(installDeps(second.places), withEngine, { signature: "valid", files: engine } as const),
+    /orchestra\.ts exists and was not written by Orchestra/,
+  );
+});
+
+test("workers sees a run of either owned workflow", () => {
+  const host = machine({}, [
+    { runId: "r1", workflow: "orchestra", status: "running" },
+    { runId: "r2", workflow: "orchestra-full-team", status: "waiting" },
+    { runId: "r3", workflow: "someone-else", status: "running" },
+  ]);
+  assert.deepEqual(
+    hostWorkers(host.places).map((worker) => worker.workerId),
+    ["r1", "r2"],
+  );
 });

@@ -37,7 +37,13 @@ type Visit = (key: string, path: string, link: boolean) => void;
 
 export const workflowName = "orchestra-full-team";
 export const interfaceMarker = "orchestra-interface.json";
+export type Workflow = Readonly<{ name: string; file: string; legacy: boolean }>;
+export const workflows: readonly Workflow[] = [
+  { name: "orchestra", file: "orchestra.ts", legacy: false },
+  { name: workflowName, file: workflowName + ".ts", legacy: true },
+];
 const workflowFile = workflowName + ".ts";
+const workflowFiles = workflows.map((workflow) => workflow.file);
 const generated = ["build", "interface"];
 const unsettled = ["running", "waiting", "paused"];
 const pageSize = 500;
@@ -87,27 +93,53 @@ function walk(folder: string, prefix: string, visit: Visit, skip: readonly strin
   }
 }
 
-function shimPath(places: Places) {
-  return join(places.t3Home, "workflows", workflowFile);
+function shimPath(places: Places, file = workflowFile) {
+  return join(places.t3Home, "workflows", file);
 }
 
-function registrations(places: Places): Registration[] {
-  const path = shimPath(places);
-  if (!entry(path)?.isFile()) return [];
-  const text = readFileSync(path, "utf8");
+function shimPaths(places: Places) {
+  return workflowFiles.map((file) => shimPath(places, file));
+}
+
+function marked(text: string) {
   try {
     const { registrationId, version } = JSON.parse(marker.exec(text)?.[1] ?? "") as Registration;
     const named = registrationName.test(registrationId) && versionName.test(version);
-    if (!named || text !== shim(places, registrationId, version)) return [];
-    return [{ registrationId, version, active: true }];
+    return named ? { registrationId, version } : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
+function owned(places: Places, file: string, registrationId: string, version: string) {
+  const text = readFileSync(shimPath(places, file), "utf8");
+  const found = marked(text);
+  if (!found) return false;
+  return text === shim(places, registrationId, version, file);
+}
+
+function registrations(places: Places): Registration[] {
+  const present = workflowFiles.filter((file) => entry(shimPath(places, file))?.isFile());
+  if (!present.length) return [];
+  const first = marked(readFileSync(shimPath(places, present[0]), "utf8"));
+  if (!first) return [];
+  const every = present.every((file) => owned(places, file, first.registrationId, first.version));
+  if (!every) return [];
+  return [{ registrationId: first.registrationId, version: first.version, active: true }];
+}
+
 export function foreignWorkflow(places: Places) {
-  const path = shimPath(places);
-  return entry(path) && !registrations(places).length ? path : undefined;
+  const present = shimPaths(places).filter((path) => entry(path)?.isFile());
+  if (!present.length || registrations(places).length) return undefined;
+  return present[0];
+}
+
+export function snapshotFiles(places: Places): Readonly<Record<string, string>> {
+  return snapshot(places).files;
+}
+
+export function hostWorkers(places: Places): readonly Worker[] {
+  return workers(places);
 }
 
 function snapshot(places: Places): HostSnapshot {
@@ -117,7 +149,7 @@ function snapshot(places: Places): HostSnapshot {
     if (!link) files[key] = digest(read(path));
   };
   walk(places.root, orchestraRoot, add, generated);
-  walk(join(places.t3Home, "workflows"), "T3/workflows", add, [workflowFile]);
+  walk(join(places.t3Home, "workflows"), "T3/workflows", add, workflowFiles);
   const settings = join(places.t3Home, "userdata", "settings.json");
   if (existsSync(settings)) add("T3/settings.json", settings, false);
   const disk = statfsSync(dirname(places.root));
@@ -134,9 +166,35 @@ function snapshot(places: Places): HostSnapshot {
   };
 }
 
-export function shim(places: Places, registrationId: string, version: string) {
+export function shim(places: Places, registrationId: string, version: string, file = workflowFile) {
   const lib = join(places.root, "versions", version, "lib");
   const url = (...parts: string[]) => JSON.stringify(pathToFileURL(join(lib, ...parts)).href);
+  if (file === "orchestra.ts")
+    return [
+      'import { readFileSync } from "node:fs";',
+      "import { defineOrchestra } from " + url("adapters", "t3", "orchestra.js") + ";",
+      "import { now, requestReader } from " + url("adapters", "t3", "requests.js") + ";",
+      "import { containsCommit, resolveCommit } from " + url("adapters", "git", "head.js") + ";",
+      "",
+      "const orchestra = " + JSON.stringify({ registrationId, version }) + ";",
+      "const requests = " + JSON.stringify(join(places.root, "data", "requests")) + ";",
+      "const index = " +
+        JSON.stringify(join(places.root, "data", "orchestrations", "library.json")) +
+        ";",
+      "",
+      "const read = requestReader(requests);",
+      "const library = (id, revision) => {",
+      "  try {",
+      '    const stored = JSON.parse(readFileSync(index, "utf8"));',
+      "    return stored.revisions.find((r) => r.workflowId === id && r.revision === revision);",
+      "  } catch {",
+      "    return undefined;",
+      "  }",
+      "};",
+      "const host = { read, commit: resolveCommit, contains: containsCommit, now, library };",
+      "defineOrchestra({ T3, Effect, Schema, Option }, host);",
+      "",
+    ].join("\n");
   return [
     "import { defineFullTeam } from " + url("adapters", "t3", "full-team.js") + ";",
     "import { now, requestReader } from " + url("adapters", "t3", "requests.js") + ";",
@@ -153,14 +211,22 @@ export function shim(places: Places, registrationId: string, version: string) {
   ].join("\n");
 }
 
+function shipped(places: Places, version: string) {
+  const lib = join(places.root, "versions", version, "lib", "adapters", "t3");
+  return workflows.filter((workflow) => workflow.legacy || existsSync(join(lib, "orchestra.js")));
+}
+
 function register(places: Places, registrationId: string, version: string) {
-  const path = shimPath(places);
-  if (foreignWorkflow(places)) throw new Error(path + " exists and was not written by Orchestra");
-  mkdirSync(dirname(path), { recursive: true });
+  const foreign = foreignWorkflow(places);
+  if (foreign) throw new Error(foreign + " exists and was not written by Orchestra");
+  const folder = join(places.t3Home, "workflows");
+  mkdirSync(folder, { recursive: true });
   mkdirSync(unlinked(places, join(places.root, "data", "requests")), { recursive: true });
-  const draft = installerFile(places, workflowFile + ".new");
-  writeFileSync(draft, shim(places, registrationId, version), "utf8");
-  renameSync(draft, path);
+  for (const { file } of shipped(places, version)) {
+    const draft = installerFile(places, file + ".new");
+    writeFileSync(draft, shim(places, registrationId, version, file), "utf8");
+    renameSync(draft, shimPath(places, file));
+  }
 }
 
 function selfTest(places: Places, stagedRoot: string) {
@@ -168,7 +234,14 @@ function selfTest(places: Places, stagedRoot: string) {
     const lib = join(inside(places, stagedRoot), "lib");
     const team = JSON.parse(readFileSync(join(lib, "full-team.json"), "utf8"));
     const workflow = readFileSync(join(lib, "adapters", "t3", "full-team.js"), "utf8");
-    return team.entry === "interview" && team.steps.length === 9 && workflow.includes(workflowName);
+    const engine = join(lib, "adapters", "t3", "orchestra.js");
+    const engineOk = !existsSync(engine) || readFileSync(engine, "utf8").includes('"orchestra"');
+    return (
+      team.entry === "interview" &&
+      team.steps.length === 9 &&
+      workflow.includes(workflowName) &&
+      engineOk
+    );
   } catch {
     return false;
   }
@@ -215,7 +288,7 @@ function listed(places: Places, status: string) {
   const text = places.cli(["workflow", "list", "--json", "--status", status, "--limit", limit]);
   const runs = JSON.parse(text ?? "") as { runId: string; workflow: string }[];
   if (runs.length >= pageSize) throw new Error("More runs than one page");
-  return runs.filter((run) => run.workflow === workflowName);
+  return runs.filter((run) => workflows.some((workflow) => workflow.name === run.workflow));
 }
 
 function workers(places: Places): Worker[] {
@@ -249,11 +322,12 @@ function removeOwned(places: Places, path: string, expected: string) {
 }
 
 function unregister(places: Places, registrationId: string, version: string) {
-  const [mine] = registrations(places);
-  const path = shimPath(places);
-  if (!entry(path)) return "removed";
-  if (mine?.registrationId !== registrationId || mine.version !== version) return "changed";
-  unlinkSync(path);
+  const present = workflowFiles.filter((file) => entry(shimPath(places, file))?.isFile());
+  if (!present.length) return "removed";
+  for (const file of present) {
+    if (!owned(places, file, registrationId, version)) return "changed";
+  }
+  for (const file of present) unlinkSync(shimPath(places, file));
   return "removed";
 }
 
