@@ -22,7 +22,7 @@ import {
 
 type SendInput = Pick<
   SendContext,
-  "promptRef" | "applyPromptReplacementStable" | "routeKind" | "activeThread"
+  "promptRef" | "applyPromptReplacementStable" | "routeKind" | "activeThread" | "runtimeMode"
 >;
 
 const designerEntry = orchestraEntry.replace(/call\.md$/, "designer.md");
@@ -55,7 +55,10 @@ export function useOrchestraSend(context: {
   draftId: string | null;
   gitCwd: string | null;
 }) {
-  const [enabled] = useOrchestraEnabled();
+  const [enabled] = useOrchestraEnabled(
+    context.environmentId,
+    context.activeThreadId ?? context.draftId,
+  );
   const [fallback] = useDefaultOrchestration();
   const [thread, setThread] = useThreadOrchestration(
     context.environmentId,
