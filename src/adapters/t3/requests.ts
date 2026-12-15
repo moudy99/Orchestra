@@ -1,12 +1,14 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { unlinkedPath } from "../library/io.ts";
+import { nodeFileIo } from "../library/node-io.ts";
 
 const ticketName = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 
 export function requestReader(folder: string) {
   return (ticket: string): unknown => {
     if (!ticketName.test(ticket)) throw new Error("Invalid Orchestra ticket name");
-    const path = join(folder, ticket + ".json");
+    const path = unlinkedPath(folder, join(folder, ticket + ".json"), nodeFileIo);
     const found = lstatSync(path, { throwIfNoEntry: false });
     if (found && !found.isFile()) throw new Error("The request is not a regular file: " + path);
     if (found && found.size > 128 * 1024)
