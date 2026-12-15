@@ -3,10 +3,12 @@ import test from "node:test";
 import { workflowName } from "../src/adapters/t3/orchestra.ts";
 import { readOnlyModes } from "../src/adapters/t3/kinds/mode.ts";
 import { start, stored } from "./support/orchestra.ts";
+import { edit, starter } from "./support/workflows.ts";
 
 const approved = (reason?: string) => ({
   value: { choice: "approve", reason, answeredBySession: "session-1" },
 });
+const stop = { value: { choice: "stop" }, answeredBySession: "session-1" };
 const head = "c".repeat(40);
 
 const fullRun: Record<string, unknown> = {
@@ -90,4 +92,43 @@ test("read-only agents take their runtime mode from one table, empty until S3 is
   const reader = run.calls.find((call) => call.name.startsWith("n-review-1"));
   assert.ok(reader);
   assert.equal("runtimeMode" in reader.options, false);
+});
+
+function followed() {
+  return stored(edit(starter(), (draft) => void (draft.policy = { approval: "follow-thread" })));
+}
+
+test("follow-thread approves without asking when the thread runs full access", () => {
+  const run = start(fullRun, [], { library: followed(), payload: { runtimeMode: "full-access" } });
+  assert.equal(run.asks.length, 0);
+  assert.equal((run.result as { status: string }).status, "completed");
+});
+
+test("follow-thread still asks when the thread does not run full access", () => {
+  const run = start(fullRun, [approved()], {
+    library: followed(),
+    payload: { runtimeMode: "approval-required" },
+  });
+  assert.equal(run.asks.length, 1);
+  assert.equal((run.result as { status: string }).status, "completed");
+});
+
+test("follow-thread still asks while open questions remain", () => {
+  const script = {
+    ...fullRun,
+    "n-interview-1": { requirements: "R1 greet", openQuestions: ["Who greets whom?"] },
+  };
+  const run = start(script, [approved(), stop], {
+    library: followed(),
+    payload: { runtimeMode: "full-access" },
+  });
+  assert.equal(run.asks[0].name.startsWith("n-confirm-1-"), true);
+  const data = run.asks[0].options.data as { openQuestions: string[] };
+  assert.deepEqual(data.openQuestions, ["Who greets whom?"]);
+  assert.match(String(run.stopped), /open questions must be answered/);
+});
+
+test("always asks even when the thread runs full access", () => {
+  const run = start(fullRun, [approved()], { payload: { runtimeMode: "full-access" } });
+  assert.equal(run.asks.length, 1);
 });
