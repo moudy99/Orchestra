@@ -1,11 +1,19 @@
 import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { snapshotSchema, withNames, type AgentNames, type Snapshot } from "./logic";
+import {
+  snapshotSchema,
+  withModels,
+  withNames,
+  type AgentModels,
+  type AgentNames,
+  type Snapshot,
+} from "./logic";
 
 export const enabledKey = "orchestra:enabled";
 export const defaultKey = "orchestra:default";
 export const namesKey = "orchestra:agent-names";
+export const modelsKey = "orchestra:agent-models";
 
 export function threadKey(environmentId: string, threadOrDraftId: string) {
   return "orchestra:thread:" + environmentId + ":" + threadOrDraftId;
@@ -56,6 +64,16 @@ export function useAgentNames() {
   return useLocalStorage<AgentNames, AgentNames>(namesKey, noNames, NamesSchema);
 }
 
+const noModels: AgentModels = {};
+const ModelsSchema = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Schema.Struct({ instanceId: Schema.String, model: Schema.String })),
+);
+
+export function useAgentModels() {
+  return useLocalStorage<AgentModels, AgentModels>(modelsKey, noModels, ModelsSchema);
+}
+
 export type LibraryState = Readonly<{
   snapshot: Snapshot | null;
   error: string | null;
@@ -95,6 +113,10 @@ export function useLibrary(refreshMs: number | null): LibraryState {
   }, [refreshMs, nonce]);
 
   const [names] = useAgentNames();
-  const named = useMemo(() => withNames(snapshot, names), [snapshot, names]);
+  const [models] = useAgentModels();
+  const named = useMemo(
+    () => withNames(withModels(snapshot, models), names),
+    [snapshot, models, names],
+  );
   return { snapshot: named, error, reload };
 }

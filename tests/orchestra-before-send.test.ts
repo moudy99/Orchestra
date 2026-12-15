@@ -5,6 +5,9 @@ import {
   orchestraSlash,
   parseCall,
   snapshotSchema,
+  customModels,
+  withAgentModel,
+  withModels,
 } from "../extension/interface/orchestra/logic.ts";
 
 const snapshot = snapshotSchema({
@@ -121,4 +124,43 @@ test("models picked for this thread ride in one line after the call line and sta
   const other = run({ threadEntry: { ...threadEntry, orchestration: "gone" } });
   assert.equal(other.applied.includes("orchestra-models"), false);
   assert.equal(run().applied.includes("orchestra-models"), false);
+});
+
+test("a model chosen for the orchestration rides with every run, and a thread pick wins", () => {
+  const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const overrides = withAgentModel({}, "full-team", "backend", opus);
+  const custom = withModels(snapshot, overrides);
+  assert.deepEqual(custom?.orchestrations[0]?.agents[0]?.model, opus);
+  assert.equal(custom?.orchestrations[0]?.agents[0]?.defined, null);
+  assert.match(run({ snapshot: custom }).applied, /"role:backend":\{"instanceId":"claudeAgent"/);
+  const threadEntry = { orchestration: "full-team", revision: 4, models: { backend: gpt } };
+  assert.match(run({ snapshot: custom, threadEntry }).applied, /"model":"gpt-6.2-sol"/);
+  const cleared = withAgentModel(overrides, "full-team", "backend", null);
+  assert.equal(
+    run({ snapshot: withModels(snapshot, cleared) }).applied.includes("orchestra-models"),
+    false,
+  );
+  const odd = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "constructor",
+        name: "Odd",
+        revision: 1,
+        approval: "always",
+        agents: [{ role: "toString", name: "T", permission: "read-only", model: gpt }],
+      },
+    ],
+  });
+  const kept = withModels(odd, {})?.orchestrations[0];
+  assert.deepEqual(kept?.agents[0]?.model, gpt);
+  assert.deepEqual(customModels(kept!), {});
+  const damaged = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      { id: "full-team", name: "F", revision: 4, approval: "always", agents: [], damaged: true },
+    ],
+  });
+  assert.equal(run({ snapshot: damaged }).result, "cancel");
 });
