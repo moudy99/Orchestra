@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  orchestraBeforeSend,
+  orchestraSlash,
+  parseCall,
+  snapshotSchema,
+} from "../extension/interface/orchestra/logic.ts";
+
+const snapshot = snapshotSchema({
+  schema: 1,
+  orchestrations: [
+    {
+      id: "full-team",
+      name: "Full team",
+      revision: 4,
+      approval: "follow-thread",
+      agents: [{ role: "backend", name: "Backend", permission: "writes-code", model: null }],
+    },
+  ],
+});
+
+function run(over: Record<string, unknown> = {}) {
+  const stored: unknown[] = [];
+  let applied = "";
+  const context = {
+    enabled: true,
+    promptRef: { current: "Add a health check." },
+    applyPromptReplacementStable: (_start: number, _end: number, text: string) => {
+      applied = text;
+    },
+    environmentId: "env-1",
+    activeThreadId: null,
+    activeThread: null,
+    routeKind: "draft",
+    draftId: "draft-1",
+    gitCwd: "C:\\work\\app",
+    snapshot,
+    defaultId: "full-team",
+    threadEntry: null,
+    entry: "C:\\Orchestra\\versions\\2.0.0-dev.1\\call.md",
+    now: new Date("2026-03-04T05:06:00Z"),
+    random: () => 0.5,
+    store: (entry: unknown) => stored.push(entry),
+    ...over,
+  };
+  const result = orchestraBeforeSend(context as never);
+  return { result, applied, stored };
+}
+
+test("a first send becomes a call and the entry records what started it", () => {
+  const { result, applied, stored } = run();
+  assert.equal(result, "send");
+  const parsed = parseCall(applied);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.call.request, "Add a health check.");
+  assert.equal(parsed.call.thread, "new");
+  assert.equal(parsed.call.revision, 4);
+  const entry = stored[0] as { ticket: string; requestSha256: string; project: string };
+  assert.equal(entry.ticket, parsed.call.ticket);
+  assert.equal(entry.requestSha256, parsed.call.requestSha256);
+  assert.equal(entry.project, "C:\\work\\app");
+});
+
+test("a second message in the same thread is left alone", () => {
+  const { result, applied, stored } = run({
+    routeKind: "thread",
+    activeThread: { latestUserMessageAt: "2026-03-04T05:00:00Z" },
+  });
+  assert.equal(result, "send");
+  assert.equal(applied, "");
+  assert.equal(stored.length, 0);
+});
+
+test("the thread's own choice wins over the default", () => {
+  const { applied } = run({ threadEntry: { orchestration: "full-team", revision: 4 } });
+  assert.equal(parseCall(applied).ok, true);
+});
+
+test("an orchestration that is not in the snapshot stops the send", () => {
+  const { result, applied, stored } = run({ defaultId: "gone" });
+  assert.equal(result, "cancel");
+  assert.equal(applied, "");
+  assert.equal(stored.length, 0);
+});
+
+test("orchestra off leaves the composer alone", () => {
+  const { result, applied } = run({ enabled: false });
+  assert.equal(result, "send");
+  assert.equal(applied, "");
+});
+
+test("the designer commands fill the composer and other commands are untouched", () => {
+  let applied = "";
+  const context = {
+    prompt: "",
+    applyPromptReplacement: (_s: number, _e: number, text: string) => {
+      applied = text;
+    },
+    setComposerHighlightedItemId: () => undefined,
+  };
+  assert.equal(orchestraSlash("add-orch", context), true);
+  assert.match(applied, /^🎼 Orchestra design/);
+  assert.equal(orchestraSlash("model", context), false);
+});
