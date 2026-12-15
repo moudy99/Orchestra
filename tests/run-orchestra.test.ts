@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { workflowName } from "../src/adapters/t3/orchestra.ts";
 import { readOnlyModes } from "../src/adapters/t3/kinds/mode.ts";
+import { requestReader } from "../src/adapters/t3/requests.ts";
 import { start, stored } from "./support/orchestra.ts";
 import { edit, starter } from "./support/workflows.ts";
 
@@ -285,4 +289,27 @@ test("a request larger than 128 KiB is refused before any agent runs", () => {
   const run = start(fullRun, [], { payload: { request: "x".repeat(128 * 1024 + 1) } });
   assert.equal(run.calls.length, 0);
   assert.match(String(run.stopped), /larger than 128 KiB/);
+});
+
+test("a thread-mode mark that is not auto or full-access is held", () => {
+  const marked = {
+    value: { choice: "approve", answeredBySession: "session-1", threadMode: "auto-accept-edits" },
+  };
+  const run = start(fullRun, [marked, stop], { library: followed() });
+  assert.match(String(run.stopped), /must name auto or full-access/);
+});
+
+test("a request folder that is a link is refused before any agent runs", () => {
+  const folder = mkdtempSync(join(tmpdir(), "orchestra-requests-link-"));
+  const real = join(folder, "real");
+  mkdirSync(real);
+  writeFileSync(join(real, "t1.json"), JSON.stringify({ project: folder, request: "x" }));
+  const linked = join(folder, "linked");
+  try {
+    symlinkSync(real, linked, "dir");
+  } catch {
+    return;
+  }
+  const read = requestReader(linked);
+  assert.throws(() => read("t1"), /redirected location/);
 });
