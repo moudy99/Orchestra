@@ -83,11 +83,13 @@ function reportsHead(graph: Graph, node: string) {
 function advanceHead(graph: Graph, run: GraphRun, outcome: Outcome): GraphRun | Advance {
   const kind = graph.revision.nodes[run.node].kind;
   if (kind === "change") {
-    if (!outcome.head) return held("the writer reported no commit");
-    if (run.commits.includes(outcome.head)) return held("no new commit");
-    return { ...run, head: outcome.head, commits: [...run.commits, outcome.head] };
+    const head = run.base ? outcome.head : "change-" + (run.commits.length + 1);
+    if (!head) return held("the writer reported no commit");
+    if (run.commits.includes(head)) return held("no new commit");
+    return { ...run, head, commits: [...run.commits, head] };
   }
-  if (reportsHead(graph, run.node) && outcome.head !== run.head) return held("stale head");
+  if (run.base && reportsHead(graph, run.node) && outcome.head !== run.head)
+    return held("stale head");
   return run;
 }
 
