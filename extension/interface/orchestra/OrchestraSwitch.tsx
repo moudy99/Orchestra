@@ -7,7 +7,7 @@ import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/component
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { AgentLineup } from "./AgentLineup";
-import { currentNode, findOrchestration, type SnapshotOrchestration } from "./logic";
+import { currentNode, findOrchestration, rolesAt, type SnapshotOrchestration } from "./logic";
 import { OrchestraRunDialog } from "./OrchestraRunDialog";
 import {
   useDefaultOrchestration,
@@ -67,7 +67,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
           <ChosenDetails
             environmentId={environmentId}
             chosen={chosen}
-            current={detail === null ? null : currentNode(detail)}
+            current={rolesAt(chosen, detail === null ? null : currentNode(detail))}
           />
           {run === null ? null : <RunLine status={run.status} onOpen={() => setDialog(true)} />}
         </PopoverPopup>
@@ -165,7 +165,7 @@ function RunLine(props: { status: string; onOpen: () => void }) {
 function ChosenDetails(props: {
   environmentId: EnvironmentId;
   chosen: SnapshotOrchestration | null;
-  current: string | null;
+  current: readonly string[];
 }) {
   return (
     <>
@@ -173,7 +173,7 @@ function ChosenDetails(props: {
         <AgentLineup
           environmentId={props.environmentId}
           agents={props.chosen?.agents ?? []}
-          currentNode={props.current}
+          current={props.current}
         />
       </div>
       <p className="px-1 pt-3 text-xs text-muted-foreground">

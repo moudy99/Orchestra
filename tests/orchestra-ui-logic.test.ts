@@ -5,6 +5,7 @@ import {
   autoApproval,
   buildCall,
   currentNode,
+  rolesAt,
   findOrchestration,
   newTicket,
   noticesOf,
@@ -180,6 +181,7 @@ const detail = (over: Partial<RunDetail> = {}): RunDetail => ({
 });
 
 test("noticesOf turns steps, questions and the final state into notices", () => {
+  const model = { instanceId: "codex", model: "gpt-5" };
   const snapshot = snapshotSchema({
     schema: 1,
     orchestrations: [
@@ -188,28 +190,37 @@ test("noticesOf turns steps, questions and the final state into notices", () => 
         name: "Full team",
         revision: 1,
         approval: "always",
-        agents: [{ role: "backend", name: "Backend", permission: "writes-code", model: null }],
+        agents: [{ role: "implementer", name: "Ada", permission: "writes-code", model }],
+        route: [
+          { node: "backend", label: "Backend", kind: "agent", agents: ["implementer"], edges: [] },
+          { node: "requirements", label: "Requirements", agents: ["analyst", "lead"] },
+        ],
       },
     ],
   });
+  const chosen = snapshot?.orchestrations[0] ?? null;
+  assert.deepEqual(rolesAt(chosen, "backend"), ["implementer"]);
+  assert.deepEqual(rolesAt(chosen, "unknown"), []);
   const notices = noticesOf(
     detail({
       questions: [{ id: "q1", title: "Which database?" }],
       run: { id: "run-1", workflow: "orchestra", state: "completed", tags: [] },
     }),
-    snapshot,
+    chosen,
   );
   const labels = notices.map((notice) => notice.label);
   assert.ok(labels.includes("Backend completed") === false);
-  assert.ok(labels.includes("Backend is working…"));
+  assert.ok(labels.includes("Requirements completed"));
+  assert.deepEqual(notices.find((notice) => notice.label === "Backend is working…")?.model, model);
+  assert.equal(notices.find((notice) => notice.label === "Requirements completed")?.model, null);
   assert.ok(labels.includes("Orchestra needs you · Which database?"));
   assert.ok(labels.includes("Orchestra finished · completed"));
 
   const stopped = noticesOf(
     detail({
-      run: { id: "r", workflow: "orchestra", state: "failed", reason: "no tests", tags: [] },
+      run: { id: "r", workflow: "orchestra", state: "stopped", reason: "no tests", tags: [] },
     }),
-    snapshot,
+    chosen,
   );
   assert.ok(stopped.some((notice) => notice.label === "Orchestra stopped · no tests"));
 });
@@ -249,6 +260,8 @@ test("autoApproval answers once, only for the entry that started the run", () =>
   assert.equal(autoApproval(started, waiting, "approval-required"), null);
   assert.equal(autoApproval({ ...started, approved: "q1" }, waiting, "auto"), null);
   assert.equal(autoApproval(started, { ...waiting, questions: [] }, "auto"), null);
+  const blocked = { id: "q1", title: "t", policy: "follow-thread", blocked: true };
+  assert.equal(autoApproval(started, { ...waiting, questions: [blocked] }, "auto"), null);
   assert.equal(
     autoApproval(
       started,

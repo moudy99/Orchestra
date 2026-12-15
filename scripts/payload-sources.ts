@@ -54,6 +54,8 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/ModelBadge.tsx": "extension/interface/orchestra/ModelBadge.tsx",
+  "interface/orchestra/OrchestraRunDialog.tsx":
+    "extension/interface/orchestra/OrchestraRunDialog.tsx",
   "interface/orchestra/OrchestraCallDivider.tsx":
     "extension/interface/orchestra/OrchestraCallDivider.tsx",
   "interface/orchestra/OrchestraRunNotices.tsx":
@@ -63,6 +65,7 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/index.ts": "extension/interface/orchestra/index.ts",
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
+  "interface/orchestra/useOrchestraSend.ts": "extension/interface/orchestra/useOrchestraSend.ts",
   "interface/orchestra/useThreadRun.ts": "extension/interface/orchestra/useThreadRun.ts",
   "interface/patches.mjs": "extension/interface/patches.mjs",
 };

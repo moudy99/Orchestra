@@ -10,7 +10,14 @@ import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnv
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { autoApproval, pickRun, type RunDetail, type Step, type ThreadEntry } from "./logic";
+import {
+  autoApproval,
+  pickRun,
+  type Question,
+  type RunDetail,
+  type Step,
+  type ThreadEntry,
+} from "./logic";
 
 function record(value: unknown): Readonly<Record<string, unknown>> | null {
   if (typeof value === "string") {
@@ -58,10 +65,15 @@ function intakeOf(steps: readonly WorkflowStep[]) {
   };
 }
 
-function questionOf(question: WorkflowQuestion) {
-  const policy = text(record(record(question.request)?.["data"])?.["policy"]);
+function questionOf(question: WorkflowQuestion): Question {
+  const data = record(record(question.request)?.["data"]);
+  const policy = text(data?.["policy"]);
+  const open = data?.["openQuestions"];
+  const blocked = Array.isArray(open) && open.length > 0;
   const title = readWorkflowQuestion(question).title;
-  return policy === undefined ? { id: question.name, title } : { id: question.name, title, policy };
+  return policy === undefined
+    ? { id: question.name, title, blocked }
+    : { id: question.name, title, policy, blocked };
 }
 
 function aboutThread(run: WorkflowRun, threadId: string, ticket: string | undefined) {

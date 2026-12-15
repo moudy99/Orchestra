@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { sources } from "../scripts/payload-sources.ts";
@@ -60,4 +60,13 @@ test("the payload carries the library CLI bundle and its launcher", () => {
   );
   const missing = shipped.filter(([, source]) => !existsSync(source)).map(([, source]) => source);
   assert.deepEqual(missing, [], "run npm run cli:build before the tests");
+});
+
+test("the payload carries every file of the composer interface", () => {
+  const folder = "extension/interface/orchestra";
+  const listed = new Set(Object.values(sources));
+  const missing = readdirSync(folder)
+    .map((name) => folder + "/" + name)
+    .filter((path) => !listed.has(path));
+  assert.deepEqual(missing, []);
 });

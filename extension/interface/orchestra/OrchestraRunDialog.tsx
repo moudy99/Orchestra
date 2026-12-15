@@ -8,7 +8,7 @@ import { WorkflowRunFeed, WorkflowStateWord } from "~/components/workflows/Workf
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { AgentLineup } from "./AgentLineup";
-import { currentNode, findOrchestration, type Snapshot, type ThreadEntry } from "./logic";
+import { currentNode, findOrchestration, rolesAt, type Snapshot, type ThreadEntry } from "./logic";
 import { useThreadRun } from "./useThreadRun";
 
 export function OrchestraRunDialog(props: {
@@ -63,7 +63,7 @@ function RunPanel(props: {
           <AgentLineup
             environmentId={props.environmentId}
             agents={orchestration?.agents ?? []}
-            currentNode={currentNode(detail)}
+            current={rolesAt(orchestration, currentNode(detail))}
           />
           {run.endedAt === null ? (
             <CancelRun environmentId={props.environmentId} runId={run.runId} />
