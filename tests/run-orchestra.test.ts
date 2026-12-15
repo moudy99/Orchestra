@@ -132,3 +132,58 @@ test("always asks even when the thread runs full access", () => {
   const run = start(fullRun, [approved()], { payload: { runtimeMode: "full-access" } });
   assert.equal(run.asks.length, 1);
 });
+
+test("requirements supplied with the request skip the analyst entirely", () => {
+  const script = { ...fullRun };
+  delete (script as Record<string, unknown>)["n-interview-1"];
+  const run = start(script, [approved()], { payload: { requirements: "R1 greet" } });
+  assert.equal(run.stopped, undefined, run.stopped);
+  assert.equal(run.calls.filter((call) => call.name.startsWith("n-interview")).length, 0);
+  assert.equal((run.result as { status: string }).status, "completed");
+});
+
+test("an inconclusive bug is settled by an app ruling and the run continues", () => {
+  const script = {
+    ...fullRun,
+    "n-test-1-functional": {
+      head,
+      passedCoverage: true,
+      summary: "one defect",
+      bugs: [{ id: "BUG-1", title: "t", reproduction: "r", evidence: "e" }],
+    },
+    "n-validate-1": {
+      head,
+      decisions: [{ id: "functional:BUG-1", verdict: "inconclusive", rationale: "unclear" }],
+    },
+  };
+  const run = start(script, [
+    approved(),
+    { value: { choice: "invalid", answeredBySession: "session-1" } },
+  ]);
+  assert.equal(run.stopped, undefined, run.stopped);
+  assert.equal(
+    run.asks.some((ask) => ask.name === "n-validate-1-evidence"),
+    true,
+  );
+  assert.equal((run.result as { status: string }).status, "completed");
+});
+
+test("the same tester reporting one bug twice is held", () => {
+  const bug = { id: "BUG-1", title: "t", reproduction: "r", evidence: "e" };
+  const script = {
+    ...fullRun,
+    "n-test-1-functional": { head, passedCoverage: true, summary: "two", bugs: [bug, bug] },
+    "n-test-1-try2-functional": { head, passedCoverage: true, summary: "two", bugs: [bug, bug] },
+    "n-test-1-try2-ux": { head, passedCoverage: true, summary: "ok", bugs: [] },
+    "n-test-1-try2-regression": { head, passedCoverage: true, summary: "ok", bugs: [] },
+  };
+  const run = start(script, [approved(), stop]);
+  assert.match(String(run.stopped), /duplicate bug IDs from functional/);
+});
+
+test("a failed analyst pauses the run instead of trying another model", () => {
+  const script = { "n-interview-1": new Error("provider refused") };
+  const run = start(script, [approved(), stop]);
+  assert.match(String(run.stopped), /analyst failed: provider refused/);
+  assert.equal(run.calls.filter((call) => call.name.includes("alt")).length, 0);
+});
