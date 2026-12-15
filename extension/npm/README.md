@@ -30,7 +30,7 @@ Options: `--yes` uses the defaults without asking, `--no-interface` skips the bu
 4. **Open Orchestra** in the switch's menu shows runs by orchestration, each orchestration as a flowchart with editable agent names and models, and how to add your own.
 5. Type `/add-orch` and describe a team to design a new orchestration, or `/edit-orch <id>` to change one. Nothing is saved until you choose Save in the Orchestra window.
 
-Upgrading from 1.1.0 keeps your request files, and 1.x runs still in flight keep working.
+An upgrade from 1.1.0 keeps your request files, and the 1.x workflow stays registered so its runs can finish. Steps 3 to 5 need the Orchestra button. 2.0.0 is the first release of the generic engine and the designer: their first live runs are being recorded now, so please report anything that misbehaves.
 
 The button is built on your machine from T3 Code's public source and takes about ten minutes. No copy of the T3 Code interface is published.
 
