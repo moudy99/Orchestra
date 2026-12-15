@@ -1,6 +1,6 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, label, resolved, runBranch, type Handler, type Produced } from "./common.ts";
+import { consult, label, resolved, runBranch, type Handler, type Produced, approved } from "./common.ts";
 
 export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, run, rt } = ctx;
@@ -18,7 +18,7 @@ export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Prod
     returns: reportSchemas(rt).final,
     inputs: [
       ["Request", memo.request],
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       [
         "Branch and commits",
         JSON.stringify({ branch: memo.branch, base: run.base, head: run.head }),

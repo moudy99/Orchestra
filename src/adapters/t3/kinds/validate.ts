@@ -1,7 +1,7 @@
 import { coverage } from "../../../domain/decisions.ts";
 import type { Answer, Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, fromApp, label, tick, type Handler, type Produced } from "./common.ts";
+import { consult, fromApp, label, tick, type Handler, type Produced, approved } from "./common.ts";
 
 type Decision = { id: string; verdict: string; rationale: string };
 
@@ -42,7 +42,7 @@ export function* validate(ctx: Parameters<Handler>[0], node: string): Flow<Produ
     keep: true,
     returns: reportSchemas(rt).bugs,
     inputs: [
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       ["Head commit", run.head],
       ["Bugs to decide", JSON.stringify(run.pending)],
       ["Earlier decisions", memo.history.join("\n")],

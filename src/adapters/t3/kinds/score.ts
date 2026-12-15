@@ -1,6 +1,6 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, type Handler, type Produced } from "./common.ts";
+import { consult, type Handler, type Produced, approved } from "./common.ts";
 
 export function* score(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, run, rt, revision } = ctx;
@@ -14,7 +14,7 @@ export function* score(ctx: Parameters<Handler>[0], node: string): Flow<Produced
     keep: true,
     returns: reportSchemas(rt).scores,
     inputs: [
-      ["Approved requirements", memo.requirements],
+      ["Approved requirements", approved(ctx)],
       ["Head commit", run.head],
       ["Findings to score", JSON.stringify(run.pending)],
       ["Earlier decisions", memo.history.join("\n")],
