@@ -4,6 +4,7 @@ import { compileWorkflow } from "../../application/compile-workflow.ts";
 import { maxPackageBytes } from "../../application/exchange-workflow.ts";
 import {
   archiveWorkflow,
+  bindStarterModels,
   duplicateWorkflow,
   installStarter,
   listWorkflows,
@@ -14,7 +15,7 @@ import {
   type LibraryResult,
 } from "../../application/library.ts";
 import { scanCredentials } from "../../application/scan-credentials.ts";
-import type { Diagnostic, WorkflowDocument } from "../../domain/revision.ts";
+import type { Diagnostic, ModelBinding, WorkflowDocument } from "../../domain/revision.ts";
 import { decodeWorkflow } from "../contracts/workflow.ts";
 import { fileLibraryStore, RefusedLibrary } from "./file-store.ts";
 import { RefusedPath, unlinkedPath, type FileIo } from "./io.ts";
@@ -342,10 +343,27 @@ async function proposeCommand(env: CliEnv, args: Args) {
   });
 }
 
+const starterModels: Readonly<Record<string, ModelBinding>> = {
+  reasoning: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
+  coding: { instanceId: "codex", model: "gpt-6.3-astra" },
+  testing: { instanceId: "claudeAgent", model: "claude-sonnet-5-5" },
+  alternate: { instanceId: "codex", model: "gpt-6-astra" },
+};
+
+export function withStarterModels(document: WorkflowDocument): WorkflowDocument {
+  const slots = Object.entries(document.modelSlots).map(([slot, binding]) => [
+    slot,
+    binding ?? starterModels[slot] ?? null,
+  ]);
+  return { ...document, modelSlots: Object.fromEntries(slots) };
+}
+
 async function seedCommand(env: CliEnv) {
   return guarded(env, async (library) => {
-    const result = await installStarter(library, context, "Full Team", env.starter());
-    return changed(env, library, result);
+    const starter = withStarterModels(env.starter());
+    const result = await installStarter(library, context, "Full Team", starter);
+    if (!result.ok || !result.replayed) return changed(env, library, result);
+    return changed(env, library, await bindStarterModels(library, context, starterModels));
   });
 }
 

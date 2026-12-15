@@ -13,6 +13,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import {
   autoApproval,
   pickRun,
+  runModels,
   type Question,
   type RunDetail,
   type Step,
@@ -108,22 +109,31 @@ export function useThreadRun(
     })),
     entry?.ticket,
   );
+  return useRunDetail(environmentId, chosen?.id ?? null, [
+    ...(live.data?.questions ?? []),
+    ...(about.data?.questions ?? []),
+  ]);
+}
+
+export function useRunDetail(
+  environmentId: EnvironmentId,
+  runId: string | null,
+  known: readonly WorkflowQuestion[] = [],
+) {
   const detail = useEnvironmentQuery(
-    chosen === null
-      ? null
-      : serverEnvironment.workflowRun({ environmentId, input: { runId: chosen.id } }),
+    runId === null ? null : serverEnvironment.workflowRun({ environmentId, input: { runId } }),
   );
-  const data = detail.data?.run.runId === chosen?.id ? detail.data : null;
+  const data = detail.data?.run.runId === runId ? detail.data : null;
   if (data === null || data === undefined) return { run: null, questions: [], detail: null };
   const run = data.run;
-  const questions = (
-    data.questions ?? [...(live.data?.questions ?? []), ...(about.data?.questions ?? [])]
-  ).filter(
+  const questions = (data.questions ?? known).filter(
     (question, index, all) =>
       question.runId === run.runId &&
       all.findIndex((other) => other.runId === question.runId && other.name === question.name) ===
         index,
   );
+  const raw = (name: string) => record(data.steps.find((step) => step.name === name)?.result);
+  const models = runModels(raw("intake"), raw("library"));
   const detailOf: RunDetail = {
     run: {
       id: run.runId,
@@ -135,6 +145,7 @@ export function useThreadRun(
     steps: data.steps.map(stepOf),
     questions: questions.map(questionOf),
     intake: intakeOf(data.steps),
+    ...(models ? { models } : {}),
   };
   return { run, questions, detail: detailOf };
 }

@@ -6,7 +6,10 @@ import {
   buildCall,
   currentNode,
   rolesAt,
+  runModels,
   findOrchestration,
+  flowOf,
+  groupRuns,
   newTicket,
   noticesOf,
   parseCall,
@@ -211,7 +214,9 @@ test("noticesOf turns steps, questions and the final state into notices", () => 
   const labels = notices.map((notice) => notice.label);
   assert.ok(labels.includes("Backend completed") === false);
   assert.ok(labels.includes("Requirements completed"));
-  assert.deepEqual(notices.find((notice) => notice.label === "Backend is working…")?.model, model);
+  assert.equal(labels[0], "Orchestra Full team started");
+  assert.deepEqual(notices.find((notice) => notice.label === "Now Ada started")?.model, model);
+  assert.equal(notices.find((notice) => notice.label === "Now Ada started")?.tone, "working");
   assert.equal(notices.find((notice) => notice.label === "Requirements completed")?.model, null);
   assert.ok(labels.includes("Orchestra needs you · Which database?"));
   assert.ok(labels.includes("Orchestra finished · completed"));
@@ -307,10 +312,117 @@ test("noticesOf reads retried steps, node ids with hyphens and an automatic appr
   );
   assert.deepEqual(
     notices.map((notice) => notice.label),
-    ["code-review is working…", "code-review completed", "Scope approved automatically"],
+    [
+      "Orchestra started",
+      "Now code-review started",
+      "code-review completed",
+      "Scope approved automatically",
+    ],
   );
   assert.equal(
     currentNode(detail({ steps: [{ id: "n-code-review-3", label: "x", state: "running" }] })),
     "code-review",
   );
+});
+
+test("groupRuns puts each Orchestra run under its orchestration, newest first", () => {
+  const snapshot = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      { id: "full-team", name: "Full Team", revision: 1, approval: "always", agents: [] },
+      { id: "quiet", name: "Quiet", revision: 1, approval: "always", agents: [] },
+      { id: "old", name: "Old", revision: 1, approval: "always", agents: [], archived: true },
+    ],
+  });
+  const row = (id: string, tags: string[], startedAt: string, workflow = "orchestra") => ({
+    id,
+    workflow,
+    tags,
+    status: "completed",
+    title: id,
+    thread: null,
+    startedAt,
+    endedAt: null,
+  });
+  const groups = groupRuns(
+    [
+      row("a", ["orch:full-team"], "2026-12-01T00:00:00Z"),
+      row("b", ["orch:full-team"], "2026-12-03T00:00:00Z"),
+      row("c", ["orch:gone"], "2026-12-02T00:00:00Z"),
+      row("d", [], "2026-12-04T00:00:00Z", "other"),
+    ],
+    snapshot,
+  );
+  assert.deepEqual(
+    groups.map((group) => [group.name, group.runs.map((run) => run.id)]),
+    [
+      ["Full Team", ["b", "a"]],
+      ["gone", ["c"]],
+      ["Quiet", []],
+    ],
+  );
+});
+
+test("flowOf splits each step's way forward from its loops back", () => {
+  const model = { instanceId: "codex", model: "gpt" };
+  const snapshot = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "x",
+        name: "X",
+        revision: 1,
+        approval: "always",
+        agents: [
+          { role: "coder", name: "Coder", permission: "edit-and-commit", model, skills: ["s"] },
+        ],
+        route: [
+          { node: "code", label: "Code", kind: "change", agents: ["coder"], edges: [] },
+          {
+            node: "score",
+            label: "Score",
+            kind: "score-review",
+            agents: [],
+            edges: [
+              { outcome: "fix", to: "code", repeat: "fixes", limit: 3 },
+              { outcome: "pass", to: "completed" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const flow = flowOf(snapshot!.orchestrations[0]!);
+  assert.deepEqual(
+    flow[0]?.agents.map((agent) => agent.skills),
+    [["s"]],
+  );
+  assert.equal(flow[1]?.next, "pass");
+  assert.deepEqual(flow[1]?.loops, [
+    { outcome: "fix", to: "Code", toNode: "code", toKind: "change", back: true, limit: 3 },
+  ]);
+});
+
+test("runModels reads the models a run used: its per-agent pick, then its slot", () => {
+  const stored = {
+    document: {
+      roles: [
+        { id: "coder", model: { primary: "coding" } },
+        { id: "reviewer", model: { primary: "reasoning" } },
+        { id: "tester", model: { primary: "testing" } },
+      ],
+      modelSlots: {
+        coding: { instanceId: "codex", model: "gpt" },
+        reasoning: { instanceId: "claudeAgent", model: "opus" },
+        testing: null,
+      },
+    },
+  };
+  const intake = { models: { "role:reviewer": { instanceId: "glm", model: "glm-5" } } };
+  assert.deepEqual(runModels(intake, stored), {
+    coder: { instanceId: "codex", model: "gpt" },
+    reviewer: { instanceId: "glm", model: "glm-5" },
+    tester: null,
+  });
+  assert.equal(runModels(intake, null), undefined);
 });

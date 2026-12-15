@@ -4,6 +4,7 @@ import {
   compareDocuments,
   issue,
   type Diagnostic,
+  type ModelBinding,
   type WorkflowDocument,
 } from "../domain/revision.ts";
 import { compileWorkflow, type CompiledGraph } from "./compile-workflow.ts";
@@ -189,6 +190,28 @@ export function installStarter(
   });
 }
 
+export function bindStarterModels(
+  deps: LibraryDeps,
+  ctx: LibraryContext,
+  models: Readonly<Record<string, ModelBinding>>,
+) {
+  return mutate(deps, ctx, (index) => {
+    const entry = index.entries.find((e) => e.workflowId === starterId && e.builtIn);
+    if (!entry) return refuse("not-found");
+    const latest = current(index, entry);
+    const unbound = latest && Object.values(latest.document.modelSlots).every((b) => b === null);
+    if (!latest || !unbound)
+      return { result: { ok: true, entry, revision: entry.currentRevision, replayed: true } };
+    const slots = Object.keys(latest.document.modelSlots).map((slot) => [
+      slot,
+      models[slot] ?? null,
+    ]);
+    const document = { ...latest.document, modelSlots: Object.fromEntries(slots) };
+    const draft = { workflowId: starterId, expectedParent: entry.currentRevision, document };
+    return decidePublish(index, snapshot(draft), deps, "bind-starter-models");
+  });
+}
+
 export function createWorkflow(
   deps: LibraryDeps,
   ctx: LibraryContext,
@@ -218,7 +241,12 @@ export function duplicateWorkflow(
   });
 }
 
-function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): Decision {
+function decidePublish(
+  index: LibraryIndex,
+  draft: Draft,
+  deps: LibraryDeps,
+  action: "publish" | "bind-starter-models" = "publish",
+): Decision {
   const entry = index.entries.find((e) => e.workflowId === draft.workflowId);
   if (!entry) return refuse("not-found");
   const same = (r: StoredRevision) => canonical(r.document) === canonical(draft.document);
@@ -226,7 +254,7 @@ function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): De
     (r) => r.workflowId === entry.workflowId && r.parent === draft.expectedParent && same(r),
   );
   if (prior) return { result: { ok: true, entry, revision: prior.revision, replayed: true } };
-  const refusal = refuseLifecycle(entry, "publish");
+  const refusal = refuseLifecycle(entry, action);
   if (refusal) return refuse(refusal);
   const latest = current(index, entry);
   if (entry.currentRevision !== draft.expectedParent) {

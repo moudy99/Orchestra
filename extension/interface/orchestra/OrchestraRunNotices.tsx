@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { TimelineSystemDivider } from "~/components/chat/TimelineSystemDivider";
 import { findOrchestration, noticesOf } from "./logic";
 import { ModelBadge } from "./ModelBadge";
-import { OrchestraRunDialog } from "./OrchestraRunDialog";
+import { OrchestraWindow } from "./OrchestraWindow";
 import { useLibrary, useThreadOrchestration } from "./state";
 import { useAutoApproval, useThreadRun } from "./useThreadRun";
 
@@ -16,7 +16,7 @@ export function OrchestraRunNotices(props: {
   const [stored, setStored] = useThreadOrchestration(props.environmentId, props.threadId);
   const library = useLibrary(null);
   const [open, setOpen] = useState(false);
-  const { detail } = useThreadRun(props.environmentId, props.threadId, stored);
+  const { run, detail } = useThreadRun(props.environmentId, props.threadId, stored);
   const onApproved = useCallback(
     (mode: string) =>
       setStored((current) => (current === null ? null : { ...current, approved: mode })),
@@ -47,13 +47,13 @@ export function OrchestraRunNotices(props: {
             : {})}
         />
       ))}
-      <OrchestraRunDialog
+      <OrchestraWindow
         open={open}
         onOpenChange={setOpen}
         environmentId={props.environmentId}
-        threadId={props.threadId}
         snapshot={library.snapshot}
-        entry={stored}
+        tab="runs"
+        thread={run === null ? null : { runId: run.runId }}
       />
     </div>
   );
