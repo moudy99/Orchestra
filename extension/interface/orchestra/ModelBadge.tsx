@@ -16,7 +16,7 @@ export function ModelBadge(props: {
     EMPTY_SERVER_PROVIDERS;
   const model = props.model;
   if (model === null)
-    return <span className="text-xs opacity-70">{props.fallbackName ?? "default model"}</span>;
+    return <span className="text-xs opacity-70">{props.fallbackName ?? "no model chosen"}</span>;
   const entry = deriveProviderInstanceEntries(providers).find(
     (candidate) => candidate.instanceId === model.instanceId,
   );

@@ -13,7 +13,7 @@ import {
   starterId,
   type LibraryResult,
 } from "../src/application/library.ts";
-import { normalizeName } from "../src/domain/library.ts";
+import { normalizeName, refuseLifecycle } from "../src/domain/library.ts";
 import { edit, libraryStore, node, nodeIndex, starter } from "./support/workflows.ts";
 
 const ctx = { projectId: "P", actorId: "U" };
@@ -264,4 +264,19 @@ test("SC-010: library outcomes reopen identically and stay inside their project"
   assert.equal(await readRevision(deps, other, workflowId, 1), undefined);
   assert.equal(refusal(await archiveWorkflow(deps, other, workflowId))?.reason, "not-found");
   assert.equal(normalizeName(" Ｓｔｒａßｅ "), normalizeName("STRASSE"));
+});
+
+test("only binding the starter's models passes the starter protection, never an archived entry", () => {
+  const entry = {
+    workflowId: "full-team",
+    name: "Full Team",
+    normalizedName: "full team",
+    currentRevision: 1,
+    archived: false,
+    builtIn: true,
+    updatedAt: "2026-12-15T00:00:00.000Z",
+  };
+  assert.equal(refuseLifecycle(entry, "publish"), "starter-protected");
+  assert.equal(refuseLifecycle(entry, "bind-starter-models"), undefined);
+  assert.equal(refuseLifecycle({ ...entry, archived: true }, "bind-starter-models"), "archived");
 });

@@ -183,6 +183,7 @@ export type SnapshotAgent = Readonly<{
   name: string;
   permission: string;
   model: Model | null;
+  skills: readonly string[];
 }>;
 export type SnapshotOrchestration = Readonly<{
   id: string;
@@ -192,10 +193,23 @@ export type SnapshotOrchestration = Readonly<{
   damaged: boolean;
   starter: boolean;
   approval: "always" | "follow-thread";
+  updatedAt?: string;
   agents: readonly SnapshotAgent[];
   route: readonly SnapshotNode[];
 }>;
-export type SnapshotNode = Readonly<{ node: string; label: string; agents: readonly string[] }>;
+export type SnapshotEdge = Readonly<{
+  outcome: string;
+  to: string;
+  repeat?: string;
+  limit?: number;
+}>;
+export type SnapshotNode = Readonly<{
+  node: string;
+  label: string;
+  kind: string;
+  agents: readonly string[];
+  edges: readonly SnapshotEdge[];
+}>;
 export type Snapshot = Readonly<{ schema: 1; orchestrations: readonly SnapshotOrchestration[] }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -215,7 +229,27 @@ function agent(value: unknown): SnapshotAgent | undefined {
   if (binding === undefined) return undefined;
   if (typeof value.role !== "string" || typeof value.name !== "string") return undefined;
   if (typeof value.permission !== "string") return undefined;
-  return { role: value.role, name: value.name, permission: value.permission, model: binding };
+  const skills = Array.isArray(value.skills)
+    ? value.skills.filter((skill): skill is string => typeof skill === "string")
+    : [];
+  return {
+    role: value.role,
+    name: value.name,
+    permission: value.permission,
+    model: binding,
+    skills,
+  };
+}
+
+function edge(value: unknown): SnapshotEdge | undefined {
+  if (!isRecord(value) || typeof value.outcome !== "string" || typeof value.to !== "string")
+    return undefined;
+  return {
+    outcome: value.outcome,
+    to: value.to,
+    ...(typeof value.repeat === "string" ? { repeat: value.repeat } : {}),
+    ...(typeof value.limit === "number" ? { limit: value.limit } : {}),
+  };
 }
 
 function routeNode(value: unknown): SnapshotNode | undefined {
@@ -223,7 +257,10 @@ function routeNode(value: unknown): SnapshotNode | undefined {
   if (typeof value.label !== "string" || !Array.isArray(value.agents)) return undefined;
   const agents = value.agents.filter((role): role is string => typeof role === "string");
   if (agents.length !== value.agents.length) return undefined;
-  return { node: value.node, label: value.label, agents };
+  const edges = Array.isArray(value.edges) ? value.edges.map(edge) : [];
+  if (edges.some((item) => item === undefined)) return undefined;
+  const kind = typeof value.kind === "string" ? value.kind : "";
+  return { node: value.node, label: value.label, kind, agents, edges: edges as SnapshotEdge[] };
 }
 
 function routeOf(value: unknown): SnapshotNode[] | undefined {
@@ -255,6 +292,7 @@ function orchestration(value: unknown): SnapshotOrchestration | undefined {
     damaged: value.damaged === true,
     starter: value.starter === true,
     approval: value.approval,
+    ...(typeof value.updatedAt === "string" ? { updatedAt: value.updatedAt } : {}),
     agents,
     route,
   };
@@ -347,6 +385,7 @@ export type RunDetail = Readonly<{
   steps: readonly Step[];
   questions: readonly Question[];
   intake?: Readonly<{ project?: string; requestSha256?: string }>;
+  models?: Readonly<Record<string, Model | null>>;
 }>;
 
 const doneStep = /^n-(.+)-(\d+)-done$/;
@@ -364,22 +403,30 @@ export type Notice = Readonly<{
   tone: "info" | "working" | "waiting" | "done" | "stopped";
 }>;
 
-type Roster = Readonly<{ labels: Map<string, string>; models: Map<string, Model | null> }>;
+type Roster = Readonly<{
+  labels: Map<string, string>;
+  names: Map<string, string>;
+  models: Map<string, Model | null>;
+}>;
 
 function rosterOf(
   orchestration: SnapshotOrchestration | null,
   chosen: Readonly<Record<string, Model>> | undefined,
 ): Roster {
   const labels = new Map<string, string>();
+  const names = new Map<string, string>();
   const models = new Map<string, Model | null>();
   for (const stop of orchestration?.route ?? []) {
     labels.set(stop.node, stop.label);
-    const [only] = stop.agents;
-    const agent = orchestration?.agents.find((item) => item.role === only);
-    if (stop.agents.length === 1 && agent)
-      models.set(stop.node, chosen?.[agent.role] ?? agent.model);
+    const agents = stop.agents.flatMap((role) => {
+      const found = orchestration?.agents.find((item) => item.role === role);
+      return found ? [found] : [];
+    });
+    if (agents.length > 0) names.set(stop.node, agents.map((agent) => agent.name).join(", "));
+    const [only] = agents;
+    if (agents.length === 1 && only) models.set(stop.node, chosen?.[only.role] ?? only.model);
   }
-  return { labels, models };
+  return { labels, names, models };
 }
 
 export function rolesAt(orchestration: SnapshotOrchestration | null, node: string | null) {
@@ -392,19 +439,20 @@ function stepNotice(step: Step, roster: Roster): Notice | null {
   if (done !== undefined)
     return {
       key: step.id,
-      label: (roster.labels.get(done) ?? done) + " completed",
+      label: (roster.names.get(done) ?? roster.labels.get(done) ?? done) + " completed",
       detail: step.outcome ?? "done",
       model: step.model ?? roster.models.get(done) ?? null,
       tone: "done",
     };
-  if (step.state !== "running" || !nodeStep.test(step.id)) return null;
-  const role = nodeOf(step);
+  if (!nodeStep.test(step.id)) return null;
+  const node = nodeOf(step);
+  const who = roster.names.get(node) ?? roster.labels.get(node) ?? node;
   return {
     key: step.id,
-    label: (roster.labels.get(role) ?? role) + " is working…",
+    label: "Now " + who + " started",
     detail: "",
-    model: step.model ?? roster.models.get(role) ?? null,
-    tone: "working",
+    model: step.model ?? roster.models.get(node) ?? null,
+    tone: step.state === "running" ? "working" : "info",
   };
 }
 
@@ -427,7 +475,10 @@ export function noticesOf(
   chosen?: Readonly<Record<string, Model>>,
 ): Notice[] {
   const roster = rosterOf(orchestration, chosen);
-  const notices: Notice[] = [];
+  const started = orchestration
+    ? "Orchestra " + orchestration.name + " started"
+    : "Orchestra started";
+  const notices: Notice[] = [{ key: "started", label: started, detail: "", tone: "info" }];
   for (const step of detail.steps) {
     const notice = stepNotice(step, roster);
     if (notice) notices.push(notice);
@@ -562,4 +613,106 @@ export function orchestraSlash(command: string, context: SlashContext): boolean 
   context.applyPromptReplacement(0, context.prompt.length, text);
   context.setComposerHighlightedItemId(null);
   return true;
+}
+
+export type RunRow = Readonly<{
+  id: string;
+  workflow: string;
+  tags: readonly string[];
+  status: string;
+  title: string;
+  thread: string | null;
+  startedAt: string;
+  endedAt: string | null;
+}>;
+export type RunGroup = Readonly<{ id: string; name: string; runs: readonly RunRow[] }>;
+
+const newestFirst = (a: RunRow, b: RunRow) => b.startedAt.localeCompare(a.startedAt);
+
+export function groupRuns(runs: readonly RunRow[], snapshot: Snapshot | null): RunGroup[] {
+  const byId = new Map<string, RunRow[]>();
+  for (const orchestration of snapshot?.orchestrations ?? [])
+    if (!orchestration.archived) byId.set(orchestration.id, []);
+  for (const run of runs) {
+    if (run.workflow !== "orchestra") continue;
+    const id = run.tags.find((tag) => tag.startsWith("orch:"))?.slice(5) ?? "";
+    byId.set(id, [...(byId.get(id) ?? []), run]);
+  }
+  const groups = [...byId].map(([id, list]) => ({
+    id,
+    name: findOrchestration(snapshot, id)?.name ?? (id === "" ? "Unknown orchestration" : id),
+    runs: list.toSorted(newestFirst),
+  }));
+  const latest = (group: RunGroup) => group.runs[0]?.startedAt ?? "";
+  return groups.toSorted((a, b) => latest(b).localeCompare(latest(a)));
+}
+
+export type FlowLoop = Readonly<{
+  outcome: string;
+  to: string;
+  toNode: string;
+  toKind: string;
+  back: boolean;
+  limit?: number;
+}>;
+export type FlowStep = Readonly<{
+  node: string;
+  label: string;
+  kind: string;
+  agents: readonly SnapshotAgent[];
+  next: string | null;
+  loops: readonly FlowLoop[];
+}>;
+
+export function flowOf(orchestration: SnapshotOrchestration): FlowStep[] {
+  const route = orchestration.route;
+  const position = new Map(route.map((stop, index) => [stop.node, index]));
+  return route.map((stop) => {
+    const forward = stop.edges.find((item) => item.repeat === undefined);
+    const loops = stop.edges
+      .filter((item) => item !== forward)
+      .map((item) => {
+        const target = route[position.get(item.to) ?? -1];
+        const loop = {
+          outcome: item.outcome,
+          to: target?.label ?? item.to,
+          toNode: item.to,
+          toKind: target?.kind ?? "",
+          back: item.repeat !== undefined,
+        };
+        return item.limit === undefined ? loop : { ...loop, limit: item.limit };
+      });
+    const agents = stop.agents.flatMap((role) => {
+      const found = orchestration.agents.find((item) => item.role === role);
+      return found ? [found] : [];
+    });
+    return {
+      node: stop.node,
+      label: stop.label,
+      kind: stop.kind,
+      agents,
+      next: forward?.outcome ?? null,
+      loops,
+    };
+  });
+}
+
+function bindingOf(value: unknown) {
+  return model(value) ?? null;
+}
+
+export function runModels(intake: unknown, stored: unknown) {
+  const document = isRecord(stored) ? stored.document : undefined;
+  if (!isRecord(document) || !Array.isArray(document.roles) || !isRecord(document.modelSlots))
+    return undefined;
+  const slots = document.modelSlots;
+  const picked = isRecord(intake) && isRecord(intake.models) ? intake.models : {};
+  const models: Record<string, Model | null> = {};
+  for (const role of document.roles) {
+    if (!isRecord(role) || typeof role.id !== "string" || !isRecord(role.model)) continue;
+    const slot = typeof role.model.primary === "string" ? role.model.primary : "";
+    models[role.id] =
+      bindingOf(picked["role:" + role.id]) ?? bindingOf(picked[slot]) ?? bindingOf(slots[slot]);
+  }
+  return models;
 }
