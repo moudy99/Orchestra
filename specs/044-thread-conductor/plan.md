@@ -33,12 +33,14 @@ The engine is not changed, except that a failed tester now holds the run like an
 
 ## Trust
 
-The main thread's model passes only a thread id. Orchestra reads the result, the model and the parent from T3, so the conductor cannot invent a result or swap a model. It can still stop conducting, and it relays the user's answers, so "only a person can approve" now rests on the conductor asking. The spec says so.
+The main thread's model passes only a thread id. Orchestra reads the result, the model and the parent from T3, so a conductor that only follows or misreads its instructions cannot invent a result or swap a model. These checks are not a security boundary: the conductor runs with the user's own shell, so one that set out to cheat could message a finished subagent, edit the run file or replace the T3 command. It can also stop conducting, and it relays the user's answers, so "only a person can approve" now rests on the conductor asking. The spec says so.
 
 ## Security
 
 - The ticket and the thread id are checked against strict patterns before they reach a path or a command line. The thread id reaches `cmd.exe` through an environment variable, so a `%NAME%` inside it is never expanded.
 - The command takes no free text: a reason comes from a file of at most 64 KiB.
-- One lock file per run serialises its commands.
+- One lock file per run serialises its commands. It holds the owner's process id, so a lock left by a killed command is taken over at once, and any lock older than five minutes is taken over too. A command that waits 90 seconds answers `busy`.
+- A scope question that was already put to the user is never approved by the thread's mode afterwards.
+- The command reads the whole subagent thread, so the task message is found however long the agent worked.
 - Task files and journals are written only under Orchestra's own data folder.
 - The request file is read by the existing reader: regular file, no links, at most 128 KiB, hash checked.

@@ -209,6 +209,23 @@ test("a thread in auto or full-access approves a follow-thread scope without ask
   assert.equal(asked.filter((item) => item.do === "ask").length, 1);
 });
 
+test("a scope question already asked is not approved by a later change of the thread's mode", () => {
+  const relaxed = edit(stored().document, (draft) => {
+    draft.policy.approval = "follow-thread";
+  });
+  const made = bench({ library: stored(relaxed) });
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
+  const [ask] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
+  assert.ok(ask.do === "ask");
+  const main = made.threads.get("main");
+  assert.ok(main);
+  made.threads.set("main", { ...main, runtimeMode: "full-access" });
+  const stopped = answer(made.ports, "t1", ask.step, { choice: "stop" });
+  assert.ok(stopped.ok && stopped.state === "stopped", JSON.stringify(stopped));
+});
+
 test("the scope question carries the requirements and refuses a bad answer", () => {
   const made = bench();
   const [first] = waiting(start(made.ports, "t1"));

@@ -24,6 +24,7 @@ function instructions(journal: Journal, pending: readonly Pending[], ports: Cond
   const now = ports.host.now();
   for (const item of pending) {
     if (item.kind === "ask") {
+      journal.issued[item.name] ??= { at: now };
       next.push(question(item));
       continue;
     }
