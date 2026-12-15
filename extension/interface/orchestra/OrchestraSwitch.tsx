@@ -15,11 +15,15 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
+import { useThreadShells } from "~/state/entities";
 import { AgentLineup } from "./AgentLineup";
 import {
+  agentWaits,
   currentNode,
   findOrchestration,
   rolesAt,
+  runActivity,
+  type Activity,
   type Model,
   type SnapshotOrchestration,
   type ThreadEntry,
@@ -59,6 +63,8 @@ function useSwitchState(ctx: SwitchContext) {
   const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);
   const { run, detail } = useThreadRun(environmentId, activeThreadId, thread);
+  const shells = useThreadShells();
+  const activity = runActivity(detail, agentWaits(shells, environmentId, run?.runId ?? null));
   const chosenId = thread?.orchestration ?? fallback;
   const chosen = findOrchestration(library.snapshot, chosenId);
   const choose = (id: string) => {
@@ -69,6 +75,7 @@ function useSwitchState(ctx: SwitchContext) {
     if (chosen) setThread((current) => withModel(current, chosen, role, model));
   };
   return {
+    activity,
     enabled,
     setEnabled,
     thread,
@@ -99,7 +106,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <SwitchTrigger enabled={state.enabled} label={label} />
+        <SwitchTrigger enabled={state.enabled} label={label} activity={state.activity} />
         <PopoverPopup
           side="top"
           align="start"
@@ -260,12 +267,31 @@ function SwitchFooter(props: { runStatus: string | null; onShow: (tab: WindowTab
   );
 }
 
-function SwitchTrigger(props: { enabled: boolean; label: string }) {
+const activityWords: Readonly<Record<string, string>> = {
+  working: " · an agent is working",
+  waiting: " · waiting for you",
+};
+
+function ActivityDot(props: { activity: Activity }) {
+  if (props.activity === null) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "size-1.5 shrink-0 rounded-full",
+        props.activity === "working" ? "animate-pulse bg-emerald-500" : "bg-amber-500",
+      )}
+    />
+  );
+}
+
+function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activity }) {
   const { enabled, label } = props;
+  const words = props.activity === null ? "" : activityWords[props.activity];
   return (
     <SharedTooltipTrigger
       render={<span className="flex shrink-0" />}
-      label={enabled ? "Orchestra is on" : "Orchestra is off"}
+      label={(enabled ? "Orchestra is on" : "Orchestra is off") + words}
     >
       <PopoverTrigger
         render={
@@ -283,6 +309,7 @@ function SwitchTrigger(props: { enabled: boolean; label: string }) {
       >
         <UsersIcon />
         <span data-composer-control-label>{label}</span>
+        <ActivityDot activity={props.activity} />
       </PopoverTrigger>
     </SharedTooltipTrigger>
   );

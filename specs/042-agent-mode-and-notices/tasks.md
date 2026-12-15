@@ -10,5 +10,5 @@
 - [x] T006 Per-thread switch.
 - [x] T007 Runs titled by their thread in the Orchestra window.
 - [x] T008 The 2.0.0 shim upgrades in place (`tests/install-extension.test.ts`). The dev install over 2.0.0 on the owner's machine is recorded.
-- [ ] T009 Live runs in `C:\Repos\orchestra-trial` on a dev build, across the available models.
-- [ ] T010 Version 2.0.1, review, PR, merge, release with the owner's authorization, and install from npm.
+- [x] T009 Live runs in `C:\Repos\orchestra-trial` on a dev build, across the available models.
+- [x] T010 Version 2.0.1, review, PR, merge, release with the owner's authorization, and install from npm.
