@@ -149,7 +149,6 @@ function orchestration(
   };
 }
 
-/** A projection for the interface: prompts are included, credentials never reach the library. */
 export function snapshotOf(index: LibraryIndex, generatedAt: string): LibrarySnapshot {
   const orchestrations = index.entries.flatMap((entry) => {
     const found = orchestration(index, entry);

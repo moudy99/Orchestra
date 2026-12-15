@@ -140,11 +140,18 @@ test("US3 a redirected library folder or a linked index is refused", async () =>
   const space = env(linked);
   mkdirSync(space.root, { recursive: true });
   writeFileSync(join(linked, "target.json"), '{"version":0,"entries":[],"revisions":[]}');
-  symlinkSync(
-    join(linked, "target.json"),
-    join(space.root, "library.json"),
-    process.platform === "win32" ? "file" : undefined,
-  );
+  const indexLink = join(space.root, "library.json");
+  try {
+    symlinkSync(
+      join(linked, "target.json"),
+      indexLink,
+      process.platform === "win32" ? "file" : undefined,
+    );
+  } catch (error) {
+    // A file symlink needs Developer Mode or an elevated account on Windows.
+    if ((error as NodeJS.ErrnoException).code === "EPERM") return;
+    throw error;
+  }
   const linkedIndex = await run(space, "list");
   assert.equal(linkedIndex.code, 1);
   assert.equal(body(linkedIndex).reason, "refused");

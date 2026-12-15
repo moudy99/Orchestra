@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { runLibraryCommand, type CliEnv } from "../../src/adapters/library/cli.ts";
 import { nodeFileIo } from "../../src/adapters/library/node-io.ts";
+import { randomUUID } from "node:crypto";
 import { sha256 } from "../../src/adapters/artifacts/store.ts";
 import { decodeWorkflow } from "../../src/adapters/contracts/workflow.ts";
 import type { WorkflowDocument } from "../../src/domain/revision.ts";
@@ -37,7 +38,7 @@ const env: CliEnv = {
   io: nodeFileIo,
   hash: sha256,
   now: () => new Date(),
-  newWorkflowId: () => "orch-" + sha256(String(Date.now()) + Math.random()).slice(7, 19),
+  newWorkflowId: () => randomUUID(),
   starter,
 };
 

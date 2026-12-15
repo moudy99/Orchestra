@@ -7,10 +7,6 @@ function fault(path: string): Diagnostic {
   return { code: "credential-material", path, message };
 }
 
-/**
- * Refuses credential-like text in everything a person or an agent reads: prompt and skill bodies,
- * role names and step labels. Callers pass their own path prefix so each surface keeps its shape.
- */
 export function scanCredentials(document: WorkflowDocument, prefix = ""): Diagnostic[] {
   const found = document.assets.flatMap((asset, i) =>
     credentialPattern.test(asset.text) ? [fault(prefix + "/assets/" + i)] : [],
