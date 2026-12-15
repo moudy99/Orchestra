@@ -1,9 +1,5 @@
-import {
-  permissionRank,
-  type Binding,
-  type Permission,
-  type WorkflowDocument,
-} from "./revision.ts";
+import type { Destination } from "./binding.ts";
+import { permissionRank, type Permission, type WorkflowDocument } from "./revision.ts";
 
 export type RunStatus = "running" | "paused" | "completed" | "failed" | "cancelled";
 export type RestartMode = "resume" | "retry-assignment" | "rerun-snapshot" | "start-latest";
@@ -48,10 +44,10 @@ export function requiredPermissions(document: WorkflowDocument): readonly Permis
 export function checkCapability(
   document: WorkflowDocument,
   permissions: readonly Permission[],
-  destinations: readonly Binding[],
+  destinations: readonly Destination[],
 ): Capability {
-  const allowed = (b: Binding) =>
-    destinations.some((d) => d.provider === b.provider && d.model === b.model);
+  const allowed = (b: Destination) =>
+    destinations.some((d) => d.instanceId === b.instanceId && d.model === b.model);
   return {
     missing: requiredPermissions(document).filter((p) => !permissions.includes(p)),
     deniedSlots: Object.entries(document.modelSlots)

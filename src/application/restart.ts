@@ -9,7 +9,8 @@ import {
   type RestartMode,
   type RunStatus,
 } from "../domain/restart.ts";
-import { compareDocuments, type Binding, type Permission } from "../domain/revision.ts";
+import type { Destination } from "../domain/binding.ts";
+import { compareDocuments, type Permission } from "../domain/revision.ts";
 import { readRevision, type LibraryDeps, type StoredRevision } from "./library.ts";
 import type { Run, StartCommand, StartContext, Started } from "./start.ts";
 
@@ -41,7 +42,7 @@ export type RestartStore = Readonly<{
 }>;
 export type Capabilities = Readonly<{
   permissions: readonly Permission[];
-  destinations: readonly Binding[];
+  destinations: readonly Destination[];
 }>;
 export type Continuation =
   | Readonly<{ kind: "resume"; runId: string; requestId: string }>

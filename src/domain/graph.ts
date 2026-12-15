@@ -1,4 +1,5 @@
 import {
+  defaultFixAbove,
   issue,
   type Diagnostic,
   type FrozenAssignment,
@@ -38,11 +39,16 @@ export const policies: Readonly<Record<string, Policy>> = {
   },
   "validate-bugs": { report: "bugs", outcomes: ["fix", "pass"], members: "one", ceiling: read },
   summarize: { report: "final", outcomes: ["published"], members: "one", ceiling: read },
+  task: { report: "task", outcomes: ["done", "fix"], members: "one", ceiling: read },
 };
-const headBound = new Set(["implementation", "review", "scores", "test", "bugs"]);
+const headBound = new Set(["implementation", "review", "scores", "test", "bugs", "task"]);
 
 export function policyOf(kind: string): Policy | undefined {
   return Object.hasOwn(policies, kind) ? policies[kind] : undefined;
+}
+
+export function fixAbove(revision: FrozenRevision, node: string) {
+  return revision.nodes[node]?.settings?.fixAbove ?? defaultFixAbove;
 }
 
 export function writes(revision: FrozenRevision, node: string) {
@@ -97,6 +103,12 @@ function checkRoutes(graph: Graph, id: string, policy: Policy) {
   return found;
 }
 
+function checkSettings(graph: Graph, id: string, kind: string) {
+  if (!graph.revision.nodes[id].settings) return [];
+  if (kind === "score-review") return [];
+  return [issue("invalid-setting", graph.pointer("node:" + id) + "/settings")];
+}
+
 export function checkStructure(graph: Graph): Diagnostic[] {
   const { revision } = graph;
   const found: Diagnostic[] = [];
@@ -107,7 +119,11 @@ export function checkStructure(graph: Graph): Diagnostic[] {
       found.push(issue("unknown-kind", graph.pointer("node:" + id) + "/kind"));
       continue;
     }
-    found.push(...checkMembers(graph, id, policy), ...checkRoutes(graph, id, policy));
+    found.push(
+      ...checkMembers(graph, id, policy),
+      ...checkRoutes(graph, id, policy),
+      ...checkSettings(graph, id, node.kind),
+    );
   }
   return found;
 }

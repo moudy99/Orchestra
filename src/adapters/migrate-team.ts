@@ -2,7 +2,14 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { CompiledGraph } from "../application/compile-workflow.ts";
 import { canonical } from "../domain/canonical.ts";
-import type { Assignment, Asset, Node, Role, WorkflowDocument } from "../domain/revision.ts";
+import type {
+  Assignment,
+  Asset,
+  ModelBinding,
+  Node,
+  Role,
+  WorkflowDocument,
+} from "../domain/revision.ts";
 import { authoringSchema, type Team } from "./team-schema.ts";
 
 type Step = Team["steps"][number];
@@ -72,7 +79,7 @@ function migrateRoles(root: string, source: Authoring) {
   return { assets, roles };
 }
 
-function migrateNode(step: Team["steps"][number]): Node {
+function migrateNode(step: Team["steps"][number], fixAbove: number): Node {
   const inputs = (starterInputs[step.id] ?? []).map(([from, report]) => ({ from, report }));
   const assignments = step.agents.map((role): Assignment => ({
     id: step.id + "-" + role,
@@ -83,17 +90,39 @@ function migrateNode(step: Team["steps"][number]): Node {
     const repeat = starterRepeats[step.id + ":" + outcome];
     return repeat ? { outcome, to, repeat } : { outcome, to };
   });
-  return { id: step.id, label: step.id, kind: step.kind, assignments, edges };
+  const settings = step.kind === "score-review" ? { settings: { fixAbove } } : {};
+  return { id: step.id, label: step.id, kind: step.kind, assignments, edges, ...settings };
+}
+
+/** A version 1 slot names a provider; a version 2 slot names a concrete instance. */
+export function migrateSlots(slots: Team["modelSlots"]): Record<string, ModelBinding | null> {
+  return Object.fromEntries(
+    Object.entries(slots).map(([name, slot]) => [
+      name,
+      slot ? { instanceId: slot.provider, model: slot.model } : null,
+    ]),
+  );
 }
 
 export function migrateStarter(folder: string): WorkflowDocument {
   const root = realpathSync(folder);
   const source = authoringSchema.parse(JSON.parse(readAsset(root, "workflow.json")));
   const { assets, roles } = migrateRoles(root, source);
-  const nodes = source.steps.map(migrateNode);
+  const nodes = source.steps.map((step) => migrateNode(step, source.reviewFixAbove));
   const layout = Object.fromEntries(nodes.map((node, i) => [node.id, { x: 0, y: i * 120 }]));
   const { entry, limits, modelSlots } = source;
-  return { schemaVersion: 2, entry, limits, budgets: {}, modelSlots, assets, roles, nodes, layout };
+  return {
+    schemaVersion: 2,
+    entry,
+    limits,
+    budgets: {},
+    modelSlots: migrateSlots(modelSlots),
+    policy: { approval: "always" },
+    assets,
+    roles,
+    nodes,
+    layout,
+  };
 }
 
 function promptOf(document: WorkflowDocument, role: Role) {
@@ -143,6 +172,8 @@ function nodeDifferences(document: WorkflowDocument, graph: CompiledGraph, team:
     const outcomes = Object.keys(step.next);
     const same =
       graph.nodes[step.id]?.kind === step.kind &&
+      canonical(nodes.get(step.id)?.settings) ===
+        canonical(step.kind === "score-review" ? { fixAbove: team.reviewFixAbove } : undefined) &&
       canonical(graph.conditions[step.id]) === canonical(step.next) &&
       canonical(outcomes.map((o) => charged.get(step.id + ":" + o))) ===
         canonical(outcomes.map((o) => expectedRepeat(team, step.id, o))) &&
@@ -159,7 +190,9 @@ export function compareWithV1(
   const found = [...roleDifferences(document, team), ...nodeDifferences(document, graph, team)];
   if (graph.entryId !== team.entry) found.push("entry");
   if (canonical(document.limits) !== canonical(team.limits)) found.push("limits");
-  if (canonical(document.modelSlots) !== canonical(team.modelSlots)) found.push("modelSlots");
+  if (canonical(document.modelSlots) !== canonical(migrateSlots(team.modelSlots)))
+    found.push("modelSlots");
+  if (document.policy.approval !== "always") found.push("policy");
   if (Object.keys(graph.nodes).length !== team.steps.length) found.push("nodes");
   return found;
 }

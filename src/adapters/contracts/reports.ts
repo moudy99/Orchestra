@@ -106,6 +106,7 @@ const schema = z.discriminatedUnion("kind", [
     defects: unique(z.strictObject({ id, reproduction: text, evidence: text })),
   }),
   variant("bugs", { decisions: unique(decision) }),
+  variant("task", { outcome: z.enum(["done", "fix"]), summary: text, findings: notes }),
   variant("final", {
     scopeDigest: digest,
     commits: unique(id, 1),

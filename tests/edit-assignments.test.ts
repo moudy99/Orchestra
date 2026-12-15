@@ -15,10 +15,10 @@ const ctx = { projectId: "P", actorId: "U" };
 
 function bound(): WorkflowDocument {
   return edit(starter(), (d) => {
-    d.modelSlots.reasoning = { provider: "a", model: "large" };
-    d.modelSlots.alternate = { provider: "b", model: "medium" };
-    d.modelSlots.coding = { provider: "c", model: "code" };
-    d.modelSlots.testing = { provider: "d", model: "test" };
+    d.modelSlots.reasoning = { instanceId: "a", model: "large" };
+    d.modelSlots.alternate = { instanceId: "b", model: "medium" };
+    d.modelSlots.coding = { instanceId: "c", model: "code" };
+    d.modelSlots.testing = { instanceId: "d", model: "test" };
   });
 }
 
@@ -53,9 +53,9 @@ test("US4: only the validation step changes model while scoring stays inherited"
     [false, { primary: "reasoning", fallbacks: ["coding", "alternate"] }],
   );
   assert.deepEqual(validate.candidates, [
-    { provider: "a", model: "large" },
-    { provider: "c", model: "code" },
-    { provider: "b", model: "medium" },
+    { instanceId: "a", model: "large" },
+    { instanceId: "c", model: "code" },
+    { instanceId: "b", model: "medium" },
   ]);
   assert.ok(score.instructions.startsWith("Decide each issue with evidence.\n\n"));
   assert.equal(score.instructions, validate.instructions);
@@ -105,7 +105,7 @@ for (const round of [1, 2]) {
       );
       const sameBinding = edit(
         original.document,
-        (d) => (d.modelSlots.coding = { provider: "a", model: "large" }),
+        (d) => (d.modelSlots.coding = { instanceId: "a", model: "large" }),
       );
       const doubled = apply(sameBinding, [
         {

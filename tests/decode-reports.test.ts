@@ -89,6 +89,7 @@ const samples = {
     limitations: [],
     usage: null,
   },
+  task: { outcome: "done", summary: "Checked the rename path", findings: ["One note"] },
 } satisfies { [K in Report["kind"]]: Extract<Report, { kind: K }>["payload"] };
 function reject(input: unknown, path: string) {
   const result = decodeReport(input);

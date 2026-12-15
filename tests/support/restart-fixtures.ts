@@ -14,7 +14,8 @@ import type {
   SourceRun,
 } from "../../src/application/restart.ts";
 import { startRun, type StartDeps } from "../../src/application/start.ts";
-import type { Binding, Permission } from "../../src/domain/revision.ts";
+import type { Destination } from "../../src/domain/binding.ts";
+import type { Permission } from "../../src/domain/revision.ts";
 import { runStore } from "./run-store.ts";
 import { edit, hash, libraryStore, starter, type Editable } from "./workflows.ts";
 
@@ -86,7 +87,7 @@ export async function restartFixture() {
   const consents: Consent[] = [{ consentRef: "consent-original", subject: "sha256:original" }];
   const links: RestartLink[] = [];
   let capabilities: Permission[] = ["read-only", "isolated-test", "edit-and-commit"];
-  let destinations: Binding[] = [{ provider: "local-a", model: "large" }];
+  let destinations: Destination[] = [{ instanceId: "local-a", model: "large" }];
   let accepts = true;
   const continued: Continuation[] = [];
   let starts = 0;
@@ -142,7 +143,7 @@ export async function restartFixture() {
     },
     setSource: (change: Partial<SourceRun>) => void (source.value = { ...source.value, ...change }),
     setCapabilities: (next: Permission[]) => void (capabilities = next),
-    setDestinations: (next: Binding[]) => void (destinations = next),
+    setDestinations: (next: Destination[]) => void (destinations = next),
     refuseControl: () => void (accepts = false),
     continued: () => structuredClone(continued),
     setHead: (next: string) => void (head = next),

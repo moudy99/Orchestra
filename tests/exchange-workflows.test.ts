@@ -42,9 +42,9 @@ async function publishedTeam() {
     staff.name = "Quality lead";
     staff.skills.reverse();
     staff.model = { primary: "reasoning", fallbacks: ["alternate", "coding"] };
-    d.modelSlots.reasoning = { provider: "local-a", model: "large" };
-    d.modelSlots.alternate = { provider: "local-b", model: "medium" };
-    d.modelSlots.coding = { provider: "local-c", model: "token=" + marker };
+    d.modelSlots.reasoning = { instanceId: "local-a", model: "large" };
+    d.modelSlots.alternate = { instanceId: "local-b", model: "medium" };
+    d.modelSlots.coding = { instanceId: "local-c", model: "token=" + marker };
   });
   ok(await publishRevision(deps, source, { workflowId, expectedParent: 1, document }));
   const published = await readRevision(deps, source, workflowId, 2);
@@ -125,7 +125,7 @@ function hostilePackages(team: PortableTeam) {
         ...team,
         workflow: {
           ...team.workflow,
-          modelSlots: { ...team.workflow.modelSlots, coding: { provider: "x", model: "y" } },
+          modelSlots: { ...team.workflow.modelSlots, coding: { instanceId: "x", model: "y" } },
         },
       }),
       [["bound-slot", "/workflow/modelSlots"]],
@@ -265,7 +265,10 @@ test("Review: confirming a changed package rechecks it and writes nothing", asyn
     { ...valid, workflow: edit(valid.workflow, (d) => (d.assets[3].text += " changed")) },
     {
       ...valid,
-      workflow: edit(valid.workflow, (d) => (d.modelSlots.coding = { provider: "x", model: "y" })),
+      workflow: edit(
+        valid.workflow,
+        (d) => (d.modelSlots.coding = { instanceId: "x", model: "y" }),
+      ),
     },
   ];
   const expected = [

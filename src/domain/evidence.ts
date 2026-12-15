@@ -57,6 +57,7 @@ type Payloads = {
     defects: { id: string; reproduction: string; evidence: string }[];
   };
   bugs: { decisions: Decision[] };
+  task: { outcome: "done" | "fix"; summary: string; findings: string[] };
   final: {
     scopeDigest: string;
     commits: string[];

@@ -79,6 +79,21 @@ function writerIssues(
     .map(([id]) => issue(code, graph.pointer("assignment:" + id)));
 }
 
+/** Stops at every requirements step, so what it reaches has a path that skips them all. */
+function withoutRequirements(graph: Graph) {
+  const { nodes, entry } = graph.revision;
+  const scope = new Set(Object.keys(nodes).filter((id) => nodes[id].kind === "requirements"));
+  const next = (id: string) => (scope.has(id) ? [] : (graph.successors.get(id) ?? []));
+  return reach(entry, next);
+}
+
+function ungatedApprovals(graph: Graph) {
+  const ungated = withoutRequirements(graph);
+  return Object.keys(graph.revision.nodes)
+    .filter((id) => graph.revision.nodes[id].kind === "human" && ungated.has(id))
+    .map((id) => issue("missing-requirements", graph.pointer("node:" + id)));
+}
+
 export function checkGates(graph: Graph): Diagnostic[] {
   const { nodes, entry } = graph.revision;
   const ofKind = (kind: string) => Object.keys(nodes).filter((id) => nodes[id].kind === kind);
@@ -104,5 +119,6 @@ export function checkGates(graph: Graph): Diagnostic[] {
     ...(unreported.has(completed) ? [issue("missing-report", "/nodes")] : []),
     ...writerIssues(graph, unapproved, "unapproved-writer"),
     ...writerIssues(graph, afterReport, "writer-after-report"),
+    ...ungatedApprovals(graph),
   ];
 }
