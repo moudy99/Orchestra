@@ -557,10 +557,17 @@ export type SendContext = Readonly<{
   now: Date;
   random: () => number;
   store: (entry: ThreadEntry) => void;
+  /** The designer rule, when the composer has the live model list to build a designer call. */
+  designer?: (prompt: string) => Readonly<{ action: "send" | "cancel"; text: string }> | null;
 }>;
 
 export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const prompt = context.promptRef.current;
+  const designer = context.designer?.(prompt);
+  if (designer) {
+    context.applyPromptReplacementStable(0, prompt.length, designer.text);
+    return designer.action;
+  }
   const start = shouldStart({
     enabled: context.enabled,
     routeKind: context.routeKind,

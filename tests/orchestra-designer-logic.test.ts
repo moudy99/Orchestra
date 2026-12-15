@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildDesignerCall,
+  designerSend,
   modelChoices,
   parseDesignerCall,
   parseDesignerCommand,
 } from "../extension/interface/orchestra/designer.ts";
-import { shouldStart } from "../extension/interface/orchestra/logic.ts";
+import {
+  orchestraBeforeSend,
+  shouldStart,
+  type SendContext,
+} from "../extension/interface/orchestra/logic.ts";
 
 const models = ["codex/gpt-6.3", "claude/sonnet-5.5", "claude/opus-5.5"];
 
@@ -136,4 +141,118 @@ test("a designer command never starts a run, even with Orchestra on", () => {
       shouldStart({ enabled: true, routeKind: "draft", latestUserMessageAt: null, prompt }),
       false,
     );
+});
+
+const known = new Map([["quick-fix", { name: "Quick fix", revision: 4 }]]);
+
+function send(prompt: string) {
+  return designerSend(prompt, {
+    orchestration: (id) => known.get(id) ?? null,
+    thread: "thread-1",
+    library: "2026-12-15T09:00:00.000Z",
+    models,
+    entry: "designer.md",
+  });
+}
+
+test("a normal prompt is left to the composer", () => {
+  assert.equal(send("fix the login bug"), null);
+  assert.equal(send("/model gpt"), null);
+});
+
+test("a designer command becomes a call the agent can read back", () => {
+  const add = send("/add-orch a coder and a reviewer");
+  assert.equal(add?.action, "send");
+  const parsedAdd = parseDesignerCall(add?.text ?? "");
+  assert.equal(parsedAdd.ok && parsedAdd.call.action, "add");
+  assert.equal(parsedAdd.ok && parsedAdd.call.id, null);
+
+  const edit = send("/edit-orch quick-fix use a cheaper reviewer");
+  assert.equal(edit?.action, "send");
+  const parsedEdit = parseDesignerCall(edit?.text ?? "");
+  assert.equal(parsedEdit.ok && parsedEdit.call.id, "quick-fix");
+  assert.equal(parsedEdit.ok && parsedEdit.call.revision, 4);
+});
+
+test("an id that names nothing cancels with one fixed sentence", () => {
+  const sentence = "No orchestration with that id. Pick one from the list.";
+  assert.deepEqual(send("/edit-orch missing-thing change it"), {
+    action: "cancel",
+    text: sentence,
+  });
+  assert.deepEqual(send("/edit-orch Bad_Id change it"), { action: "cancel", text: sentence });
+  assert.deepEqual(send("/edit-orch"), { action: "cancel", text: sentence });
+});
+
+function context(prompt: string, overrides: Partial<SendContext> = {}) {
+  const replaced: string[] = [];
+  const stored: unknown[] = [];
+  const base: SendContext = {
+    enabled: true,
+    promptRef: { current: prompt },
+    applyPromptReplacementStable: (start, end, text) => {
+      replaced.push(prompt.slice(0, start) + text + prompt.slice(end));
+    },
+    environmentId: "env-1",
+    activeThreadId: "thread-1",
+    activeThread: null,
+    routeKind: "draft",
+    draftId: "draft-1",
+    gitCwd: null,
+    snapshot: {
+      schema: 1,
+      orchestrations: [
+        {
+          id: "quick-fix",
+          name: "Quick fix",
+          revision: 4,
+          archived: false,
+          damaged: false,
+          starter: false,
+          approval: "always",
+          agents: [],
+        },
+      ],
+    },
+    defaultId: "quick-fix",
+    threadEntry: null,
+    entry: "call.md",
+    now: new Date("2026-12-15T09:00:00.000Z"),
+    random: () => 0,
+    store: (entry) => stored.push(entry),
+    ...overrides,
+  };
+  return { base, replaced, stored };
+}
+
+test("the send rule runs the designer first and starts no run", () => {
+  const hooked = context("/add-orch a coder", {
+    designer: (prompt) =>
+      designerSend(prompt, {
+        orchestration: (id) => known.get(id) ?? null,
+        thread: "thread-1",
+        library: "2026-12-15T09:00:00.000Z",
+        models,
+        entry: "designer.md",
+      }),
+  });
+  assert.equal(orchestraBeforeSend(hooked.base), "send");
+  assert.equal(hooked.stored.length, 0, "a designer call never stores a thread entry");
+  assert.match(hooked.replaced[0] ?? "", /^🎼 Orchestra designer · New orchestration$/m);
+});
+
+test("a normal prompt still goes through the run rule when the designer declines", () => {
+  const plain = context("fix the login bug", {
+    designer: (prompt) =>
+      designerSend(prompt, {
+        orchestration: () => null,
+        thread: "thread-1",
+        library: "l",
+        models,
+        entry: "designer.md",
+      }),
+  });
+  assert.equal(orchestraBeforeSend(plain.base), "send");
+  assert.equal(plain.stored.length, 1, "an ordinary first send still starts a run");
+  assert.match(plain.replaced[0] ?? "", /^🎼 Orchestra · Quick fix$/m);
 });
