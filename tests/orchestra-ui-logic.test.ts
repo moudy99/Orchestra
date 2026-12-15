@@ -27,7 +27,7 @@ import {
   type ThreadEntry,
 } from "../extension/interface/orchestra/logic.ts";
 
-const entry = "C:\\Orchestra\\versions\\2.0.0-dev.1\\call.md";
+const entry = "C:\\Orchestra\\versions\\2.0.0-dev.1\\conduct.md";
 
 function call(request = "Add a health check endpoint.") {
   return buildCall({

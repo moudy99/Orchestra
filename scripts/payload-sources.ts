@@ -1,58 +1,36 @@
 import { resolve } from "node:path";
 
-export const version = "2.0.2";
+export const version = "3.0.0-dev.1";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
-const kinds = [
-  "change",
-  "common",
-  "design",
-  "human",
-  "inspect",
-  "mode",
-  "requirements",
-  "score",
-  "summarize",
-  "task",
-  "tests",
-  "validate",
-].map((name) => "adapters/t3/kinds/" + name + ".js");
-const engine = [
-  "adapters/t3/orchestra.js",
-  "adapters/t3/reports.js",
-  ...kinds,
+const fullTeam = [
+  "adapters/t3/full-team.js",
+  "adapters/t3/briefs.js",
+  "adapters/t3/stages.js",
+  "adapters/t3/requests.js",
   "adapters/library/io.js",
   "adapters/library/node-io.js",
-  "adapters/artifacts/store.js",
   "adapters/git/head.js",
-  "domain/canonical.js",
   "domain/decisions.js",
-  "domain/graph.js",
-  "domain/graph-run.js",
-  "domain/graph-safety.js",
-  "domain/revision.js",
+  "domain/team.js",
 ];
-const engineSources = Object.fromEntries(
-  engine.map((path) => ["lib/" + path, "dist/src/" + path] as const),
+const fullTeamSources = Object.fromEntries(
+  fullTeam.map((path) => ["lib/" + path, "dist/src/" + path] as const),
 );
 export const sources: Readonly<Record<string, string>> = {
-  ...engineSources,
-  "lib/adapters/t3/full-team.js": "dist/src/adapters/t3/full-team.js",
-  "lib/adapters/t3/briefs.js": "dist/src/adapters/t3/briefs.js",
-  "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
-  "lib/adapters/t3/requests.js": "dist/src/adapters/t3/requests.js",
-  "lib/domain/team.js": "dist/src/domain/team.js",
+  ...fullTeamSources,
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
   "bin/orchestra-lib.cjs": "dist/bin/orchestra-lib.cjs",
   "bin/orchestra-save.mjs": "dist/bin/orchestra-save.mjs",
+  "bin/orchestra-run.cjs": "dist/bin/orchestra-run.cjs",
   "orchestra-lib.cmd": "extension/orchestra-lib.cmd",
+  "orchestra-run.cmd": "extension/orchestra-run.cmd",
   "entry.md": "extension/entry.md",
-  "call.md": "extension/call.md",
+  "conduct.md": "extension/conduct.md",
   "designer.md": "extension/designer.md",
   "start.cmd": "extension/start.cmd",
-  "start-orchestra.cmd": "extension/start-orchestra.cmd",
   "start-save.cmd": "extension/start-save.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/orchestra/AgentApproval.tsx": "extension/interface/orchestra/AgentApproval.tsx",

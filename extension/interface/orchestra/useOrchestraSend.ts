@@ -25,7 +25,7 @@ type SendInput = Pick<
   "promptRef" | "applyPromptReplacementStable" | "routeKind" | "activeThread" | "runtimeMode"
 >;
 
-const designerEntry = orchestraEntry.replace(/call\.md$/, "designer.md");
+const designerEntry = orchestraEntry.replace(/conduct\.md$/, "designer.md");
 
 function secureRandom() {
   return (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
