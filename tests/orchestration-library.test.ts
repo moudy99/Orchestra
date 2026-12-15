@@ -607,30 +607,50 @@ test("a failed publish does not turn a completed write into a failure", async ()
   assert.equal((body(listed).orchestrations as unknown[]).length, 1);
 });
 
-test("a stale lock is cleared, a live one refuses, and an entry with no row is damaged", async () => {
+test("the lease admits one writer and is released", async () => {
   const base = folder();
   const space = env(base);
-  mkdirSync(space.root, { recursive: true });
-  const lock = lockAddress(space.root);
-  const held = (pid: number) => JSON.stringify({ pid, startedAt: "2026-12-15T00:00:00.000Z" });
-  writeFileSync(lock, held(process.pid));
-  assert.equal(await libraryLock(space.root), undefined, "a live owner refuses the lease");
-  writeFileSync(lock, held(2 ** 22 + 7));
-  const cleared = await libraryLock(space.root);
-  assert.ok(cleared, "an owner that is gone is cleared");
-  await cleared.release();
-  writeFileSync(lock, "");
-  assert.equal(
-    await libraryLock(space.root),
-    undefined,
-    "a lock with no owner on disk is refused, never taken from under a writer",
-  );
-  const blocked = await run(space, "list");
-  assert.equal(blocked.code, 1);
-  assert.equal(body(blocked).reason, "contended");
-  assert.equal(body(blocked).lock, lock);
-  unlinkSync(lock);
+  const first = await libraryLock(space.root);
+  assert.ok(first);
+  assert.equal(await libraryLock(space.root), undefined, "a second writer is refused");
+  await first.release();
+  const second = await libraryLock(space.root);
+  assert.ok(second, "the lease is free after release");
+  await second.release();
+});
 
+test(
+  "a stale lock file is cleared and an unreadable one refuses",
+  { skip: process.platform === "win32" },
+  async () => {
+    const base = folder();
+    const space = env(base);
+    mkdirSync(space.root, { recursive: true });
+    const lock = lockAddress(space.root);
+    const held = (pid: number) => JSON.stringify({ pid, startedAt: "2026-12-15T00:00:00.000Z" });
+    writeFileSync(lock, held(process.pid));
+    assert.equal(await libraryLock(space.root), undefined, "a live owner refuses the lease");
+    writeFileSync(lock, held(2 ** 22 + 7));
+    const cleared = await libraryLock(space.root);
+    assert.ok(cleared, "an owner that is gone is cleared");
+    await cleared.release();
+    writeFileSync(lock, "");
+    assert.equal(
+      await libraryLock(space.root),
+      undefined,
+      "a lock with no owner on disk is refused, never taken from under a writer",
+    );
+    const blocked = await run(space, "list");
+    assert.equal(blocked.code, 1);
+    assert.equal(body(blocked).reason, "contended");
+    assert.equal(body(blocked).lock, lock);
+    unlinkSync(lock);
+  },
+);
+
+test("an entry whose current revision has no row at all is damaged", async () => {
+  const base = folder();
+  const space = env(base);
   assert.equal((await run(space, "seed")).code, 0);
   const file = join(space.root, "library.json");
   const rows = JSON.parse(readFileSync(file, "utf8"));

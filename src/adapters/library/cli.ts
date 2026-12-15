@@ -18,7 +18,7 @@ import type { Diagnostic, WorkflowDocument } from "../../domain/revision.ts";
 import { decodeWorkflow } from "../contracts/workflow.ts";
 import { fileLibraryStore, RefusedLibrary } from "./file-store.ts";
 import { RefusedPath, unlinkedPath, type FileIo } from "./io.ts";
-import { libraryLock } from "./lock.ts";
+import { libraryLock, lockAddress } from "./lock.ts";
 import { publishSnapshot } from "./publish.ts";
 
 const idPattern = /^[a-z][a-z0-9-]{0,63}$/;
@@ -179,7 +179,7 @@ async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliO
     if (root && !root.directory && !root.link)
       return refused("unusable-root", { message: "The library folder is not a folder" });
     const lease = await libraryLock(env.root);
-    if (!lease) return refused("contended", { lock: join(env.root, "library.lock") });
+    if (!lease) return refused("contended", { lock: lockAddress(env.root) });
     try {
       return await work(deps(env));
     } finally {
