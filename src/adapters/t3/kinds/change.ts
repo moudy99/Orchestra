@@ -1,6 +1,14 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
-import { consult, label, runBranch, verified, type Handler, type Produced, approved } from "./common.ts";
+import {
+  consult,
+  label,
+  runBranch,
+  verified,
+  type Handler,
+  type Produced,
+  approved,
+} from "./common.ts";
 
 const branchRule = (branch: string) =>
   "Work only on the git branch " +
@@ -11,6 +19,7 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
   const { memo, payload, run, rt } = ctx;
   const name = label(ctx, node);
   const branch = runBranch(ctx);
+  memo.branch = branch;
   const workspace = payload.baseRef
     ? { workspace: { type: "worktree", baseRef: payload.baseRef } }
     : undefined;
