@@ -21,8 +21,9 @@ const kinds = [
 const engine = [
   "adapters/t3/orchestra.js",
   "adapters/t3/reports.js",
-  "adapters/t3/briefs.js",
   ...kinds,
+  "adapters/library/io.js",
+  "adapters/library/node-io.js",
   "adapters/artifacts/store.js",
   "adapters/git/head.js",
   "domain/canonical.js",
@@ -38,11 +39,9 @@ const engineSources = Object.fromEntries(
 export const sources: Readonly<Record<string, string>> = {
   ...engineSources,
   "lib/adapters/t3/full-team.js": "dist/src/adapters/t3/full-team.js",
-  "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
   "lib/adapters/t3/briefs.js": "dist/src/adapters/t3/briefs.js",
+  "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
   "lib/adapters/t3/requests.js": "dist/src/adapters/t3/requests.js",
-  "lib/adapters/git/head.js": "dist/src/adapters/git/head.js",
-  "lib/domain/decisions.js": "dist/src/domain/decisions.js",
   "lib/domain/team.js": "dist/src/domain/team.js",
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
@@ -50,4 +49,5 @@ export const sources: Readonly<Record<string, string>> = {
   "start.cmd": "extension/start.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/OrchestraButton.tsx": "extension/interface/OrchestraButton.tsx",
+  "interface/patches.mjs": "extension/interface/patches.mjs",
 };

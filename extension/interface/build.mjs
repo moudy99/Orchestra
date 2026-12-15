@@ -3,22 +3,11 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyPatches, composer, patches } from "./patches.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = "https://github.com/pingdotgg/t3code";
-const composer = "apps/web/src/components/chat/ChatComposer.tsx";
-const importAnchor = '} from "./ComposerSpeechButton";';
-const slotAnchor = "{speechControls}";
 const marker = "orchestra-interface.json";
-const importLine = 'import { OrchestraButton, orchestraPrompt } from "./OrchestraButton";';
-const slot = [
-  "<OrchestraButton",
-  "  onUse={() => {",
-  "    if (!promptRef.current.startsWith(orchestraPrompt))",
-  "      applyPromptReplacementStable(0, 0, orchestraPrompt);",
-  "  }}",
-  "/>",
-].join("\n");
 
 function fail(message) {
   console.error("Orchestra interface build stopped: " + message);
@@ -47,11 +36,12 @@ function hostVersion() {
   return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+\S*/) ?? [""])[0];
 }
 
-function insertOnce(text, anchor, addition, before) {
-  if (text.includes(addition)) return text;
-  if (text.split(anchor).length !== 2)
-    fail("this T3 Code version has a different composer; the Orchestra button cannot be added");
-  return text.replace(anchor, before ? addition + "\n" + anchor : anchor + "\n" + addition);
+function patchTable(folder) {
+  try {
+    applyPatches(folder);
+  } catch (error) {
+    fail(String(error instanceof Error ? error.message : error));
+  }
 }
 
 function fetchSource(work, version) {
@@ -65,10 +55,7 @@ function addButton(work, entry) {
   const button = readFileSync(join(here, "OrchestraButton.tsx"), "utf8");
   const target = join(work, dirname(composer), "OrchestraButton.tsx");
   writeFileSync(target, button.replace("__ORCHESTRA_ENTRY__", entry.replaceAll("\\", "\\\\")));
-  const path = join(work, composer);
-  const original = readFileSync(path, "utf8");
-  const imported = insertOnce(original, importAnchor, importLine, false);
-  writeFileSync(path, insertOnce(imported, slotAnchor, slot, true));
+  patchTable(work);
 }
 
 function build(work) {
@@ -94,6 +81,8 @@ function publish(work, out, version) {
     entry,
     source,
     notice: "Local unofficial build with the Orchestra button",
+    ui: 2,
+    patches: patches.map((patch) => patch.id),
   };
   writeFileSync(join(out, marker), JSON.stringify(note, null, 2));
 }
