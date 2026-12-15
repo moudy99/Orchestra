@@ -62,4 +62,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [038-composer-orchestra](038-composer-orchestra/spec.md) · Composer switch, first-send start, live panel and step notices · 2.0 phase 5 · [Merged](038-composer-orchestra/progress.md)
 - 039-settings-orchestra · Settings page: the list, details, the default and history · 2.0 phase 6 · Closed without merging ([PR 73](https://github.com/moudy99/Orchestra/pull/73)): the Orchestra window in 038 replaces it
 - [040-design-orchestrations](040-design-orchestrations/spec.md) · `/add-orch` and `/edit-orch`: design orchestrations through chat · 2.0 phase 7 · [Merged, live check open](040-design-orchestrations/progress.md)
-- [041-release-two](041-release-two/spec.md) · Release Orchestra 2.0.0: notes, version and the npm release · 2.0 phase 8 · [Release prepared](041-release-two/progress.md)
+- [041-release-two](041-release-two/spec.md) · Release Orchestra 2.0.0: notes, version and the npm release · 2.0 phase 8 · [Released](041-release-two/progress.md)
+- [042-agent-mode-and-notices](042-agent-mode-and-notices/spec.md) · 2.0.1: read-only agents follow the thread mode with a Git check, agent approvals in the main thread, notices under the call, per-thread switch · after 041 · [In progress](042-agent-mode-and-notices/progress.md)

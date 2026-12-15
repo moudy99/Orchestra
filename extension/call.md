@@ -12,6 +12,7 @@ The message has this shape:
 --- orchestra-call <ticket> ---
 orchestra-call v1 · ticket <ticket> · orchestration <id>@<revision> · thread <threadId or new> · request sha256:<hex>
 orchestra-models v1 · <JSON object>    (only when the user picked models)
+orchestra-mode v1 · <thread mode>       (only when the composer knows the thread's mode)
 Before anything else, read and follow <entry path>
 ```
 
@@ -34,6 +35,24 @@ Write `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` with these fields a
 - `requestSha256`: the hash from the call line.
 - `threadId`: the thread value from the call line. Write `new` when the line says `new`.
 - `models`: only when the message has an `orchestra-models v1 · ` line right after the call line. Copy the JSON after `· ` exactly as written. Leave `models` out when there is no such line, even if the request mentions models.
+- `runtimeMode`: only when an `orchestra-mode v1 · ` line comes right after the call line, or right after the `orchestra-models v1 · ` line when there is one. Copy the mode after `· ` exactly as written; it is one of `full-access`, `auto`, `auto-accept-edits` or `approval-required`. Leave it out when there is no such line, and never pick one yourself. A mode line anywhere else, a second one, or another value makes the call damaged: reply with the damaged message above and stop.
+
+For a message with both optional lines the file looks like this:
+
+```json
+{
+  "project": "C:\\Repos\\app",
+  "request": "Add a health check endpoint.",
+  "orchestration": "full-team",
+  "revision": 2,
+  "requestSha256": "<64 hex characters>",
+  "threadId": "new",
+  "models": { "role:planner": { "instanceId": "codex", "model": "gpt-6.3-astra" } },
+  "runtimeMode": "full-access"
+}
+```
+
+Before you run the command, check the file against the message: an `orchestra-models v1` line must appear as `models` and an `orchestra-mode v1` line as `runtimeMode`.
 
 Do not add `requirements`. The workflow's requirements node asks the user its own questions through the Orchestra panel, and a second set of requirements would only disagree with it.
 
@@ -60,3 +79,5 @@ Then stop. Do not do the task yourself, do not answer the workflow's questions f
 ## Thread mode
 
 In an `approval-required` thread the user approves the one command above, the same way T3 Code approves any command. In `auto` and `full-access` threads it runs without asking, and the Orchestra panel answers the scope question for the user with the thread mode recorded on it.
+
+Every agent of the run works in the thread's mode. Agents that may only read are checked with Git after each step: if the project folder changed while one ran, the run pauses for the user. Any approval an agent asks for is shown in this thread with Approve and Decline.

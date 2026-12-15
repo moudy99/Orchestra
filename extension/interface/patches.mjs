@@ -11,8 +11,7 @@ const composerHooks = "const primaryEnvironmentId = usePrimaryEnvironmentId();";
 const beforeSend = "const submission = submitComposerDraft({";
 const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
-const viewImport = 'import { m } from "../i18n/messages";';
-const footer = "footer={timelineFooter}";
+const messageContent = "<UserMessageContent row={row} />";
 
 export const patches = [
   {
@@ -42,14 +41,14 @@ export const patches = [
     file: composer,
     anchor: beforeSend,
     insert:
-      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread }) === "cancel") { event?.preventDefault(); return false; }',
+      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread, runtimeMode }) === "cancel") { event?.preventDefault(); return false; }',
     before: true,
   },
   {
     id: "P7a",
     file: userMessageRow,
     anchor: rowImport,
-    insert: 'import { OrchestraCallDivider } from "../orchestra";',
+    insert: 'import { OrchestraCallDivider, OrchestraRunNotices } from "../orchestra";',
     before: false,
   },
   {
@@ -60,26 +59,12 @@ export const patches = [
     before: true,
   },
   {
-    id: "P8a",
-    file: chatView,
-    anchor: viewImport,
-    insert: 'import { OrchestraRunNotices } from "./orchestra";',
-    before: false,
-  },
-  {
     id: "P8",
-    file: chatView,
-    anchor: footer,
-    insert: [
-      "footer={",
-      "  <>",
-      "    {timelineFooter}",
-      '    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} runtimeMode={(isServerThread ? activeThread?.runtimeMode : undefined) ?? "approval-required"} />',
-      "  </>",
-      "}",
-    ].join("\n"),
+    file: userMessageRow,
+    anchor: messageContent,
+    insert:
+      "<OrchestraRunNotices environmentId={ctx.activeThreadEnvironmentId} threadId={ctx.threadRef?.threadId ?? null} message={row.message} />",
     before: false,
-    replace: true,
   },
 ];
 

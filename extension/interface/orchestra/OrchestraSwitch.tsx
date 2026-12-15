@@ -54,7 +54,7 @@ function withModel(
 
 function useSwitchState(ctx: SwitchContext) {
   const { environmentId, activeThreadId, draftId } = ctx;
-  const [enabled, setEnabled] = useOrchestraEnabled();
+  const [enabled, setEnabled] = useOrchestraEnabled(environmentId, activeThreadId ?? draftId);
   const [fallback] = useDefaultOrchestration();
   const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);

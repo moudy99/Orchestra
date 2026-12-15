@@ -41,9 +41,13 @@ export function buildCall(input: {
   ticket: string;
   entry: string;
   models?: Readonly<Record<string, Model>>;
+  runtimeMode?: string | undefined;
 }) {
   const hash = sha256(input.request);
   const models = modelsLine(input.models);
+  const mode = runtimeModes.includes(input.runtimeMode ?? "")
+    ? ["orchestra-mode v1 · " + input.runtimeMode]
+    : [];
   return [
     "🎼 Orchestra · " + input.name,
     input.request,
@@ -59,9 +63,12 @@ export function buildCall(input: {
       " · request sha256:" +
       hash,
     ...(models === null ? [] : [models]),
+    ...mode,
     "Before anything else, read and follow " + input.entry,
   ].join("\n");
 }
+
+const runtimeModes = ["full-access", "auto", "auto-accept-edits", "approval-required"];
 
 export function modelsLine(models: Readonly<Record<string, Model>> | undefined) {
   const entries = Object.entries(models ?? {});
@@ -351,13 +358,10 @@ export type Run = Readonly<{
 }>;
 
 export function pickRun(runs: readonly Run[], ticket?: string) {
+  if (ticket) return runs.find((run) => run.tags.includes("ticket:" + ticket)) ?? null;
   const orchestra = runs.filter((run) => run.workflow === "orchestra");
-  if (orchestra.length > 0) {
-    return orchestra.reduce((best, run) => (run.startedAt > best.startedAt ? run : best));
-  }
-  if (!ticket) return null;
-  const tag = "ticket:" + ticket;
-  return runs.find((run) => run.tags.includes(tag)) ?? null;
+  if (orchestra.length === 0) return null;
+  return orchestra.reduce((best, run) => (run.startedAt > best.startedAt ? run : best));
 }
 
 export type Step = Readonly<{
@@ -366,6 +370,7 @@ export type Step = Readonly<{
   state: "pending" | "running" | "waiting" | "done" | "failed";
   outcome?: string;
   model?: Model | null;
+  thread?: string;
 }>;
 
 export type Question = Readonly<{
@@ -403,7 +408,33 @@ export type Notice = Readonly<{
   detail: string;
   model?: Model | null;
   tone: "info" | "working" | "waiting" | "done" | "stopped";
+  thread?: string;
+  approval?: boolean;
 }>;
+
+export type AgentWait = Readonly<{ thread: string; step: string; approval: boolean }>;
+
+export type ShellLike = Readonly<{
+  id: string;
+  environmentId: string;
+  workflowRun?: Readonly<{ runId: string; step: string }> | null | undefined;
+  hasPendingApprovals: boolean;
+  hasPendingUserInput: boolean;
+}>;
+
+export function agentWaits(
+  shells: readonly ShellLike[],
+  environmentId: string,
+  runId: string | null,
+): AgentWait[] {
+  return shells.flatMap((shell) => {
+    const origin = shell.workflowRun;
+    if (!origin || runId === null || origin.runId !== runId) return [];
+    if (shell.environmentId !== environmentId) return [];
+    if (!shell.hasPendingApprovals && !shell.hasPendingUserInput) return [];
+    return [{ thread: shell.id, step: origin.step, approval: shell.hasPendingApprovals }];
+  });
+}
 
 type Roster = Readonly<{
   labels: Map<string, string>;
@@ -471,11 +502,49 @@ function finalNotice(run: RunDetail["run"]): Notice | null {
   };
 }
 
+function stepNode(step: string, roster: Roster) {
+  const nodes = [...roster.labels.keys()].filter(
+    (node) => step.startsWith("n-" + node + "-") && /^\d/.test(step.slice(node.length + 3)),
+  );
+  return nodes.sort((left, right) => right.length - left.length)[0] ?? null;
+}
+
+function waiterName(step: string, orchestration: SnapshotOrchestration | null, roster: Roster) {
+  const node = stepNode(step, roster);
+  if (node === null) return "An Orchestra agent";
+  const roles = rolesAt(orchestration, node);
+  const rest = step
+    .slice(node.length + 3)
+    .replace(/^\d+(?:-try\d+)?-?/, "")
+    .replace(/-alt\d+$/, "");
+  const own = roles.length > 1 ? roles.find((role) => role === rest) : undefined;
+  const agent = orchestration?.agents.find((item) => item.role === own);
+  if (agent) return agentLabel(agent);
+  return roster.names.get(node) ?? roster.labels.get(node) ?? node;
+}
+
+function waitNotice(
+  wait: AgentWait,
+  orchestration: SnapshotOrchestration | null,
+  roster: Roster,
+): Notice {
+  const who = waiterName(wait.step, orchestration, roster);
+  return {
+    key: "agent-" + wait.thread,
+    label: who + (wait.approval ? " needs your approval" : " has a question for you"),
+    detail: "Open its thread to answer",
+    tone: "waiting",
+    thread: wait.thread,
+    approval: wait.approval,
+  };
+}
+
 export function noticesOf(
   detail: RunDetail,
   orchestration: SnapshotOrchestration | null,
   approvedBy?: string,
   chosen?: Readonly<Record<string, Model>>,
+  waits: readonly AgentWait[] = [],
 ): Notice[] {
   const roster = rosterOf(orchestration, detail.models ?? chosen);
   const started = orchestration
@@ -484,7 +553,9 @@ export function noticesOf(
   const notices: Notice[] = [{ key: "started", label: started, detail: "", tone: "info" }];
   for (const step of detail.steps) {
     const notice = stepNotice(step, roster);
-    if (notice) notices.push(notice);
+    if (!notice) continue;
+    if (notices.at(-1)?.label === notice.label) notices[notices.length - 1] = notice;
+    else notices.push(notice);
   }
   if (approvedBy !== undefined)
     notices.push({
@@ -501,8 +572,12 @@ export function noticesOf(
       tone: "waiting",
     });
   const final = finalNotice(detail.run);
-  if (final) notices.push(final);
-  return notices;
+  const lastAgent = detail.steps.filter((step) => step.thread).at(-1);
+  const failed = lastAgent?.state === "failed" ? lastAgent.thread : undefined;
+  if (final && detail.run.state === "stopped" && failed)
+    return [...notices, { ...final, detail: "Open the agent's thread", thread: failed }];
+  if (final) return [...notices, final];
+  return [...notices, ...waits.map((wait) => waitNotice(wait, orchestration, roster))];
 }
 
 export function currentNode(detail: RunDetail) {
@@ -548,6 +623,7 @@ export type SendContext = Readonly<{
   activeThreadId: string | null;
   activeThread: { readonly latestUserMessageAt: string | null } | null | undefined;
   routeKind: string;
+  runtimeMode?: string | undefined;
   draftId: string | null;
   gitCwd: string | null;
   snapshot: Snapshot | null;
@@ -592,6 +668,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     request: prompt,
     ticket,
     entry: context.entry,
+    runtimeMode: context.runtimeMode,
     ...(models === undefined ? {} : { models }),
   });
   context.applyPromptReplacementStable(0, prompt.length, text);

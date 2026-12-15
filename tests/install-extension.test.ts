@@ -463,6 +463,44 @@ test("a pre-release manifest installs and a later pre-release upgrades it", asyn
   assert.equal(readFileSync(join(host.places.root, "current"), "utf8"), "2.0.0-dev.2");
 });
 
+test("an engine shim from before the Git check upgrades in place", async () => {
+  const host = machine();
+  const first = { ...withEngine, version: "2.0.0" };
+  const one = await install(installDeps(host.places), first, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(one.ok, true, JSON.stringify(one));
+  const path = join(host.places.t3Home, "workflows", "orchestra.ts");
+  const current = readFileSync(path, "utf8");
+  assert.match(current, /state: workingState, /);
+  const older = current
+    .replace("resolveCommit, workingState }", "resolveCommit }")
+    .replace("state: workingState, ", "");
+  writeFileSync(path, older);
+  const second = { ...withEngine, version: "2.0.1" };
+  const two = await install(installDeps(host.places), second, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(two.ok, true, JSON.stringify(two));
+  assert.match(readFileSync(path, "utf8"), /versions\/2\.0\.1\/.*state: workingState, /s);
+  const upgraded = readFileSync(path, "utf8");
+  writeFileSync(
+    path,
+    upgraded
+      .replace("resolveCommit, workingState }", "resolveCommit }")
+      .replace("state: workingState, ", ""),
+  );
+  await assert.rejects(
+    install(installDeps(host.places), { ...withEngine, version: "2.0.2" }, {
+      signature: "valid",
+      files: engine,
+    } as const),
+    /orchestra\.ts exists and was not written by Orchestra/,
+  );
+});
+
 test("a version with a stray suffix is refused", async () => {
   const host = machine();
   const bad = { ...withEngine, version: "2.0.0-beta.1" };

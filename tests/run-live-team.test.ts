@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fullTeam } from "../src/adapters/template.ts";
 import { defineFullTeam, workflowName } from "../src/adapters/t3/full-team.ts";
-import { containsCommit, resolveCommit } from "../src/adapters/git/head.ts";
+import { containsCommit, resolveCommit, workingState } from "../src/adapters/git/head.ts";
 import { requestReader } from "../src/adapters/t3/requests.ts";
 import type { Fields, Flow, Op, Payload, Runtime } from "../src/adapters/t3/runtime.ts";
 
@@ -533,6 +533,26 @@ test("resolves only real commits and refuses unsafe ref names", async () => {
   assert.equal(containsCommit(root, next, head), false);
   assert.equal(containsCommit(root, "HEAD", "refs/heads/main"), false);
   assert.equal(containsCommit(root, head, "--all"), false);
+  const states = new Set([workingState(root)]);
+  git("update-ref", "refs/remotes/origin/main", head);
+  git("config", "branch.main.remote", "origin");
+  git("config", "branch.main.merge", "refs/heads/main");
+  assert.equal(states.has(workingState(root)), true);
+  git("update-ref", "refs/remotes/origin/main", next);
+  assert.equal(states.has(workingState(root)), true);
+  for (const change of [
+    () => writeFileSync(join(root, "a.txt"), "c"),
+    () => writeFileSync(join(root, "a.txt"), "d"),
+    () => writeFileSync(join(root, "notes.txt"), "1"),
+    () => writeFileSync(join(root, "notes.txt"), "2"),
+    () => git("add", "notes.txt"),
+    () => git("switch", "-q", "-c", "other"),
+  ]) {
+    change();
+    const state = workingState(root);
+    assert.equal(states.has(state), false);
+    states.add(state);
+  }
 });
 
 const models = {

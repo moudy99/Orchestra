@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "2.0.0";
+export const version = "2.0.1-dev.2";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
@@ -55,6 +55,7 @@ export const sources: Readonly<Record<string, string>> = {
   "start-orchestra.cmd": "extension/start-orchestra.cmd",
   "start-save.cmd": "extension/start-save.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
+  "interface/orchestra/AgentApproval.tsx": "extension/interface/orchestra/AgentApproval.tsx",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/AgentModelPicker.tsx": "extension/interface/orchestra/AgentModelPicker.tsx",
   "interface/orchestra/ModelBadge.tsx": "extension/interface/orchestra/ModelBadge.tsx",

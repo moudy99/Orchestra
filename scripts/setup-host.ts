@@ -117,11 +117,21 @@ function marked(text: string) {
   }
 }
 
+const gitImport = "import { containsCommit, resolveCommit";
+
+function earlierForms(text: string, version: string) {
+  if (version !== "2.0.0") return [text];
+  const beforeGitCheck = text
+    .replace(gitImport + ", workingState }", gitImport + " }")
+    .replace("state: workingState, ", "");
+  return [text, beforeGitCheck];
+}
+
 function owned(places: Places, file: string, registrationId: string, version: string) {
   const text = readFileSync(shimPath(places, file), "utf8");
   const found = marked(text);
   if (!found) return false;
-  return text === shim(places, registrationId, version, file);
+  return earlierForms(shim(places, registrationId, version, file), version).includes(text);
 }
 
 function registrations(places: Places): Registration[] {
@@ -202,7 +212,9 @@ export function shim(places: Places, registrationId: string, version: string, fi
       'import { readFileSync } from "node:fs";',
       "import { defineOrchestra } from " + url("adapters", "t3", "orchestra.js") + ";",
       "import { now, requestReader } from " + url("adapters", "t3", "requests.js") + ";",
-      "import { containsCommit, resolveCommit } from " + url("adapters", "git", "head.js") + ";",
+      "import { containsCommit, resolveCommit, workingState } from " +
+        url("adapters", "git", "head.js") +
+        ";",
       "",
       "const orchestra = " + JSON.stringify({ registrationId, version }) + ";",
       "const requests = " + JSON.stringify(join(places.root, "data", "requests")) + ";",
@@ -219,7 +231,7 @@ export function shim(places: Places, registrationId: string, version: string, fi
       "    return undefined;",
       "  }",
       "};",
-      "const host = { read, commit: resolveCommit, contains: containsCommit, now, library };",
+      "const host = { read, commit: resolveCommit, contains: containsCommit, state: workingState, now, library };",
       "defineOrchestra({ T3, Effect, Schema, Option }, host);",
       "",
     ].join("\n");

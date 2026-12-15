@@ -40,6 +40,7 @@ type Extras = Readonly<{
   tip?: (head: string, calls: number) => string;
   contains?: boolean;
   base?: string;
+  state?: (root: string) => string;
 }>;
 
 export function harness(script: Record<string, unknown>, answers: unknown[], extras: Extras = {}) {
@@ -165,6 +166,7 @@ export function start(
       return extra.extras?.base ?? "b0";
     },
     contains: () => extra.extras?.contains ?? true,
+    ...(extra.extras?.state ? { state: extra.extras.state } : {}),
     now: () => (fake.clock.at += (extra.extras?.minutesPerTick ?? 0) * 60_000),
   };
   const definition = defineOrchestra(fake.rt, host) as unknown as { name: string; body: Body };

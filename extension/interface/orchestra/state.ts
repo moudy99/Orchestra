@@ -37,8 +37,12 @@ const ThreadEntrySchema = Schema.Struct({
 
 export type StoredThreadEntry = Schema.Schema.Type<typeof ThreadEntrySchema>;
 
-export function useOrchestraEnabled() {
-  return useLocalStorage<boolean, boolean>(enabledKey, false, Schema.Boolean);
+export function useOrchestraEnabled(environmentId: string, threadOrDraftId: string | null) {
+  return useLocalStorage<boolean, boolean>(
+    enabledKey + ":" + environmentId + ":" + (threadOrDraftId ?? "draft"),
+    false,
+    Schema.Boolean,
+  );
 }
 
 export function useDefaultOrchestration() {
