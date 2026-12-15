@@ -260,35 +260,33 @@ async function runUninstall(places: Places) {
   return stage === "complete" ? 0 : 1;
 }
 
-function libraryIndex(places: Places) {
-  const path = join(places.root, "data", "orchestrations", "library.json");
-  if (!existsSync(path)) return { entries: [], damaged: [] } as LibrarySummary;
+type LibrarySummary = Readonly<{
+  entries: readonly Readonly<{ name?: string; starter?: boolean; damaged?: boolean }>[];
+  damaged: number;
+}>;
+
+function librarySummary(places: Places, version: string): LibrarySummary | undefined {
+  const output = orchestraLib(places, version, ["list"]);
+  if (!output) return undefined;
   try {
-    const stored = JSON.parse(readFileSync(path, "utf8")) as {
-      entries?: readonly { name?: string; archived?: boolean; starter?: boolean }[];
-      damaged?: readonly string[];
+    const listed = JSON.parse(output) as {
+      orchestrations?: readonly { name?: string; starter?: boolean; damaged?: boolean }[];
     };
-    return {
-      entries: (stored.entries ?? []).filter((entry) => entry.archived !== true),
-      damaged: stored.damaged ?? [],
-    };
+    const entries = listed.orchestrations ?? [];
+    return { entries, damaged: entries.filter((entry) => entry.damaged === true).length };
   } catch {
-    return { entries: [], damaged: ["library.json"] } as LibrarySummary;
+    return undefined;
   }
 }
-
-type LibrarySummary = Readonly<{
-  entries: readonly Readonly<{ name?: string; archived?: boolean; starter?: boolean }>[];
-  damaged: readonly string[];
-}>;
 
 function orchestraLib(places: Places, version: string, args: readonly string[]) {
   const bin = join(places.root, "versions", version, "bin", "orchestra-lib.cjs");
   if (!existsSync(bin)) return undefined;
-  const result = spawnSync([process.execPath, bin, ...args].join(" "), {
+  const starter = join(places.root, "versions", version, "lib", "full-team.v2.json");
+  const result = spawnSync(process.execPath, [bin, ...args], {
     encoding: "utf8",
-    shell: true,
     windowsHide: true,
+    env: { ...process.env, ORCHESTRA_LIB_STARTER: starter },
   });
   return result.status === 0 ? result.stdout : undefined;
 }
@@ -298,16 +296,17 @@ async function runStatus(places: Places) {
   const [mine] = host.registrations;
   say("T3 Code " + places.hostVersion + ", Orchestra folder " + places.root);
   say(mine ? "Registered: Orchestra " + mine.version : "Orchestra is not registered.");
-  const library = libraryIndex(places);
-  const starter = library.entries.find((entry) => entry.starter === true)?.name ?? "none";
-  say(
-    "Orchestrations: " +
-      library.entries.length +
-      " (starter: " +
-      starter +
-      ")" +
-      (library.damaged.length ? ", damaged: " + library.damaged.join(", ") : ""),
-  );
+  const library = mine ? librarySummary(places, mine.version) : undefined;
+  if (library)
+    say(
+      "Orchestrations: " +
+        library.entries.length +
+        " (starter: " +
+        (library.entries.find((entry) => entry.starter === true)?.name ?? "none") +
+        ")" +
+        (library.damaged ? ", damaged: " + library.damaged : ""),
+    );
+  else say("Orchestrations: not readable. Run orchestra-lib list.");
   const builds = join(places.root, "interface");
   const built = existsSync(builds)
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))

@@ -1,0 +1,12 @@
+export type Patch = Readonly<{
+  id: string;
+  file: string;
+  anchor: string;
+  insert: string;
+  before: boolean;
+}>;
+
+export const composer: string;
+export const patches: readonly Patch[];
+export function insertOnce(text: string, patch: Patch): string;
+export function applyPatches(root: string): void;
