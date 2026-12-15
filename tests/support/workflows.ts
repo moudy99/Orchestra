@@ -47,7 +47,13 @@ export function libraryStore() {
     },
   };
   let ids = 0;
-  const deps: LibraryDeps = { store, hash: sha256, newWorkflowId: () => "wf-" + ++ids };
+  let clock = 0;
+  const deps: LibraryDeps = {
+    store,
+    hash: sha256,
+    newWorkflowId: () => "wf-" + ++ids,
+    now: () => "2026-12-15T00:00:" + String(++clock).padStart(2, "0") + ".000Z",
+  };
   return {
     deps,
     version: (projectId: string) => (indexes.get(projectId) ?? empty).version,

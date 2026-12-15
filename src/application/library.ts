@@ -1,6 +1,11 @@
 import { canonical } from "../domain/canonical.ts";
 import { claimName, normalizeName, refuseLifecycle, type LibraryEntry } from "../domain/library.ts";
-import { compareDocuments, type Diagnostic, type WorkflowDocument } from "../domain/revision.ts";
+import {
+  compareDocuments,
+  issue,
+  type Diagnostic,
+  type WorkflowDocument,
+} from "../domain/revision.ts";
 import { compileWorkflow, type CompiledGraph } from "./compile-workflow.ts";
 import { deepFreeze } from "./start.ts";
 
@@ -18,6 +23,8 @@ export type LibraryIndex = Readonly<{
   version: number;
   entries: readonly LibraryEntry[];
   revisions: readonly StoredRevision[];
+  /** Workflow ids whose current revision no longer recompiles to its stored digest. */
+  damaged?: readonly string[];
 }>;
 export type LibraryStore = Readonly<{
   read: (projectId: string) => Promise<LibraryIndex>;
@@ -27,6 +34,7 @@ export type LibraryDeps = Readonly<{
   store: LibraryStore;
   hash: (text: string) => string;
   newWorkflowId: () => string;
+  now: () => string;
 }>;
 export type LibraryReason =
   | "not-found"
@@ -90,11 +98,13 @@ function snapshot<T>(value: T): T {
 }
 
 function current(index: LibraryIndex, entry: LibraryEntry) {
-  const found = index.revisions.find(
+  return index.revisions.find(
     (r) => r.workflowId === entry.workflowId && r.revision === entry.currentRevision,
   );
-  if (!found) throw Error("Library index has no current revision for " + entry.workflowId);
-  return found;
+}
+
+function damaged(reason: string, path: string): Decision {
+  return refuse("invalid", { diagnostics: [issue("damaged-revision", path)] });
 }
 
 function replaceEntry(index: LibraryIndex, entry: LibraryEntry, revisions = index.revisions) {
@@ -134,6 +144,7 @@ function addWorkflow(
     currentRevision: 1,
     archived: false,
     builtIn,
+    updatedAt: deps.now(),
   };
   const stored = {
     workflowId,
@@ -189,11 +200,9 @@ export function duplicateWorkflow(
   return mutate(deps, ctx, (index) => {
     const source = index.entries.find((e) => e.workflowId === sourceId);
     if (!source) return refuse("not-found");
-    return addWorkflow(index, deps, {
-      workflowId,
-      name,
-      document: current(index, source).document,
-    });
+    const stored = current(index, source);
+    if (!stored) return damaged("The current revision is missing.", "/entries");
+    return addWorkflow(index, deps, { workflowId, name, document: stored.document });
   });
 }
 
@@ -209,10 +218,10 @@ function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): De
   if (refusal) return refuse(refusal);
   const latest = current(index, entry);
   if (entry.currentRevision !== draft.expectedParent) {
-    const changes = compareDocuments(latest.document, draft.document);
+    const changes = latest ? compareDocuments(latest.document, draft.document) : [];
     return refuse("stale-parent", { current: { revision: entry.currentRevision, changes } });
   }
-  if (same(latest))
+  if (latest && same(latest))
     return { result: { ok: true, entry, revision: latest.revision, replayed: true } };
   const compiled = compileWorkflow(draft.document, deps.hash);
   if (!compiled.ok) return refuse("invalid", { diagnostics: compiled.diagnostics });
@@ -226,7 +235,10 @@ function decidePublish(index: LibraryIndex, draft: Draft, deps: LibraryDeps): De
     document: draft.document,
     graph: compiled.graph,
   };
-  return replaceEntry(index, { ...entry, currentRevision: revision }, [...index.revisions, stored]);
+  return replaceEntry(index, { ...entry, currentRevision: revision, updatedAt: deps.now() }, [
+    ...index.revisions,
+    stored,
+  ]);
 }
 
 export function publishRevision(deps: LibraryDeps, ctx: LibraryContext, draft: Draft) {
@@ -235,6 +247,7 @@ export function publishRevision(deps: LibraryDeps, ctx: LibraryContext, draft: D
 }
 
 function decideName(
+  deps: LibraryDeps,
   index: LibraryIndex,
   workflowId: string,
   action: "rename" | "restore",
@@ -253,6 +266,7 @@ function decideName(
     name: claimed.name,
     normalizedName: claimed.normalizedName,
     archived: false,
+    updatedAt: deps.now(),
   });
 }
 
@@ -262,7 +276,7 @@ export function renameWorkflow(
   workflowId: string,
   name: string,
 ) {
-  return mutate(deps, ctx, (index) => decideName(index, workflowId, "rename", name));
+  return mutate(deps, ctx, (index) => decideName(deps, index, workflowId, "rename", name));
 }
 
 export function restoreWorkflow(
@@ -271,7 +285,7 @@ export function restoreWorkflow(
   workflowId: string,
   name?: string,
 ) {
-  return mutate(deps, ctx, (index) => decideName(index, workflowId, "restore", name));
+  return mutate(deps, ctx, (index) => decideName(deps, index, workflowId, "restore", name));
 }
 
 export function archiveWorkflow(deps: LibraryDeps, ctx: LibraryContext, workflowId: string) {
@@ -280,7 +294,7 @@ export function archiveWorkflow(deps: LibraryDeps, ctx: LibraryContext, workflow
     if (!entry) return refuse("not-found");
     const refusal = refuseLifecycle(entry, "archive");
     if (refusal) return refuse(refusal);
-    return replaceEntry(index, { ...entry, archived: true });
+    return replaceEntry(index, { ...entry, archived: true, updatedAt: deps.now() });
   });
 }
 
@@ -303,6 +317,7 @@ export async function readRevision(
   workflowId: string,
   revision: number,
 ) {
-  const { revisions } = await deps.store.read(ctx.projectId);
-  return revisions.find((r) => r.workflowId === workflowId && r.revision === revision);
+  const index = await deps.store.read(ctx.projectId);
+  if ((index.damaged ?? []).includes(workflowId)) return undefined;
+  return index.revisions.find((r) => r.workflowId === workflowId && r.revision === revision);
 }
