@@ -5,6 +5,7 @@ export type LibraryEntry = Readonly<{
   currentRevision: number;
   archived: boolean;
   builtIn: boolean;
+  updatedAt: string;
 }>;
 export type LibraryAction = "publish" | "rename" | "archive" | "restore";
 export type NameRefusal = Readonly<{
