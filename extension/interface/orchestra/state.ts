@@ -18,6 +18,12 @@ const ThreadEntrySchema = Schema.Struct({
   project: Schema.optionalKey(Schema.String),
   startedAt: Schema.optionalKey(Schema.String),
   approved: Schema.optionalKey(Schema.String),
+  models: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ instanceId: Schema.String, model: Schema.String }),
+    ),
+  ),
 });
 
 export type StoredThreadEntry = Schema.Schema.Type<typeof ThreadEntrySchema>;

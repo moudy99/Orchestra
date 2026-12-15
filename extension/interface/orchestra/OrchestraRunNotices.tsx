@@ -25,7 +25,7 @@ export function OrchestraRunNotices(props: {
   useAutoApproval(props.environmentId, detail, props.runtimeMode, stored, onApproved);
   if (detail === null || stored === null) return null;
   const orchestration = findOrchestration(library.snapshot, stored.orchestration);
-  const notices = noticesOf(detail, orchestration, stored.approved);
+  const notices = noticesOf(detail, orchestration, stored.approved, stored.models);
   if (notices.length === 0) return null;
   return (
     <div className="flex flex-col px-3">

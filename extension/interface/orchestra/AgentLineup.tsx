@@ -1,40 +1,96 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { UsersIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
-import type { SnapshotAgent } from "./logic";
+import { AgentModelPicker } from "./AgentModelPicker";
+import type { Model, SnapshotAgent } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 
 const words: Readonly<Record<string, string>> = {
-  "writes-code": "writes code",
-  tests: "tests",
-  reads: "reads",
+  "edit-and-commit": "writes code",
+  "isolated-test": "tests",
+  "read-only": "reads",
 };
+
+function initials(name: string) {
+  const parts = name.split(/\s+/).filter(Boolean);
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 export function AgentLineup(props: {
   environmentId: EnvironmentId;
   agents: readonly SnapshotAgent[];
   current?: readonly string[];
+  chosen?: Readonly<Record<string, Model>>;
+  onModelChange?: (role: string, model: Model) => void;
 }) {
+  if (props.agents.length === 0)
+    return <p className="px-2 py-3 text-xs text-muted-foreground">No agents to show.</p>;
+  const change = props.onModelChange;
   return (
-    <ul className="flex flex-col gap-1.5">
-      {props.agents.map((agent) => {
-        const current = props.current?.includes(agent.role) === true;
-        return (
-          <li
-            key={agent.role}
-            className={cn("flex items-center gap-2 rounded px-1.5 py-1", current && "bg-accent/40")}
-          >
-            {current ? <UsersIcon className="size-3 shrink-0" aria-label="working now" /> : null}
-            <span className="text-xs font-medium">{agent.name}</span>
-            <span className="text-xs opacity-60">
-              {words[agent.permission] ?? agent.permission}
-            </span>
-            <span className="ml-auto">
-              <ModelBadge environmentId={props.environmentId} model={agent.model} />
-            </span>
-          </li>
-        );
-      })}
+    <ul className="flex flex-col gap-0.5">
+      {props.agents.map((agent) => (
+        <AgentRow
+          key={agent.role}
+          environmentId={props.environmentId}
+          agent={agent}
+          working={props.current?.includes(agent.role) === true}
+          model={props.chosen?.[agent.role] ?? agent.model}
+          {...(change ? { onModelChange: (next: Model) => change(agent.role, next) } : {})}
+        />
+      ))}
     </ul>
+  );
+}
+
+function AgentRow(props: {
+  environmentId: EnvironmentId;
+  agent: SnapshotAgent;
+  working: boolean;
+  model: Model | null;
+  onModelChange?: (model: Model) => void;
+}) {
+  const { agent, working } = props;
+  return (
+    <li
+      className={cn(
+        "flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors",
+        working ? "bg-accent" : "hover:bg-accent/50",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "relative flex size-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold",
+          working
+            ? "border-primary/40 bg-primary/10 text-primary"
+            : "border-border bg-muted text-muted-foreground",
+        )}
+      >
+        {initials(agent.name)}
+        {working ? (
+          <span className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-primary" />
+        ) : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-xs font-medium">{agent.name}</span>
+        <span className="truncate text-[11px] text-muted-foreground">
+          {working ? "working now" : (words[agent.permission] ?? agent.permission)}
+        </span>
+      </span>
+      <span className="flex min-w-0 shrink-0 justify-end">
+        {props.onModelChange ? (
+          <AgentModelPicker
+            environmentId={props.environmentId}
+            agentName={agent.name}
+            model={props.model}
+            onChange={props.onModelChange}
+          />
+        ) : (
+          <ModelBadge environmentId={props.environmentId} model={props.model} />
+        )}
+      </span>
+    </li>
   );
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
 export const chatView = "apps/web/src/components/ChatView.tsx";
+export const workflowsPage = "apps/web/src/components/workflows/WorkflowsPage.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -13,6 +14,8 @@ const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
 const viewImport = 'import { m } from "../i18n/messages";';
 const footer = "footer={timelineFooter}";
+const pageImport = 'import { WorkflowInbox } from "./WorkflowInbox";';
+const pageHeaderEnd = "          </WorkspacePageHeader>";
 
 export const patches = [
   {
@@ -80,6 +83,20 @@ export const patches = [
     ].join("\n"),
     before: false,
     replace: true,
+  },
+  {
+    id: "P12a",
+    file: workflowsPage,
+    anchor: pageImport,
+    insert: 'import { WorkflowsClose } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P12",
+    file: workflowsPage,
+    anchor: pageHeaderEnd,
+    insert: "<WorkflowsClose />",
+    before: true,
   },
 ];
 
