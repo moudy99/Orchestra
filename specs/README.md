@@ -59,4 +59,3 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [035-orchestration-library](035-orchestration-library/spec.md) · Durable orchestration library and the document additions · 2.0 phases 1 and 2 · [Implemented offline, phase 0 spike not observed](035-orchestration-library/progress.md)
 - [036-generic-engine](036-generic-engine/spec.md) · One generic engine that runs any compiled orchestration · 2.0 phase 3 · [Ready for review](036-generic-engine/progress.md)
 - [037-install-orchestrations](037-install-orchestrations/spec.md) · Install several orchestrations, seed the library and publish it · 2.0 phase 4 · [In progress](037-install-orchestrations/progress.md)
-- [038-composer-orchestra](038-composer-orchestra/spec.md) · Composer switch, first-send start, live panel and step notices · 2.0 phase 5 · [Not started](038-composer-orchestra/progress.md)
