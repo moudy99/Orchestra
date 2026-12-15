@@ -20,7 +20,12 @@ import { libraryLock, lockAddress } from "../src/adapters/library/lock.ts";
 import { nodeFileIo } from "../src/adapters/library/node-io.ts";
 import { compareWithV1 } from "../src/adapters/migrate-team.ts";
 import { compileWorkflow } from "../src/application/compile-workflow.ts";
-import { createWorkflow, duplicateWorkflow, publishRevision } from "../src/application/library.ts";
+import {
+  createWorkflow,
+  duplicateWorkflow,
+  installStarter,
+  publishRevision,
+} from "../src/application/library.ts";
 import { parseTeam } from "../src/adapters/team-schema.ts";
 import { edit, node, starter } from "./support/workflows.ts";
 
@@ -291,11 +296,16 @@ test("US9 the starter seed is idempotent and still matches the version 1 templat
   const shown = await run(space, "show", "full-team");
   assert.equal(body(shown).revision, 1);
   const document = body(shown).document as ReturnType<typeof starter>;
+  assert.deepEqual(document.modelSlots.reasoning, {
+    instanceId: "claudeAgent",
+    model: "claude-opus-5-5",
+  });
+  assert.ok(Object.values(document.modelSlots).every((binding) => binding !== null));
   const compiled = compileWorkflow(document, sha256);
   assert.ok(compiled.ok);
   assert.deepEqual(
     compareWithV1(
-      document,
+      { ...document, modelSlots: starter().modelSlots },
       compiled.graph,
       parseTeam(JSON.parse(readFileSync("templates/full-team.json", "utf8"))),
     ),
@@ -303,6 +313,19 @@ test("US9 the starter seed is idempotent and still matches the version 1 templat
   );
   const listed = await run(space, "list");
   assert.equal((body(listed).orchestrations as unknown[]).length, 1);
+});
+
+test("seeding binds an earlier starter that has no models as one new revision", async () => {
+  const base = folder();
+  const space = env(base);
+  await installStarter(deps(space), context, "Full Team", starter());
+  const seeded = await run(space, "seed");
+  assert.equal(seeded.code, 0, JSON.stringify(body(seeded)));
+  assert.equal((await run(space, "seed")).code, 0);
+  const shown = body(await run(space, "show", "full-team"));
+  assert.equal(shown.revision, 2);
+  const document = shown.document as ReturnType<typeof starter>;
+  assert.deepEqual(document.modelSlots.coding, { instanceId: "codex", model: "gpt-6.3-astra" });
 });
 
 test("the starter is protected and a lifecycle change republishes the snapshot", async () => {
@@ -529,10 +552,10 @@ test("models, publish, restore and a repeated proposal answer from the library",
   assert.deepEqual(
     (body(models).slots as { slot: string; binding: unknown }[]).map((s) => [s.slot, s.binding]),
     [
-      ["reasoning", null],
-      ["coding", null],
-      ["testing", null],
-      ["alternate", null],
+      ["reasoning", { instanceId: "claudeAgent", model: "claude-opus-5-5" }],
+      ["coding", { instanceId: "codex", model: "gpt-6.3-astra" }],
+      ["testing", { instanceId: "claudeAgent", model: "claude-sonnet-5-5" }],
+      ["alternate", { instanceId: "codex", model: "gpt-6-astra" }],
     ],
   );
   assert.equal((body(models).agents as unknown[]).length, 9);

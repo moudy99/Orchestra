@@ -10,7 +10,7 @@ import type { Model } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 
 function labelOf(current: Model | null, known: boolean) {
-  if (current === null) return "Default model";
+  if (current === null) return "Choose a model";
   return known ? null : current.model + " (unavailable)";
 }
 
@@ -53,7 +53,7 @@ export function AgentModelPicker(props: {
       popupAlign="end"
       {...(label === null ? {} : { triggerLabel: label })}
       triggerAriaLabel={
-        "Model for " + props.agentName + ": " + (label ?? current?.model ?? "default")
+        "Model for " + props.agentName + ": " + (label ?? current?.model ?? "none chosen")
       }
       onInstanceModelChange={(instanceId, model) => props.onChange({ instanceId, model })}
     />

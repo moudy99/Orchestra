@@ -1,12 +1,11 @@
 export { AgentLineup } from "./AgentLineup";
 export { ModelBadge } from "./ModelBadge";
 export { OrchestraCallDivider } from "./OrchestraCallDivider";
-export { OrchestraRunDialog } from "./OrchestraRunDialog";
+export { OrchestraWindow } from "./OrchestraWindow";
 export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
 export { useAutoApproval, useThreadRun } from "./useThreadRun";
 export { useOrchestraSend } from "./useOrchestraSend";
-export { WorkflowsClose } from "./WorkflowsClose";
 export {
   defaultKey,
   enabledKey,

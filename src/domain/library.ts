@@ -7,7 +7,7 @@ export type LibraryEntry = Readonly<{
   builtIn: boolean;
   updatedAt: string;
 }>;
-export type LibraryAction = "publish" | "rename" | "archive" | "restore";
+export type LibraryAction = "publish" | "bind-starter-models" | "rename" | "archive" | "restore";
 export type NameRefusal = Readonly<{
   ok: false;
   reason: "blank-name" | "name-taken";
@@ -35,7 +35,7 @@ export function claimName(
 }
 
 export function refuseLifecycle(entry: LibraryEntry, action: LibraryAction) {
-  if (entry.builtIn) return "starter-protected" as const;
+  if (entry.builtIn && action !== "bind-starter-models") return "starter-protected" as const;
   if (action === "restore") return entry.archived ? undefined : ("not-archived" as const);
   return entry.archived ? ("archived" as const) : undefined;
 }

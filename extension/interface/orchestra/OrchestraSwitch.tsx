@@ -1,5 +1,4 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useNavigate, useRouter } from "@tanstack/react-router";
 import { ShieldCheckIcon, UsersIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
@@ -15,7 +14,6 @@ import {
 } from "~/components/ui/select";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
-import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
 import { cn } from "~/lib/utils";
 import { AgentLineup } from "./AgentLineup";
 import {
@@ -26,7 +24,7 @@ import {
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
-import { OrchestraRunDialog } from "./OrchestraRunDialog";
+import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
 import {
   useDefaultOrchestration,
   useLibrary,
@@ -34,7 +32,6 @@ import {
   useThreadOrchestration,
 } from "./state";
 import { useThreadRun } from "./useThreadRun";
-import { rememberWorkflowsOrigin } from "./WorkflowsClose";
 
 export type SwitchContext = Readonly<{
   environmentId: EnvironmentId;
@@ -92,7 +89,11 @@ function useSwitchState(ctx: SwitchContext) {
 export function OrchestraSwitch(props: { ctx: SwitchContext }) {
   const state = useSwitchState(props.ctx);
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState(false);
+  const [windowTab, setWindowTab] = useState<WindowTab | null>(null);
+  const show = (tab: WindowTab) => {
+    setOpen(false);
+    setWindowTab(tab);
+  };
   const label = state.enabled ? (state.chosen?.name ?? "Orchestra") : "Orchestra";
   return (
     <>
@@ -108,25 +109,19 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
             <SwitchHeader enabled={state.enabled} onChange={state.setEnabled} />
             <SwitchWarnings error={state.library.error} missing={state.missing} />
             <SwitchBody state={state} environmentId={props.ctx.environmentId} />
-            <SwitchFooter
-              environmentId={props.ctx.environmentId}
-              runStatus={state.run?.status ?? null}
-              onOpenRun={() => {
-                setOpen(false);
-                setDialog(true);
-              }}
-              onLeave={() => setOpen(false)}
-            />
+            <SwitchFooter runStatus={state.run?.status ?? null} onShow={show} />
           </div>
         </PopoverPopup>
       </Popover>
-      <OrchestraRunDialog
-        open={dialog}
-        onOpenChange={setDialog}
+      <OrchestraWindow
+        open={windowTab !== null}
+        onOpenChange={(next) => {
+          if (!next) setWindowTab(null);
+        }}
         environmentId={props.ctx.environmentId}
-        threadId={props.ctx.activeThreadId}
         snapshot={state.library.snapshot}
-        entry={state.thread}
+        {...(windowTab === null ? {} : { tab: windowTab })}
+        thread={state.run === null ? null : { runId: state.run.runId }}
       />
     </>
   );
@@ -180,7 +175,9 @@ function SwitchHeader(props: { enabled: boolean; onChange: (value: boolean) => v
         aria-hidden
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-lg border",
-          props.enabled ? "border-primary/30 bg-primary/10 text-primary" : "bg-muted",
+          props.enabled
+            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            : "bg-muted",
         )}
       >
         <UsersIcon className="size-4" />
@@ -245,45 +242,17 @@ function ApprovalNote(props: { chosen: SnapshotOrchestration | null }) {
   );
 }
 
-function footerText(runStatus: string | null, reachable: boolean) {
-  if (runStatus !== null) return "Run " + runStatus;
-  return reachable ? "No run in this thread yet" : "Turn on Settings › Labs › Workflows";
-}
-
-function SwitchFooter(props: {
-  environmentId: EnvironmentId;
-  runStatus: string | null;
-  onOpenRun: () => void;
-  onLeave: () => void;
-}) {
-  const navigate = useNavigate();
-  const router = useRouter();
-  const reachable = useWorkflowEnvironmentIds().includes(props.environmentId);
+function SwitchFooter(props: { runStatus: string | null; onShow: (tab: WindowTab) => void }) {
   return (
     <div className="flex items-center justify-between gap-2 border-t px-1 pt-3">
       <span className="truncate text-xs text-muted-foreground">
-        {footerText(props.runStatus, reachable)}
+        {props.runStatus === null ? "No run in this thread yet" : "Run " + props.runStatus}
       </span>
       <div className="flex shrink-0 items-center gap-1.5">
-        {reachable ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              props.onLeave();
-              rememberWorkflowsOrigin(router.state.location.href);
-              void navigate({ to: "/workflows" });
-            }}
-          >
-            <WorkflowIcon />
-            Open workflows
-          </Button>
-        ) : null}
-        {props.runStatus === null ? null : (
-          <Button size="xs" variant="outline" onClick={props.onOpenRun}>
-            Open run
-          </Button>
-        )}
+        <Button size="xs" variant="outline" onClick={() => props.onShow("runs")}>
+          <WorkflowIcon />
+          Open Orchestra
+        </Button>
       </div>
     </div>
   );
@@ -302,7 +271,11 @@ function SwitchTrigger(props: { enabled: boolean; label: string }) {
             size="xs"
             aria-pressed={enabled}
             aria-label={enabled ? "Orchestra is on: " + label : "Orchestra is off"}
-            className={enabled ? "text-primary" : "opacity-64"}
+            className={
+              enabled
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 hover:text-emerald-800 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-700 aria-pressed:hover:bg-emerald-500/25 dark:text-emerald-300 dark:hover:text-emerald-200 dark:aria-pressed:text-emerald-300"
+                : undefined
+            }
           />
         }
       >
