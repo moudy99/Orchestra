@@ -123,6 +123,7 @@ function threadApproval(journal: Journal, pending: readonly Pending[], ports: Co
   const data = (only.options.data ?? {}) as Readonly<{ policy?: string; openQuestions?: unknown }>;
   const open = Array.isArray(data.openQuestions) ? data.openQuestions.length : 0;
   if (data.policy !== "follow-thread" || open > 0 || !journal.parent) return null;
+  if (journal.issued[only.name]) return null;
   const mode = ports.thread(journal.parent)?.runtimeMode;
   if (!mode || !threadModes.has(mode)) return null;
   const value = { choice: "approve", threadMode: mode, answeredBySession: "thread-mode" };

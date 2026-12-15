@@ -124,7 +124,8 @@ When the state is `completed`, show `result.report` in full, then the branch and
 - `not-finished`: the subagent is still working. Wait for it, then submit again.
 - `wrong-model`: the subagent ran on another model. Start the step again with the instruction's exact `target`, and submit the new thread.
 - `not-a-subagent` or `not-this-threads-agent`: the thread was not started by you with `delegate_task`. Start the step again that way.
-- `wrong-task` or `thread-used`: you passed the thread of another step. Submit the thread `delegate_task` returned for this step.
+- `wrong-task` or `thread-used`: you passed the thread of another step, or started the agent with a task other than the instruction's exact `task`. Submit the thread `delegate_task` returned for this step. If it is refused again, start the step again with the exact `task` and submit the new thread.
+- `busy`: another Orchestra command is still working on this run. Wait a few seconds and run the same command again.
 - `unknown-thread`: check that you passed the subagent's thread id, then submit once more. If it fails again, tell the user the `message` and stop.
 - `bad-choice` or `reason-needed`: ask the user again, with the choices the instruction offers and a reason where it is needed, then answer again.
 - `not-pending`: the run waits for something else. Run `start <ticket>` again and follow what it returns.
