@@ -7,8 +7,8 @@ export const chatView = "apps/web/src/components/ChatView.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
+const composerHooks = "const primaryEnvironmentId = usePrimaryEnvironmentId();";
 const beforeSend = "const submission = submitComposerDraft({";
-const slashBranch = 'if (item.command === "side" || item.command === "btw") {';
 const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
 const viewImport = 'import { m } from "../i18n/messages";';
@@ -19,31 +19,30 @@ export const patches = [
     id: "P1",
     file: composer,
     anchor: composerImport,
-    insert: 'import { OrchestraSwitch, orchestraBeforeSend, orchestraSlash } from "../orchestra";',
+    insert: 'import { OrchestraSwitch, useOrchestraSend } from "../orchestra";',
     before: false,
   },
   {
     id: "P2",
     file: composer,
     anchor: composerSlot,
-    insert:
-      "<OrchestraSwitch ctx={{ environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }} />",
+    insert: "<OrchestraSwitch ctx={{ environmentId, activeThreadId, draftId }} />",
     before: true,
+  },
+  {
+    id: "P3a",
+    file: composer,
+    anchor: composerHooks,
+    insert:
+      "const orchestraSend = useOrchestraSend({ environmentId, activeThreadId, draftId, gitCwd });",
+    before: false,
   },
   {
     id: "P3",
     file: composer,
     anchor: beforeSend,
     insert:
-      'if (orchestraBeforeSend({ promptRef, applyPromptReplacementStable, environmentId, activeThreadId, activeThread, routeKind, draftId, gitCwd }) === "cancel") return false;',
-    before: true,
-  },
-  {
-    id: "P4",
-    file: composer,
-    anchor: slashBranch,
-    insert:
-      "if (orchestraSlash(item.command, { trigger, snapshot, applyPromptReplacement, setComposerHighlightedItemId })) return;",
+      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread }) === "cancel") return false;',
     before: true,
   },
   {
@@ -75,7 +74,7 @@ export const patches = [
       "footer={",
       "  <>",
       "    {timelineFooter}",
-      "    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} />",
+      "    <OrchestraRunNotices environmentId={environmentId} threadId={activeThreadId} runtimeMode={runtimeMode} />",
       "  </>",
       "}",
     ].join("\n"),
