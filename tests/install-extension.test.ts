@@ -468,3 +468,32 @@ test("a version with a stray suffix is refused", async () => {
   } as const);
   assert.equal(result.ok, false);
 });
+
+const v2files: Record<string, string> = {
+  ...files,
+  "Orchestra/lib/adapters/t3/orchestra.js": 'export const workflowName = "orchestra";',
+};
+const v2manifest = {
+  ...manifest,
+  version: "2.0.0-dev.1",
+  ownedPaths: Object.keys(v2files),
+  payloadDigests: Object.fromEntries(
+    Object.entries(v2files).map(([path, text]) => [path, digest(text)]),
+  ),
+};
+const v2payload = { signature: "valid", files: v2files } as const;
+
+test("refuses a partial 2.0 layout and names the workflow file that is missing", async () => {
+  const { places, shim } = machine();
+  const first = await install(installDeps(places), v2manifest, v2payload);
+  assert.equal(first.ok, true);
+  const engine = join(places.t3Home, "workflows", "orchestra.ts");
+  assert.ok(existsSync(engine));
+  rmSync(engine);
+  const second = await install(installDeps(places), v2manifest, v2payload);
+  assert.equal(second.ok, false);
+  assert.deepEqual(!second.ok ? second.report.reasons : [], ["partial-layout"]);
+  assert.deepEqual(!second.ok ? second.report.items : [], ["orchestra.ts"]);
+  assert.ok(!existsSync(engine), "a refused install writes nothing");
+  assert.match(readFileSync(shim, "utf8"), /versions\/2\.0\.0-dev\.1\/lib\/adapters\/t3\//);
+});

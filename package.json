@@ -8,9 +8,10 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "check": "prettier --check src tests scripts installer extension .github/review && npm run lint && tsc --noEmit && npm run team:check && node --test tests/*.test.ts .github/review/*.test.mjs && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
+    "check": "prettier --check src tests scripts installer extension .github/review && npm run lint && tsc --noEmit && npm run team:check && npm run cli:build && node --test tests/*.test.ts .github/review/*.test.mjs && node scripts/check-skills.mjs && node scripts/check-docs.mjs",
     "lint": "eslint src tests scripts installer extension .github/review eslint.config.mjs",
     "test": "node --test tests/*.test.ts",
+    "cli:build": "esbuild extension/bin/orchestra-lib.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/bin/orchestra-lib.cjs --log-level=warning",
     "demo": "node scripts/demo.ts",
     "skills:sync": "node scripts/check-skills.mjs --sync",
     "format": "prettier --write src tests scripts installer extension .github/review",

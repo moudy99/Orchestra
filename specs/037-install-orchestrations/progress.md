@@ -16,8 +16,13 @@
 
 ## Remaining
 
-- The reviewer's question on T016: bundle the engine with esbuild, or keep shipping the modules the coverage test proves complete.
-- The owner's Windows run of `npm run check` and the real interface build before merge.
+- The owner's re-run of `npm run check` and the real interface build on Windows at this head, before merge.
+- An install over a real 1.1.0 installation on Windows, which is the owner's check.
+
+| 2026-12-15 | CLI bundle in the payload | `npm run cli:build` bundles `extension/bin/orchestra-lib.ts` with esbuild (`--bundle --platform=node --target=node24 --format=cjs`) into `dist/bin/orchestra-lib.cjs` (826 KB, and `node dist/bin/orchestra-lib.cjs list` answers). The payload ships it as `bin/orchestra-lib.cjs` beside `orchestra-lib.cmd`, `check` builds it before the tests, and `tests/payload-coverage.test.ts` fails when either entry or either file is missing. The engine stays plain modules, as the reviewer decided; only the CLI is bundled. |
+| 2026-12-15 | T013 seed and install twice | `tests/npm-installer.test.ts` installs the real payload (the bundle, the launcher, the templates and the shims listed in `scripts/payload-sources.ts`) into an empty machine, then runs the installed `bin/orchestra-lib.cjs seed` and `publish` the way `scripts/setup.ts` does. It asserts one starter in `data/orchestrations/library.json` and a published `interface/0.1.16/orchestra/library.json` that passes `librarySnapshotSchema`. A second install reuses the registration, and seeding again still leaves one entry. The test fails when `bin/orchestra-lib.cjs` is not in the payload, which is the gap the reviewer found. |
+| 2026-12-15 | T008 partial 2.0 layout | Refused by name. `partialLayout` in `scripts/setup-host.ts` reports the workflow files a registered version should have registered but does not, `checkCompatibility` returns `partial-layout` with those names as items, and `installRefused` prints "Orchestra's workflow files are incomplete: orchestra.ts is missing". `tests/install-extension.test.ts` installs a 2.0 payload, deletes `orchestra.ts`, installs again and asserts the refusal, the name and that nothing was written. |
+| 2026-12-15 | T018 Windows build recorded | Observed on the owner's Windows machine at `f4799a9` (reviewer's comment on PR 71): `npm run check` 674 tests, 671 pass, 0 fail, 3 skipped; the real interface build `node extension/interface/build.mjs --t3 0.1.16` finishes in 1m 20s and the marker records `"ui": 2` and `"patches": ["P1","P2"]`. |
 
 ## Not observed
 
@@ -27,9 +32,10 @@
 
 ## Handoff
 
-- **Head**: `d3a1440` on `037-install-orchestrations`, PR #71, ready for review.
-- **Proven here**: `npm run check` 674 tests, 659 passing; the 15 failures are this box's git 2.34.1 lacking `worktree list -z`, the same as `main`. The payload coverage test walks the TypeScript sources and proves the engine module list complete. The patch table's two rows apply to a real 0.1.16 checkout.
+- **Head**: the commit that carries this file on `037-install-orchestrations`, PR #71, ready for review.
+- **Proven here**: `npm run check` 677 tests, 661 passing; the 15 failures are this box's git 2.34.1 lacking `worktree list -z`, the same as `main`. `npm run demo` completes. The payload test proves every module the shims import plus the CLI bundle and its launcher. T013 seeds and publishes through the installed CLI and leaves one starter after a second install. T008 refuses a partial 2.0 layout by name.
 - **Proven on Windows (the reviewer, `f4799a9`)**: 674 tests, 671 pass, 0 fail, 3 skipped; the real interface build finishes in 1m 20s and the marker records `"ui": 2` and `["P1","P2"]`.
-- **Unproven**: a real install seeding and publishing, because the payload ships neither `bin/orchestra-lib.cjs` nor `orchestra-lib.cmd` and nothing builds `extension/bin/orchestra-lib.ts`, so `orchestraLib()` returns `undefined` on an installed copy.
-- **Next step, in this order**: (1) build the CLI bundle with esbuild into `bin/orchestra-lib.cjs`, ship it and `orchestra-lib.cmd` in `scripts/payload-sources.ts`, and extend the coverage test so a missing `bin/orchestra-lib.cjs` fails it; (2) T013, seeding into an empty library and installing twice through the real payload path; (3) T008, a partial 2.0 layout is refused; (4) T018, record the Windows build above in this file.
-- **Decisions**: T016 is answered by the reviewer: keep the engine as plain modules, bundle only the CLI. T017 moved to 038. Nothing is waiting on the owner.
+- **Unproven**: an install over a real 1.1.0 installation on Windows, and a live run of `orchestra` on T3 Code 0.1.16. The phase 0 spike results are still not observed, so the read-only runtime mode stays one empty table.
+- **Next step**: the owner re-runs `npm run check` and the interface build on Windows at this head; if both are clean this PR merges by rebase. Phase 5 is `038-composer-orchestra` (PR 72).
+- **Decisions**: T016 is answered by the reviewer: keep the engine as plain modules, bundle only the CLI. T017 moved to 038.
+- **Correction**: an earlier comment on this PR named `07b9df3` as the commit that bundled the CLI. That commit was never pushed and this branch carried none of it, so the work was redone here and is in the head above.
