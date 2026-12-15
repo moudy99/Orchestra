@@ -397,3 +397,79 @@ export function autoApproval(
   if (entry.project && tag("project") && tag("project") !== "project:" + entry.project) return null;
   return question.id;
 }
+
+export type SendContext = Readonly<{
+  enabled: boolean;
+  promptRef: { current: string };
+  applyPromptReplacementStable: (start: number, end: number, text: string) => void;
+  environmentId: string;
+  activeThreadId: string | null;
+  activeThread: { readonly latestUserMessageAt: string | null } | null;
+  routeKind: string;
+  draftId: string | null;
+  gitCwd: string | null;
+  snapshot: Snapshot | null;
+  defaultId: string | null;
+  threadEntry: ThreadEntry | null;
+  entry: string;
+  now: Date;
+  random: () => number;
+  store: (entry: ThreadEntry) => void;
+}>;
+
+export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
+  const prompt = context.promptRef.current;
+  const start = shouldStart({
+    enabled: context.enabled,
+    routeKind: context.routeKind,
+    latestUserMessageAt: context.activeThread?.latestUserMessageAt ?? null,
+    prompt,
+  });
+  if (!start) return "send";
+  const id = context.threadEntry?.orchestration ?? context.defaultId;
+  const orchestration = findOrchestration(context.snapshot, id);
+  if (!orchestration) return "cancel";
+  const ticket = newTicket(context.now, context.random);
+  const thread = context.activeThreadId ?? "new";
+  const text = buildCall({
+    orchestration: orchestration.id,
+    revision: orchestration.revision,
+    name: orchestration.name,
+    thread,
+    request: prompt,
+    ticket,
+    entry: context.entry,
+  });
+  context.applyPromptReplacementStable(0, prompt.length, text);
+  context.store({
+    orchestration: orchestration.id,
+    revision: orchestration.revision,
+    ticket,
+    requestSha256: text
+      .slice(text.lastIndexOf("request sha256:") + "request sha256:".length)
+      .split("\n")[0],
+    project: context.gitCwd ?? undefined,
+    startedAt: context.now.toISOString(),
+  });
+  return "send";
+}
+
+export type SlashContext = Readonly<{
+  applyPromptReplacement: (start: number, end: number, text: string) => void;
+  prompt: string;
+  setComposerHighlightedItemId: (id: string | null) => void;
+}>;
+
+const designer = [
+  "🎼 Orchestra design",
+  "Create an orchestration for the following work. Ask me the questions you need before you write it.",
+  "",
+];
+
+export function orchestraSlash(command: string, context: SlashContext): boolean {
+  if (command !== "add-orch" && command !== "edit-orch") return false;
+  const text = designer.join("\n");
+  context.applyPromptReplacement(0, context.prompt.length, text);
+  context.setComposerHighlightedItemId(null);
+  return true;
+}
