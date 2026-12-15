@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { AgentLineup } from "./AgentLineup";
 import { findOrchestration } from "./logic";
@@ -46,22 +47,23 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
 
   return (
     <Popover>
-      <PopoverTrigger
-        render={
-          <ComposerControl
-            size="xs"
-            aria-pressed={enabled}
-            aria-label={enabled ? "Orchestra is on" : "Orchestra is off"}
-            title={enabled ? "Orchestra is on" : "Orchestra is off"}
-            className={enabled ? undefined : "opacity-64"}
-          />
-        }
-      >
-        <UsersIcon />
-        <span data-composer-control-label>
-          {enabled ? (chosen?.name ?? "Orchestra") : "Orchestra"}
-        </span>
-      </PopoverTrigger>
+      <SharedTooltipTrigger label={enabled ? "Orchestra is on" : "Orchestra is off"}>
+        <PopoverTrigger
+          render={
+            <ComposerControl
+              size="xs"
+              aria-pressed={enabled}
+              aria-label={enabled ? "Orchestra is on" : "Orchestra is off"}
+              className={enabled ? undefined : "opacity-64"}
+            />
+          }
+        >
+          <UsersIcon />
+          <span data-composer-control-label>
+            {enabled ? (chosen?.name ?? "Orchestra") : "Orchestra"}
+          </span>
+        </PopoverTrigger>
+      </SharedTooltipTrigger>
       <OrchestraPanel
         context={props.ctx}
         enabled={enabled}
