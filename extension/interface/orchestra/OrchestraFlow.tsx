@@ -3,7 +3,7 @@ import { ArrowDownIcon, CircleCheckIcon, RotateCcwIcon, ShieldCheckIcon } from "
 import type { CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import { AgentAvatar } from "./AgentLineup";
-import { flowOf, type FlowStep, type Model, type SnapshotOrchestration } from "./logic";
+import { agentLabel, flowOf, type FlowStep, type Model, type SnapshotOrchestration } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 
 const stepTitles: Readonly<Record<string, string>> = {
@@ -111,8 +111,8 @@ function StepAgents(props: {
           key={agent.role}
           className="flex min-w-0 items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pe-2 ps-1"
         >
-          <AgentAvatar name={agent.name} />
-          <span className="truncate text-xs font-medium">{agent.name}</span>
+          <AgentAvatar name={agent.nickname ?? agent.name} />
+          <span className="truncate text-xs font-medium">{agentLabel(agent)}</span>
           <span aria-hidden className="text-muted-foreground/50">
             ·
           </span>

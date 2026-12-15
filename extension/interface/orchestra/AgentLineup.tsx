@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { cn } from "~/lib/utils";
 import { AgentModelPicker } from "./AgentModelPicker";
-import type { Model, SnapshotAgent } from "./logic";
+import { agentLabel, type Model, type SnapshotAgent } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 
 const words: Readonly<Record<string, string>> = {
@@ -82,9 +82,9 @@ function AgentRow(props: {
         working ? "bg-emerald-500/8" : "hover:bg-accent/50",
       )}
     >
-      <AgentAvatar name={agent.name} working={working} />
+      <AgentAvatar name={agent.nickname ?? agent.name} working={working} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-xs font-medium">{agent.name}</span>
+        <span className="truncate text-xs font-medium">{agentLabel(agent)}</span>
         <span className="truncate text-[11px] text-muted-foreground">
           {working ? "working now" : (words[agent.permission] ?? agent.permission)}
         </span>
@@ -93,7 +93,7 @@ function AgentRow(props: {
         {props.onModelChange ? (
           <AgentModelPicker
             environmentId={props.environmentId}
-            agentName={agent.name}
+            agentName={agentLabel(agent)}
             model={props.model}
             onChange={props.onModelChange}
           />

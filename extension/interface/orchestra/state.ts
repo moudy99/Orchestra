@@ -1,10 +1,11 @@
 import * as Schema from "effect/Schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { snapshotSchema, type Snapshot } from "./logic";
+import { snapshotSchema, withNames, type AgentNames, type Snapshot } from "./logic";
 
 export const enabledKey = "orchestra:enabled";
 export const defaultKey = "orchestra:default";
+export const namesKey = "orchestra:agent-names";
 
 export function threadKey(environmentId: string, threadOrDraftId: string) {
   return "orchestra:thread:" + environmentId + ":" + threadOrDraftId;
@@ -48,6 +49,13 @@ export function useThreadOrchestration(environmentId: string, threadOrDraftId: s
   );
 }
 
+const noNames: AgentNames = {};
+const NamesSchema = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String));
+
+export function useAgentNames() {
+  return useLocalStorage<AgentNames, AgentNames>(namesKey, noNames, NamesSchema);
+}
+
 export type LibraryState = Readonly<{
   snapshot: Snapshot | null;
   error: string | null;
@@ -86,5 +94,7 @@ export function useLibrary(refreshMs: number | null): LibraryState {
     };
   }, [refreshMs, nonce]);
 
-  return { snapshot, error, reload };
+  const [names] = useAgentNames();
+  const named = useMemo(() => withNames(snapshot, names), [snapshot, names]);
+  return { snapshot: named, error, reload };
 }
