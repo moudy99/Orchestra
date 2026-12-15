@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import {
+  autoApproval,
+  buildCall,
+  currentNode,
+  findOrchestration,
+  newTicket,
+  noticesOf,
+  parseCall,
+  pickRun,
+  sha256,
+  shouldStart,
+  snapshotSchema,
+  type RunDetail,
+  type ThreadEntry,
+} from "../extension/interface/orchestra/logic.ts";
+
+const entry = "C:\\Orchestra\\versions\\2.0.0-dev.1\\call.md";
+
+function call(request = "Add a health check endpoint.") {
+  return buildCall({
+    orchestration: "full-team",
+    revision: 3,
+    name: "Full team",
+    thread: "thread-1",
+    request,
+    ticket: "orchestra-20260101-1200-abcd",
+    entry,
+  });
+}
+
+test("a built call parses back to what it was built from", () => {
+  const text = call();
+  const parsed = parseCall(text);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.call.request, "Add a health check endpoint.");
+  assert.equal(parsed.call.ticket, "orchestra-20260101-1200-abcd");
+  assert.equal(parsed.call.orchestration, "full-team");
+  assert.equal(parsed.call.revision, 3);
+  assert.equal(parsed.call.thread, "thread-1");
+  assert.equal(parsed.call.requestSha256, sha256("Add a health check endpoint."));
+});
+
+test("a multi-line request survives unchanged", () => {
+  const request = "Line one.\n\nLine three with 🎼 and a --- marker lookalike.\n";
+  const parsed = parseCall(call(request));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.equal(parsed.call.request, request);
+});
+
+test("a changed request line is refused by the hash", () => {
+  const lines = call().split("\n");
+  lines[1] = "Add two health check endpoints.";
+  const parsed = parseCall(lines.join("\n"));
+  assert.equal(parsed.ok, false);
+  if (!parsed.ok) assert.equal(parsed.reason, "request hash does not match");
+});
+
+test("a second marker or a second call line is refused", () => {
+  const text = call();
+  const doubled = text + "\n--- orchestra-call orchestra-20260101-1200-abcd ---\n";
+  assert.equal(parseCall(doubled).ok, false);
+  const twoLines = text + "\n" + text.split("\n")[3];
+  assert.equal(parseCall(twoLines).ok, false);
+});
+
+test("a ticket that does not match its marker is refused", () => {
+  const text = call().replace(
+    "--- orchestra-call orchestra-20260101-1200-abcd ---",
+    "--- orchestra-call orchestra-20260101-1200-zzzz ---",
+  );
+  const parsed = parseCall(text);
+  assert.equal(parsed.ok, false);
+});
+
+test("a plain message is not a call", () => {
+  assert.equal(parseCall("hello").ok, false);
+  assert.equal(parseCall("").ok, false);
+});
+
+test("sha256 matches node:crypto", () => {
+  const cases = ["", "ascii", "🎼 Orchestra", "a".repeat(64 * 1024), "line\nline\ttab"];
+  for (const value of cases) {
+    assert.equal(sha256(value), createHash("sha256").update(value, "utf8").digest("hex"));
+  }
+});
+
+test("newTicket uses the documented form", () => {
+  const ticket = newTicket(new Date("2026-03-04T05:06:00Z"), () => 0.5);
+  assert.match(ticket, /^orchestra-20260304-0506-[0-9a-f]{4}$/);
+  assert.equal(ticket, "orchestra-20260304-0506-8888");
+});
+
+test("shouldStart is true only for a first, plain, enabled send", () => {
+  const base = { enabled: true, routeKind: "draft", latestUserMessageAt: null, prompt: "Do it." };
+  assert.equal(shouldStart(base), true);
+  assert.equal(shouldStart({ ...base, enabled: false }), false);
+  assert.equal(
+    shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: "2026-01-01T00:00:00Z" }),
+    false,
+  );
+  assert.equal(shouldStart({ ...base, prompt: "   " }), false);
+  assert.equal(shouldStart({ ...base, prompt: "/orchestra status" }), false);
+  assert.equal(shouldStart({ ...base, prompt: call() }), false);
+  assert.equal(shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: null }), true);
+});
+
+test("pickRun takes the newest orchestra run, then a ticket tag", () => {
+  const runs = [
+    { id: "a", workflow: "orchestra", startedAt: "2026-01-01T00:00:00Z", tags: [] },
+    { id: "b", workflow: "orchestra", startedAt: "2026-01-02T00:00:00Z", tags: [] },
+    { id: "c", workflow: "orchestra-save", startedAt: "2026-01-03T00:00:00Z", tags: [] },
+  ];
+  assert.equal(pickRun(runs)?.id, "b");
+  assert.equal(pickRun([], "t1"), null);
+  assert.equal(
+    pickRun([{ id: "d", workflow: "other", startedAt: "x", tags: ["ticket:t1"] }], "t1")?.id,
+    "d",
+  );
+  assert.equal(pickRun([], "t1")?.id, undefined);
+});
+
+test("snapshotSchema accepts a good snapshot and rejects bad ones", () => {
+  const good = {
+    schema: 1,
+    orchestrations: [
+      {
+        id: "full-team",
+        name: "Full team",
+        revision: 2,
+        archived: false,
+        damaged: false,
+        starter: true,
+        approval: "follow-thread",
+        agents: [
+          {
+            role: "backend",
+            name: "Backend",
+            permission: "writes-code",
+            model: { instanceId: "claude", model: "opus" },
+          },
+        ],
+      },
+    ],
+  };
+  const parsed = snapshotSchema(good);
+  assert.equal(parsed?.orchestrations[0]?.agents[0]?.name, "Backend");
+  assert.equal(findOrchestration(parsed, "full-team")?.revision, 2);
+  assert.equal(snapshotSchema({ schema: 2, orchestrations: [] }), null);
+  assert.equal(snapshotSchema({ schema: 1 }), null);
+  assert.equal(
+    snapshotSchema({
+      schema: 1,
+      orchestrations: [{ id: "x", name: "X", revision: 1, approval: "sometimes", agents: [] }],
+    }),
+    null,
+  );
+  assert.equal(
+    snapshotSchema({
+      schema: 1,
+      orchestrations: [
+        { id: "x", name: "X", revision: 1, approval: "always", agents: [{ role: "a" }] },
+      ],
+    }),
+    null,
+  );
+});
+
+const detail = (over: Partial<RunDetail> = {}): RunDetail => ({
+  run: { id: "run-1", workflow: "orchestra", state: "running", tags: [] },
+  steps: [
+    { id: "n-requirements-1-done", label: "Requirements", state: "done", outcome: "accepted" },
+    { id: "n-backend-1", label: "Backend", state: "running" },
+  ],
+  questions: [],
+  ...over,
+});
+
+test("noticesOf turns steps, questions and the final state into notices", () => {
+  const snapshot = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "full-team",
+        name: "Full team",
+        revision: 1,
+        approval: "always",
+        agents: [{ role: "backend", name: "Backend", permission: "writes-code", model: null }],
+      },
+    ],
+  });
+  const notices = noticesOf(
+    detail({
+      questions: [{ id: "q1", title: "Which database?" }],
+      run: { id: "run-1", workflow: "orchestra", state: "completed", tags: [] },
+    }),
+    snapshot,
+  );
+  const labels = notices.map((notice) => notice.label);
+  assert.ok(labels.includes("Backend completed") === false);
+  assert.ok(labels.includes("Backend is working…"));
+  assert.ok(labels.includes("Orchestra needs you · Which database?"));
+  assert.ok(labels.includes("Orchestra finished · completed"));
+
+  const stopped = noticesOf(
+    detail({
+      run: { id: "r", workflow: "orchestra", state: "failed", reason: "no tests", tags: [] },
+    }),
+    snapshot,
+  );
+  assert.ok(stopped.some((notice) => notice.label === "Orchestra stopped · no tests"));
+});
+
+test("currentNode follows the running step then the last finished one", () => {
+  assert.equal(currentNode(detail()), "backend");
+  assert.equal(
+    currentNode(
+      detail({ steps: [{ id: "n-requirements-1-done", label: "Requirements", state: "done" }] }),
+    ),
+    "requirements",
+  );
+  assert.equal(currentNode(detail({ steps: [], questions: [{ id: "q", title: "t" }] })), null);
+});
+
+test("autoApproval answers once, only for the entry that started the run", () => {
+  const started: ThreadEntry = {
+    orchestration: "full-team",
+    revision: 3,
+    ticket: "t1",
+    requestSha256: "abc",
+    project: "C:\\work",
+  };
+  const waiting = detail({
+    run: {
+      id: "run-1",
+      workflow: "orchestra",
+      state: "waiting",
+      tags: [
+        "ticket:t1",
+        "orchestration:full-team",
+        "revision:3",
+        "request:abc",
+        "project:C:\\work",
+      ],
+    },
+    steps: [],
+    questions: [{ id: "q1", title: "Approve scope", policy: "follow-thread" }],
+  });
+  assert.equal(autoApproval(started, waiting, "auto"), "q1");
+  assert.equal(autoApproval(started, waiting, "full-access"), "q1");
+  assert.equal(autoApproval(started, waiting, "approval-required"), null);
+  assert.equal(autoApproval({ ...started, approved: "q1" }, waiting, "auto"), null);
+  assert.equal(autoApproval(started, { ...waiting, questions: [] }, "auto"), null);
+  assert.equal(
+    autoApproval(
+      started,
+      { ...waiting, questions: [{ id: "q1", title: "t", policy: "always" }] },
+      "auto",
+    ),
+    null,
+  );
+  const foreign = { ...waiting, run: { ...waiting.run, tags: ["ticket:t2"] } };
+  assert.equal(autoApproval(started, foreign, "auto"), null);
+  assert.equal(autoApproval(null, waiting, "auto"), null);
+});
