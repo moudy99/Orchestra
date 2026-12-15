@@ -134,7 +134,7 @@ function RunItem(props: { run: RunRow; selected: boolean; onPick: () => void }) 
         aria-current={props.selected ? "true" : undefined}
         title={new Date(run.startedAt).toLocaleString()}
         className={cn(
-          "flex w-full items-center gap-2 rounded-md px-2 py-1 text-start text-xs outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-start text-xs outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
           props.selected && "bg-accent text-accent-foreground",
         )}
       >

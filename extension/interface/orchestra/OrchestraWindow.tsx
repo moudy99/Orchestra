@@ -109,7 +109,7 @@ function WindowTabs(props: { tab: WindowTab; onChange: (tab: WindowTab) => void 
           tabIndex={props.tab === item.id ? 0 : -1}
           onClick={() => props.onChange(item.id)}
           className={cn(
-            "rounded-md px-3 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "cursor-pointer rounded-md px-3 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
             props.tab === item.id && "bg-background text-foreground shadow-xs",
           )}
         >

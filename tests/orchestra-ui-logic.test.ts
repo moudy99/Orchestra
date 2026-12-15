@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import {
+  agentLabel,
   autoApproval,
   buildCall,
   currentNode,
+  renamed,
   rolesAt,
   runModels,
   findOrchestration,
@@ -17,6 +19,7 @@ import {
   sha256,
   shouldStart,
   snapshotSchema,
+  withNames,
   type RunDetail,
   type ThreadEntry,
 } from "../extension/interface/orchestra/logic.ts";
@@ -425,4 +428,62 @@ test("runModels reads the models a run used: its per-agent pick, then its slot",
     tester: null,
   });
   assert.equal(runModels(intake, null), undefined);
+});
+
+test("agents carry a person's name beside their role, starter defaults and edits included", () => {
+  const agent = (role: string, name: string) => ({
+    role,
+    name,
+    permission: "read-only",
+    model: null,
+  });
+  const snapshot = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "full-team",
+        name: "Full Team",
+        revision: 2,
+        approval: "always",
+        starter: true,
+        agents: [agent("staff", "Staff Engineer"), agent("planner", "Planner")],
+      },
+      {
+        id: "mine",
+        name: "Mine",
+        revision: 1,
+        approval: "always",
+        agents: [agent("coder", "Coder")],
+      },
+    ],
+  });
+  const plain = withNames(snapshot, {});
+  const [starter, mine] = plain?.orchestrations ?? [];
+  assert.equal(agentLabel(starter!.agents[0]!), "Alex (Staff Engineer)");
+  assert.equal(agentLabel(mine!.agents[0]!), "Coder");
+  const names = renamed(
+    renamed({}, "mine", "coder", "  Ada   Lovelace "),
+    "full-team",
+    "planner",
+    "",
+  );
+  const edited = withNames(snapshot, names);
+  assert.equal(agentLabel(edited!.orchestrations[1]!.agents[0]!), "Ada Lovelace (Coder)");
+  assert.equal(agentLabel(edited!.orchestrations[0]!.agents[1]!), "Planner");
+  assert.equal(renamed({}, "x", "y", "z".repeat(90)).x?.y?.length, 40);
+  assert.equal(withNames(null, {}), null);
+  const odd = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      {
+        id: "constructor",
+        name: "X",
+        revision: 1,
+        approval: "always",
+        agents: [agent("length", "L")],
+      },
+    ],
+  });
+  assert.equal(agentLabel(withNames(odd, {})!.orchestrations[0]!.agents[0]!), "L");
+  assert.equal(renamed({}, "x", "y", "A\u202Eb").x?.y, "Ab");
 });

@@ -184,6 +184,7 @@ export type SnapshotAgent = Readonly<{
   permission: string;
   model: Model | null;
   skills: readonly string[];
+  nickname?: string;
 }>;
 export type SnapshotOrchestration = Readonly<{
   id: string;
@@ -422,7 +423,7 @@ function rosterOf(
       const found = orchestration?.agents.find((item) => item.role === role);
       return found ? [found] : [];
     });
-    if (agents.length > 0) names.set(stop.node, agents.map((agent) => agent.name).join(", "));
+    if (agents.length > 0) names.set(stop.node, agents.map(agentLabel).join(", "));
     const [only] = agents;
     if (agents.length === 1 && only) models.set(stop.node, chosen?.[only.role] ?? only.model);
   }
@@ -715,4 +716,56 @@ export function runModels(intake: unknown, stored: unknown) {
       bindingOf(picked["role:" + role.id]) ?? bindingOf(picked[slot]) ?? bindingOf(slots[slot]);
   }
   return models;
+}
+
+export type AgentNames = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+export const maxNickname = 40;
+
+const starterNames: Readonly<Record<string, string>> = {
+  analyst: "Maya",
+  planner: "Noah",
+  implementer: "Leo",
+  reviewer: "Sara",
+  staff: "Alex",
+  functional: "Omar",
+  ux: "Lina",
+  regression: "Adam",
+  reporter: "Nora",
+};
+
+export function agentLabel(agent: SnapshotAgent) {
+  return agent.nickname ? agent.nickname + " (" + agent.name + ")" : agent.name;
+}
+
+export function cleanNickname(text: string) {
+  return text
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxNickname);
+}
+
+function nicknameOf(orchestration: SnapshotOrchestration, role: string, names: AgentNames) {
+  const chosen = Object.hasOwn(names, orchestration.id) ? names[orchestration.id] : undefined;
+  const stored = chosen && Object.hasOwn(chosen, role) ? chosen[role] : undefined;
+  if (typeof stored === "string") return cleanNickname(stored);
+  const fallback = Object.hasOwn(starterNames, role) ? starterNames[role] : undefined;
+  return orchestration.starter ? (fallback ?? "") : "";
+}
+
+export function withNames(snapshot: Snapshot | null, names: AgentNames): Snapshot | null {
+  if (!snapshot) return null;
+  const orchestrations = snapshot.orchestrations.map((orchestration) => ({
+    ...orchestration,
+    agents: orchestration.agents.map((agent) => {
+      const nickname = nicknameOf(orchestration, agent.role, names);
+      return nickname ? { ...agent, nickname } : agent;
+    }),
+  }));
+  return { ...snapshot, orchestrations };
+}
+
+export function renamed(names: AgentNames, orchestration: string, role: string, text: string) {
+  return { ...names, [orchestration]: { ...names[orchestration], [role]: cleanNickname(text) } };
 }
