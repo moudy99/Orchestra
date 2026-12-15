@@ -5,6 +5,7 @@ export { OrchestraRunDialog } from "./OrchestraRunDialog";
 export { OrchestraSettingsPage } from "./OrchestraSettingsPage";
 export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
+export { useDesignerDraft } from "./useDesignerDraft";
 export { useAutoApproval, useThreadRun } from "./useThreadRun";
 export {
   defaultKey,

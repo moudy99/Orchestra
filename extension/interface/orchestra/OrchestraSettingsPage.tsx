@@ -1,12 +1,13 @@
-import { UsersIcon } from "lucide-react";
+import { PlusIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { SettingsPageContainer, SettingsSection } from "~/components/settings/settingsLayout";
+import { Button } from "~/components/ui/button";
 import { OrchestrationCard } from "./OrchestrationCard";
 import { OrchestrationDetails } from "./OrchestrationDetails";
-import { OrchestrationHistory } from "./OrchestrationHistory";
 import { defaultStatus, findOrchestration, visibleOrchestrations } from "./logic";
 import { useDefaultOrchestration, useLibrary, useOrchestraEnabled } from "./state";
+import { useDesignerDraft } from "./useDesignerDraft";
 
 export function OrchestraSettingsPage(props: { environmentId: EnvironmentId }) {
   const library = useLibrary(null);
@@ -62,6 +63,7 @@ function OrchestrationSection(props: {
       title="Orchestrations"
       icon={UsersIcon}
       description="Pick one to see its route, its limits and its runs."
+      headerAction={<CreateWithAddOrch />}
     >
       {listed.map((item) => (
         <OrchestrationCard
@@ -73,10 +75,10 @@ function OrchestrationSection(props: {
         />
       ))}
       {props.open === null ? null : (
-        <>
-          <OrchestrationDetails orchestration={findOrchestration(props.snapshot, props.open)} />
-          <OrchestrationHistory environmentId={props.environmentId} orchestrationId={open} />
-        </>
+        <OrchestrationDetails
+          environmentId={props.environmentId}
+          orchestration={findOrchestration(props.snapshot, props.open)}
+        />
       )}
       {archived.length === 0 ? null : (
         <details className="px-2 pt-2">
@@ -137,5 +139,33 @@ function OrchestraPreferenceRows(props: {
         </p>
       )}
     </>
+  );
+}
+
+function CreateWithAddOrch() {
+  const designer = useDesignerDraft();
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        variant="ghost-muted"
+        size="xs"
+        onClick={() => {
+          void designer.start("/add-orch").then(async (opened) => {
+            if (opened) return;
+            const copied = await navigator.clipboard
+              ?.writeText("/add-orch ")
+              .then(() => true)
+              .catch(() => false);
+            setNote(copied ? "Command copied" : "Open a project first, then type /add-orch");
+          });
+        }}
+      >
+        <PlusIcon />
+        Create with /add-orch
+      </Button>
+      {note === null ? null : <span className="text-xs text-muted-foreground">{note}</span>}
+    </div>
   );
 }
