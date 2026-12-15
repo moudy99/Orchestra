@@ -10,16 +10,20 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { AgentAvatar } from "./AgentLineup";
+import { AgentModelPicker } from "./AgentModelPicker";
 import {
+  agentLabel,
   cleanNickname,
   flowOf,
   maxNickname,
   renamed,
+  withAgentModel,
+  type Model,
   type Snapshot,
   type SnapshotAgent,
   type SnapshotOrchestration,
 } from "./logic";
-import { useAgentNames } from "./state";
+import { useAgentModels, useAgentNames, useDefaultOrchestration } from "./state";
 import { ModelBadge } from "./ModelBadge";
 import { OrchestraFlow } from "./OrchestraFlow";
 
@@ -173,6 +177,7 @@ function DefinitionDetail(props: {
         <div style={morph(orchestration.id)} className="min-w-0 flex-1">
           <DefinitionTitle orchestration={orchestration} large />
         </div>
+        {orchestration.damaged ? null : <DefaultToggle id={orchestration.id} />}
       </div>
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheckIcon className="size-3.5 shrink-0" />
@@ -191,6 +196,56 @@ function DefinitionDetail(props: {
         />
       </div>
     </div>
+  );
+}
+
+function DefaultToggle(props: { id: string }) {
+  const [fallback, setFallback] = useDefaultOrchestration();
+  const isDefault = fallback === props.id;
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      aria-pressed={isDefault}
+      className={
+        isDefault
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+          : undefined
+      }
+      onClick={() => setFallback(props.id)}
+    >
+      {isDefault ? "Default" : "Use as default"}
+    </Button>
+  );
+}
+
+function AgentModelField(props: {
+  environmentId: EnvironmentId;
+  orchestrationId: string;
+  agent: SnapshotAgent;
+}) {
+  const { agent } = props;
+  const [, setModels] = useAgentModels();
+  const set = (next: Model | null) =>
+    setModels((all) => withAgentModel(all, props.orchestrationId, agent.role, next));
+  return (
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      <AgentModelPicker
+        environmentId={props.environmentId}
+        agentName={agentLabel(agent)}
+        model={agent.model}
+        onChange={set}
+      />
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={agent.defined === undefined}
+        aria-label={"Reset the " + agent.name + "'s model"}
+        onClick={() => set(null)}
+      >
+        Reset
+      </Button>
+    </span>
   );
 }
 
@@ -273,7 +328,11 @@ function AgentDetails(props: {
           <span className="text-xs text-muted-foreground">
             {agent.name + " · " + (permissionWords[agent.permission] ?? agent.permission)}
           </span>
-          <ModelBadge environmentId={props.environmentId} model={agent.model} />
+          <AgentModelField
+            environmentId={props.environmentId}
+            orchestrationId={props.orchestrationId}
+            agent={agent}
+          />
           {agent.skills.length > 0 ? (
             <span className="flex flex-wrap gap-1">
               {agent.skills.map((skill) => (

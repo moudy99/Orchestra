@@ -80,6 +80,7 @@ function useSwitchState(ctx: SwitchContext) {
     missing: library.snapshot !== null && chosenId !== null && chosen === null,
     locked: thread?.startedAt !== undefined,
     working: rolesAt(chosen, detail === null ? null : currentNode(detail)),
+    runModels: detail?.models,
     options: (library.snapshot?.orchestrations ?? []).filter(
       (item) => !item.archived && !item.damaged,
     ),
@@ -133,6 +134,7 @@ function SwitchBody(props: {
 }) {
   const { state } = props;
   const editable = !state.locked && state.chosen !== null;
+  const shownModels = (state.locked ? state.runModels : undefined) ?? state.thread?.models;
   return (
     <div className={cn("flex flex-col gap-3 transition-opacity", !state.enabled && "opacity-60")}>
       <OrchestrationSelect
@@ -150,7 +152,7 @@ function SwitchBody(props: {
             environmentId={props.environmentId}
             agents={state.chosen?.agents ?? []}
             current={state.working}
-            {...(state.thread?.models ? { chosen: state.thread.models } : {})}
+            {...(shownModels ? { chosen: shownModels } : {})}
             {...(editable ? { onModelChange: state.changeModel } : {})}
           />
         </div>
