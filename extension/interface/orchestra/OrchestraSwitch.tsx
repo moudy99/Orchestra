@@ -15,27 +15,22 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
-import { useThreadShells } from "~/state/entities";
 import { AgentLineup } from "./AgentLineup";
 import {
-  agentWaits,
-  currentNode,
   findOrchestration,
-  rolesAt,
-  runActivity,
-  type Activity,
   type Model,
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
+import { activityOf, runWords, threadRun, workingRoles, type Activity } from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
+  useRunIndex,
   useThreadOrchestration,
 } from "./state";
-import { useThreadRun } from "./useThreadRun";
 
 export type SwitchContext = Readonly<{
   environmentId: EnvironmentId;
@@ -62,9 +57,7 @@ function useSwitchState(ctx: SwitchContext) {
   const [fallback] = useDefaultOrchestration();
   const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);
-  const { run, detail } = useThreadRun(environmentId, activeThreadId, thread);
-  const shells = useThreadShells();
-  const activity = runActivity(detail, agentWaits(shells, environmentId, run?.runId ?? null));
+  const run = threadRun(useRunIndex(4000), activeThreadId, thread?.ticket);
   const chosenId = thread?.orchestration ?? fallback;
   const chosen = findOrchestration(library.snapshot, chosenId);
   const choose = (id: string) => {
@@ -75,7 +68,7 @@ function useSwitchState(ctx: SwitchContext) {
     if (chosen) setThread((current) => withModel(current, chosen, role, model));
   };
   return {
-    activity,
+    activity: activityOf(run),
     enabled,
     setEnabled,
     thread,
@@ -86,8 +79,7 @@ function useSwitchState(ctx: SwitchContext) {
     changeModel,
     missing: library.snapshot !== null && chosenId !== null && chosen === null,
     locked: thread?.startedAt !== undefined,
-    working: rolesAt(chosen, detail === null ? null : currentNode(detail)),
-    runModels: detail?.models,
+    working: workingRoles(run),
     options: (library.snapshot?.orchestrations ?? []).filter(
       (item) => !item.archived && !item.damaged,
     ),
@@ -117,7 +109,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
             <SwitchHeader enabled={state.enabled} onChange={state.setEnabled} />
             <SwitchWarnings error={state.library.error} missing={state.missing} />
             <SwitchBody state={state} environmentId={props.ctx.environmentId} />
-            <SwitchFooter runStatus={state.run?.status ?? null} onShow={show} />
+            <SwitchFooter words={runWords(state.run)} onShow={show} />
           </div>
         </PopoverPopup>
       </Popover>
@@ -129,7 +121,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
         environmentId={props.ctx.environmentId}
         snapshot={state.library.snapshot}
         {...(windowTab === null ? {} : { tab: windowTab })}
-        thread={state.run === null ? null : { runId: state.run.runId }}
+        thread={state.run === null ? null : { ticket: state.run.ticket }}
       />
     </>
   );
@@ -141,7 +133,7 @@ function SwitchBody(props: {
 }) {
   const { state } = props;
   const editable = !state.locked && state.chosen !== null;
-  const shownModels = (state.locked ? state.runModels : undefined) ?? state.thread?.models;
+  const shownModels = state.thread?.models;
   return (
     <div className={cn("flex flex-col gap-3 transition-opacity", !state.enabled && "opacity-60")}>
       <OrchestrationSelect
@@ -249,11 +241,11 @@ function ApprovalNote() {
   );
 }
 
-function SwitchFooter(props: { runStatus: string | null; onShow: (tab: WindowTab) => void }) {
+function SwitchFooter(props: { words: string; onShow: (tab: WindowTab) => void }) {
   return (
     <div className="flex items-center justify-between gap-2 border-t px-1 pt-3">
-      <span className="truncate text-xs text-muted-foreground">
-        {props.runStatus === null ? "No run in this thread yet" : "Run " + props.runStatus}
+      <span aria-live="polite" className="truncate text-xs text-muted-foreground">
+        {props.words}
       </span>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button size="xs" variant="outline" onClick={() => props.onShow("runs")}>

@@ -12,27 +12,21 @@ import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
-import { AgentLineup } from "./AgentLineup";
-import {
-  agentSteps,
-  currentNode,
-  findOrchestration,
-  groupRuns,
-  rolesAt,
-  type RunGroup,
-  type RunRow,
-  type Snapshot,
-  type SnapshotOrchestration,
-} from "./logic";
+import { findOrchestration, groupRuns, type RunGroup, type RunRow, type Snapshot } from "./logic";
+import { ConductedRun } from "./OrchestraRunDetails";
+import { runPrefix, runRows } from "./runs";
+import { useRunIndex } from "./state";
 import { useRunDetail } from "./useThreadRun";
 
-export type ThreadRun = Readonly<{ runId: string }>;
+export type ThreadRun = Readonly<{ ticket: string }>;
 
 const stateDots: Readonly<Record<string, string>> = {
   running: "bg-emerald-500 animate-pulse",
   waiting: "bg-amber-500",
   completed: "bg-sky-500",
 };
+
+const loading = <p className="p-6 text-sm text-muted-foreground">Loading the run…</p>;
 
 type Titles = ReadonlyMap<string, string>;
 
@@ -71,18 +65,15 @@ export function OrchestraRuns(props: {
       ? serverEnvironment.workflowsLive({ environmentId: props.environmentId, input: {} })
       : null,
   );
-  const [picked, setPicked] = useState(props.thread?.runId ?? null);
+  const conducted = useRunIndex(3000);
   const titles = useThreadTitles();
-  if (!reachable)
-    return (
-      <p className="p-6 text-sm text-muted-foreground">
-        Turn on Settings › Labs › Workflows to see Orchestra runs.
-      </p>
-    );
-  const runs = (live.data?.runs ?? [])
+  const [picked, setPicked] = useState(
+    props.thread === null ? null : runPrefix + props.thread.ticket,
+  );
+  const hosted = (live.data?.runs ?? [])
     .filter((run) => run.parentRunId === null)
     .map((run) => rowOf(run, titles));
-  const groups = groupRuns(runs, props.snapshot);
+  const groups = groupRuns([...runRows(conducted, titles), ...hosted], props.snapshot);
   const shown = picked ?? groups.find((group) => group.runs.length > 0)?.runs[0]?.id ?? null;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[17rem_minmax(0,1fr)]">
@@ -92,16 +83,51 @@ export function OrchestraRuns(props: {
           No Orchestra runs yet. Turn Orchestra on in the composer and send a request.
         </p>
       ) : (
-        <RunView
-          key={shown}
+        <ShownRun
           environmentId={props.environmentId}
-          runId={shown}
+          id={shown}
           snapshot={props.snapshot}
           known={live.data?.questions ?? []}
           onLeave={props.onLeave}
         />
       )}
     </div>
+  );
+}
+
+function ShownRun(props: {
+  environmentId: EnvironmentId;
+  id: string;
+  snapshot: Snapshot | null;
+  known: readonly WorkflowQuestion[];
+  onLeave: () => void;
+}) {
+  const conducted = useRunIndex(3000);
+  const titles = useThreadTitles();
+  if (!props.id.startsWith(runPrefix))
+    return (
+      <HostedRun
+        key={props.id}
+        environmentId={props.environmentId}
+        runId={props.id}
+        snapshot={props.snapshot}
+        known={props.known}
+        onLeave={props.onLeave}
+      />
+    );
+  const entry = conducted.find((run) => runPrefix + run.ticket === props.id);
+  if (entry === undefined) return loading;
+  return (
+    <ConductedRun
+      key={props.id}
+      environmentId={props.environmentId}
+      entry={entry}
+      snapshot={props.snapshot}
+      threadTitle={
+        (entry.thread === undefined ? undefined : titles.get(entry.thread)) || entry.title
+      }
+      onLeave={props.onLeave}
+    />
   );
 }
 
@@ -171,55 +197,34 @@ function RunItem(props: { run: RunRow; selected: boolean; onPick: () => void }) 
   );
 }
 
-function RunView(props: {
+function HostedRun(props: {
   environmentId: EnvironmentId;
   runId: string;
   snapshot: Snapshot | null;
   known: readonly WorkflowQuestion[];
   onLeave: () => void;
 }) {
-  const { run, questions, detail } = useRunDetail(props.environmentId, props.runId, props.known);
-  if (run === null || detail === null)
-    return <p className="p-6 text-sm text-muted-foreground">Loading the run…</p>;
+  const { run, questions } = useRunDetail(props.environmentId, props.runId, props.known);
+  if (run === null) return loading;
   const id = run.tags?.find((tag) => tag.startsWith("orch:"))?.slice(5);
-  const orchestration = findOrchestration(props.snapshot, id);
   const [node] = allWorkflowRunNodes(groupWorkflowRuns([], [run], questions));
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
       <RunHeader
         environmentId={props.environmentId}
         run={run}
-        name={orchestration?.name ?? "Orchestra"}
+        name={findOrchestration(props.snapshot, id)?.name ?? "Orchestra"}
         state={node === undefined ? null : <WorkflowStateWord node={node} />}
         onLeave={props.onLeave}
       />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <div className="flex flex-col gap-2">
-          <div className="rounded-xl border bg-muted/20 p-1">
-            <AgentLineup
-              environmentId={props.environmentId}
-              agents={orchestration?.agents ?? []}
-              current={rolesAt(orchestration, currentNode(detail))}
-              {...(detail.models ? { chosen: detail.models } : {})}
-            />
-          </div>
-          {run.endedAt === null ? (
-            <CancelRun environmentId={props.environmentId} runId={run.runId} />
-          ) : null}
-        </div>
-        <div className="min-w-0">
-          {node === undefined ? (
-            <p className="text-sm text-muted-foreground">The run has no steps to show yet.</p>
-          ) : (
-            <RunFeed
-              environmentId={props.environmentId}
-              node={node}
-              orchestration={orchestration}
-              onLeave={props.onLeave}
-            />
-          )}
-        </div>
-      </div>
+      {run.endedAt === null ? (
+        <CancelRun environmentId={props.environmentId} runId={run.runId} />
+      ) : null}
+      {node === undefined ? (
+        <p className="text-sm text-muted-foreground">The run has no steps to show yet.</p>
+      ) : (
+        <RunFeed environmentId={props.environmentId} node={node} onLeave={props.onLeave} />
+      )}
     </div>
   );
 }
@@ -278,7 +283,12 @@ function CancelRun(props: { environmentId: EnvironmentId; runId: string }) {
     void cancel({ environmentId: props.environmentId, input: { runId: props.runId } });
   };
   return (
-    <Button variant={armed ? "destructive" : "outline"} size="sm" onClick={stop}>
+    <Button
+      variant={armed ? "destructive" : "outline"}
+      size="sm"
+      className="self-start"
+      onClick={stop}
+    >
       {armed ? "Click again to cancel the run" : "Cancel run"}
     </Button>
   );
@@ -287,7 +297,6 @@ function CancelRun(props: { environmentId: EnvironmentId; runId: string }) {
 function RunFeed(props: {
   environmentId: EnvironmentId;
   node: Parameters<typeof WorkflowRunFeed>[0]["node"];
-  orchestration: SnapshotOrchestration | null;
   onLeave: () => void;
 }) {
   const navigate = useNavigate();
@@ -310,7 +319,6 @@ function RunFeed(props: {
         });
       }}
       onOpenReference={() => undefined}
-      stepView={(steps) => agentSteps(steps, props.orchestration)}
     />
   );
 }
