@@ -46,6 +46,7 @@ export const sources: Readonly<Record<string, string>> = {
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
   "entry.md": "extension/entry.md",
+  "call.md": "extension/call.md",
   "start.cmd": "extension/start.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/OrchestraButton.tsx": "extension/interface/OrchestraButton.tsx",
