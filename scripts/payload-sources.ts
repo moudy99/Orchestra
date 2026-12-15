@@ -1,0 +1,53 @@
+import { resolve } from "node:path";
+
+export const version = "2.0.0-dev.1";
+export const packageName = "@moudy99/orchestra";
+export const supportedHosts = ["0.1.16"];
+export const out = resolve(".run", "npm");
+const kinds = [
+  "change",
+  "common",
+  "design",
+  "human",
+  "inspect",
+  "mode",
+  "requirements",
+  "score",
+  "summarize",
+  "task",
+  "tests",
+  "validate",
+].map((name) => "adapters/t3/kinds/" + name + ".js");
+const engine = [
+  "adapters/t3/orchestra.js",
+  "adapters/t3/reports.js",
+  "adapters/t3/briefs.js",
+  ...kinds,
+  "adapters/artifacts/store.js",
+  "adapters/git/head.js",
+  "domain/canonical.js",
+  "domain/decisions.js",
+  "domain/graph.js",
+  "domain/graph-run.js",
+  "domain/graph-safety.js",
+  "domain/revision.js",
+];
+const engineSources = Object.fromEntries(
+  engine.map((path) => ["lib/" + path, "dist/src/" + path] as const),
+);
+export const sources: Readonly<Record<string, string>> = {
+  ...engineSources,
+  "lib/adapters/t3/full-team.js": "dist/src/adapters/t3/full-team.js",
+  "lib/adapters/t3/stages.js": "dist/src/adapters/t3/stages.js",
+  "lib/adapters/t3/briefs.js": "dist/src/adapters/t3/briefs.js",
+  "lib/adapters/t3/requests.js": "dist/src/adapters/t3/requests.js",
+  "lib/adapters/git/head.js": "dist/src/adapters/git/head.js",
+  "lib/domain/decisions.js": "dist/src/domain/decisions.js",
+  "lib/domain/team.js": "dist/src/domain/team.js",
+  "lib/full-team.json": "templates/full-team.json",
+  "lib/full-team.v2.json": "templates/full-team.v2.json",
+  "entry.md": "extension/entry.md",
+  "start.cmd": "extension/start.cmd",
+  "interface/build.mjs": "extension/interface/build.mjs",
+  "interface/OrchestraButton.tsx": "extension/interface/OrchestraButton.tsx",
+};
