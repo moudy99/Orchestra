@@ -109,7 +109,7 @@ function* resumed(state: State, run: GraphRun, node: string, reason: string): Fl
     kind: "paused",
     title: describe(state, run, node, reason, "Paused"),
     choices: [
-      { value: "retry", description: "Run this step again. Counts only from the T3 Code app" },
+      { value: "retry", description: "Run this step again" },
       { value: "stop", description: "End this run and keep the branch as it is" },
     ],
     data: { step: node, reason, branch: state.memo.branch, head: run.head },

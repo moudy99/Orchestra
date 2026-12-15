@@ -5,7 +5,7 @@
 ## The 3.0 route
 
 1. **044 (this spec):** the conductor command and `conduct.md`, proven with a hand-sent call.
-2. **045:** the composer sends the call to `conduct.md`, the installer ships `orchestra-run`, and the two run workflows are no longer registered.
+2. **045:** the composer sends the call to `conduct.md`, the installer ships `orchestra-run`, and the 2.0 run workflow is no longer registered. The 1.x workflow for starting without the button is left for the owner to decide.
 3. **046:** the interface drops the notices, the question card, the approval buttons and their T3 patches. The Orchestra window is redesigned and reads run details and times from the journal.
 4. **047:** release 3.0.0. 2.0.2 stays the rollback: tag `v2.0.2`, branch `release/2.0`, npm `@moudy99/orchestra@2.0.2`.
 

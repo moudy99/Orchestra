@@ -157,6 +157,7 @@ test("a delegate instruction names the model, the mode and a task file with the 
   const text = made.tasks.get(path) ?? "";
   assert.match(text, /# Your task/);
   assert.match(text, /## How to finish/);
+  assert.match(text, /never require the change to stay uncommitted/);
   assert.match(text, /"requirements": "<text>",/);
   assert.match(text, /"openQuestions": \[ "<text>", \.\.\. \],/);
 });
@@ -285,6 +286,8 @@ test("a reply without the required JSON pauses the run with Retry or Stop", () =
     const [paused] = waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
     assert.ok(paused.do === "ask");
     assert.match(paused.title, /^Paused at interview: analyst failed: the agent/);
+    const retryChoice = paused.choices.find((choice) => choice.value === "retry");
+    assert.equal(retryChoice?.description, "Run this step again");
     const [retry] = waiting(answer(made.ports, "t1", paused.step, { choice: "retry" }));
     assert.equal(retry.step, "n-interview-1-try2");
   }
