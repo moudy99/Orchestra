@@ -6,7 +6,7 @@ Phase 8 of [the 2.0 plan](../../docs/ORCHESTRA_2_PLAN.md). Documentation and ver
 
 ## Why
 
-2.0 changes how Orchestra is installed and used: one `orchestra` engine runs any orchestration, the installer ships the library CLI and seeds it, and the interface gains a composer switch, a run panel, notices, a Settings page and two designer commands. A release is the point where a person installing for the first time gets all of that, and where the notes have to say what changed for someone upgrading from 1.1.0.
+2.0 changes how Orchestra is installed and used: one `orchestra` engine runs any orchestration, the installer ships the library CLI and seeds it, and the interface gains a composer switch, notices, the Orchestra window and two designer commands. A release is the point where a person installing for the first time gets all of that, and where the notes have to say what changed for someone upgrading from 1.1.0.
 
 ## User stories
 
