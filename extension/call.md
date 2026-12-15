@@ -38,13 +38,13 @@ Do not add `requirements`. The workflow's requirements node asks the user its ow
 
 ## 3. Start the run
 
-Run:
+Run `start-orchestra.cmd` from the folder that holds this file, with the ticket as its only argument:
 
-```
-%LOCALAPPDATA%\Orchestra\start.cmd <ticket>
-```
+- PowerShell: `& "<folder>\start-orchestra.cmd" <ticket>`
+- Git Bash: `"<folder>/start-orchestra.cmd" <ticket>`
+- Command Prompt: `"<folder>\start-orchestra.cmd" <ticket>`
 
-The helper checks the file before it starts anything: it must be a regular file with no link anywhere on its path, at most 128 KiB, with a hash that matches `requestSha256`, and the ticket must not already have a run. When it refuses, report what it said and stop.
+The ticket names the run, so starting the same ticket twice does not start a second run. The workflow checks the file before any agent runs: it must be a regular file with no link anywhere on its path, at most 128 KiB, with a hash that matches `requestSha256`. When the command fails, report what it printed and stop.
 
 ## 4. Reply
 

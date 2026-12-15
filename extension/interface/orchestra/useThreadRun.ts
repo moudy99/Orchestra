@@ -1,50 +1,94 @@
-import type { EnvironmentId, WorkflowQuestion, WorkflowRun } from "@t3tools/contracts";
-import { useAtomCommand } from "~/state/command";
+import { readWorkflowQuestion } from "@t3tools/client-runtime/workflows";
+import type {
+  EnvironmentId,
+  WorkflowQuestion,
+  WorkflowRun,
+  WorkflowStep,
+} from "@t3tools/contracts";
+import { useEffect, useRef } from "react";
+import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { autoApproval, pickRun, type RunDetail, type Step, type ThreadEntry } from "./logic";
 
-function stepState(status: string): Step["state"] {
-  if (status === "completed") return "done";
-  if (status === "failed") return "failed";
-  if (status === "running") return "running";
-  return "pending";
-}
-
-function stepsOf(run: WorkflowRun): Step[] {
-  const steps: Step[] = [];
-  for (const step of run.steps ?? []) {
-    const id = step.name;
-    const state = stepState(step.status);
-    steps.push({
-      id,
-      label: step.name,
-      state: step.kind === "ask" && state === "running" ? "waiting" : state,
-      outcome: step.detail ?? undefined,
-    });
-    if (state === "done" && step.kind === "agent") {
-      steps.push({
-        id: id + "-done",
-        label: step.name,
-        state: "done",
-        outcome: step.said ?? step.detail ?? "done",
-      });
+function record(value: unknown): Readonly<Record<string, unknown>> | null {
+  if (typeof value === "string") {
+    try {
+      return record(JSON.parse(value));
+    } catch {
+      return null;
     }
   }
-  return steps;
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value : undefined;
+}
+
+function stateOf(step: WorkflowStep): Step["state"] {
+  if (step.status === "completed") return "done";
+  if (step.status === "failed") return "failed";
+  return step.kind === "ask" ? "waiting" : "running";
+}
+
+function stepOf(step: WorkflowStep): Step {
+  const state = stateOf(step);
+  const outcome = text(record(step.result)?.["outcome"]) ?? step.said ?? step.detail;
+  return outcome === null
+    ? { id: step.name, label: step.name, state }
+    : {
+        id: step.name,
+        label: step.name,
+        state,
+        outcome,
+      };
+}
+
+function intakeOf(steps: readonly WorkflowStep[]) {
+  const payload = record(steps.find((step) => step.name === "intake")?.result);
+  const project = text(payload?.["project"]);
+  const requestSha256 = text(payload?.["requestSha256"])?.toLowerCase();
+  return {
+    ...(project === undefined ? {} : { project }),
+    ...(requestSha256 === undefined ? {} : { requestSha256 }),
+  };
+}
+
+function questionOf(question: WorkflowQuestion) {
+  const policy = text(record(record(question.request)?.["data"])?.["policy"]);
+  const title = readWorkflowQuestion(question).title;
+  return policy === undefined ? { id: question.name, title } : { id: question.name, title, policy };
+}
+
+function aboutThread(run: WorkflowRun, threadId: string, ticket: string | undefined) {
+  if (run.subject?.key === threadId) return true;
+  return ticket !== undefined && (run.tags ?? []).includes("ticket:" + ticket);
 }
 
 export function useThreadRun(
   environmentId: EnvironmentId,
-  threadId: string,
+  threadId: string | null,
   entry: ThreadEntry | null,
 ) {
+  const enabled = useWorkflowEnvironmentIds().includes(environmentId) && threadId !== null;
   const about = useEnvironmentQuery(
-    serverEnvironment.workflowRunsAbout({ environmentId, input: { subject: threadId } }),
+    enabled
+      ? serverEnvironment.workflowRunsAbout({ environmentId, input: { subject: threadId } })
+      : null,
   );
-  const runs: WorkflowRun[] = about.data?.runs ?? [];
+  const live = useEnvironmentQuery(
+    enabled ? serverEnvironment.workflowsLive({ environmentId, input: {} }) : null,
+  );
+  const known = new Map<string, WorkflowRun>();
+  for (const run of [...(about.data?.runs ?? []), ...(live.data?.runs ?? [])]) {
+    if (threadId !== null && aboutThread(run, threadId, entry?.ticket)) known.set(run.runId, run);
+  }
   const chosen = pickRun(
-    runs.map((run) => ({
+    [...known.values()].map((run) => ({
       id: run.runId,
       workflow: run.workflow,
       startedAt: run.startedAt,
@@ -57,34 +101,30 @@ export function useThreadRun(
       ? null
       : serverEnvironment.workflowRun({ environmentId, input: { runId: chosen.id } }),
   );
-  const run = detail.data?.run ?? null;
-  const questions: WorkflowQuestion[] = (about.data?.questions ?? []).filter(
-    (question) => run !== null && question.runId === run.runId,
+  const data = detail.data?.run.runId === chosen?.id ? detail.data : null;
+  if (data === null || data === undefined) return { run: null, questions: [], detail: null };
+  const run = data.run;
+  const questions = (
+    data.questions ?? [...(live.data?.questions ?? []), ...(about.data?.questions ?? [])]
+  ).filter(
+    (question, index, all) =>
+      question.runId === run.runId &&
+      all.findIndex((other) => other.runId === question.runId && other.name === question.name) ===
+        index,
   );
-  const detailOf: RunDetail | null =
-    run === null
-      ? null
-      : {
-          run: {
-            id: run.runId,
-            workflow: run.workflow,
-            state: run.status,
-            reason: run.detail ?? undefined,
-            tags: run.tags ?? [],
-          },
-          steps: stepsOf(run),
-          questions: questions.map((question) => ({
-            id: question.name,
-            title: question.title ?? question.name,
-            policy:
-              typeof question.data === "object" &&
-              question.data !== null &&
-              "policy" in question.data
-                ? String((question.data as { policy?: unknown }).policy)
-                : undefined,
-          })),
-        };
-  return { run, questions, detail: detailOf, about };
+  const detailOf: RunDetail = {
+    run: {
+      id: run.runId,
+      workflow: run.workflow,
+      state: run.status,
+      ...(run.detail === null ? {} : { reason: run.detail }),
+      tags: run.tags ?? [],
+    },
+    steps: data.steps.map(stepOf),
+    questions: questions.map(questionOf),
+    intake: intakeOf(data.steps),
+  };
+  return { run, questions, detail: detailOf };
 }
 
 export function useAutoApproval(
@@ -96,15 +136,20 @@ export function useAutoApproval(
 ) {
   const answer = useAtomCommand(serverEnvironment.answerWorkflowQuestion, {
     label: "orchestra approval",
+    reportFailure: false,
   });
   const questionId = detail === null ? null : autoApproval(entry, detail, threadMode);
-  return async (reason: string) => {
-    if (questionId === null || detail === null) return false;
-    await answer({
+  const sent = useRef<string | null>(null);
+  const runId = detail?.run.id ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- answers a workflow question on the server once it appears
+  useEffect(() => {
+    if (questionId === null || runId === null || sent.current === questionId) return;
+    sent.current = questionId;
+    void answer({
       environmentId,
-      input: { runId: detail.run.id, name: questionId, choice: "approve", reason },
+      input: { runId, name: questionId, choice: "approve", reason: "thread-mode:" + threadMode },
+    }).then((result) => {
+      if (result._tag === "Success") onApproved(threadMode);
     });
-    onApproved(questionId);
-    return true;
-  };
+  }, [answer, environmentId, onApproved, questionId, runId, threadMode]);
 }

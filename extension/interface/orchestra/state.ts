@@ -13,11 +13,11 @@ export function threadKey(environmentId: string, threadOrDraftId: string) {
 const ThreadEntrySchema = Schema.Struct({
   orchestration: Schema.String,
   revision: Schema.Number,
-  ticket: Schema.optional(Schema.String),
-  requestSha256: Schema.optional(Schema.String),
-  project: Schema.optional(Schema.String),
-  startedAt: Schema.optional(Schema.String),
-  approved: Schema.optional(Schema.String),
+  ticket: Schema.optionalKey(Schema.String),
+  requestSha256: Schema.optionalKey(Schema.String),
+  project: Schema.optionalKey(Schema.String),
+  startedAt: Schema.optionalKey(Schema.String),
+  approved: Schema.optionalKey(Schema.String),
 });
 
 export type StoredThreadEntry = Schema.Schema.Type<typeof ThreadEntrySchema>;

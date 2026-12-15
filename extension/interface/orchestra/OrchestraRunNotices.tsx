@@ -1,34 +1,59 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
+import { useCallback, useState } from "react";
 import { TimelineSystemDivider } from "~/components/chat/TimelineSystemDivider";
 import { noticesOf } from "./logic";
-import { useThreadOrchestration } from "./state";
-import { useThreadRun } from "./useThreadRun";
+import { ModelBadge } from "./ModelBadge";
+import { OrchestraRunDialog } from "./OrchestraRunDialog";
+import { useLibrary, useThreadOrchestration } from "./state";
+import { useAutoApproval, useThreadRun } from "./useThreadRun";
 
 export function OrchestraRunNotices(props: {
   environmentId: EnvironmentId;
-  threadId: string;
-  snapshot?: Parameters<typeof noticesOf>[1];
-  onAnswer?: () => void;
+  threadId: string | null;
+  runtimeMode: string;
 }) {
-  const [stored] = useThreadOrchestration(props.environmentId, props.threadId);
-  const { detail } = useThreadRun(props.environmentId, props.threadId, stored ?? null);
-  if (detail === null) return null;
-  const notices = noticesOf(detail, props.snapshot ?? null);
+  const [stored, setStored] = useThreadOrchestration(props.environmentId, props.threadId);
+  const library = useLibrary(null);
+  const [open, setOpen] = useState(false);
+  const { detail } = useThreadRun(props.environmentId, props.threadId, stored);
+  const onApproved = useCallback(
+    (mode: string) =>
+      setStored((current) => (current === null ? null : { ...current, approved: mode })),
+    [setStored],
+  );
+  useAutoApproval(props.environmentId, detail, props.runtimeMode, stored, onApproved);
+  if (detail === null || stored === null) return null;
+  const notices = noticesOf(detail, library.snapshot, stored.approved);
   if (notices.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1 px-3 py-1">
+    <div className="flex flex-col px-3">
       {notices.map((notice) => (
         <TimelineSystemDivider
           key={notice.key}
           label={notice.label}
           icon={UsersIcon}
-          tone={notice.tone === "stopped" ? "danger" : "neutral"}
-          detail={notice.detail === "" ? null : notice.detail}
-          actionLabel={notice.tone === "waiting" ? "Answer" : undefined}
-          onAction={notice.tone === "waiting" ? props.onAnswer : undefined}
+          {...(notice.tone === "stopped" ? { tone: "danger" as const } : {})}
+          detail={
+            notice.model ? (
+              <ModelBadge environmentId={props.environmentId} model={notice.model} />
+            ) : (
+              notice.detail || null
+            )
+          }
+          {...(notice.tone === "waiting"
+            ? { actionLabel: "Answer", onAction: () => setOpen(true) }
+            : {})}
         />
       ))}
+      <OrchestraRunDialog
+        open={open}
+        onOpenChange={setOpen}
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        snapshot={library.snapshot}
+        entry={stored}
+      />
     </div>
   );
 }

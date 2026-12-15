@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import type { SnapshotAgent } from "./logic";
@@ -10,19 +11,14 @@ const words: Readonly<Record<string, string>> = {
 };
 
 export function AgentLineup(props: {
-  environmentId: string;
+  environmentId: EnvironmentId;
   agents: readonly SnapshotAgent[];
   currentNode?: string | null;
-  nodeOf?: (role: string) => string | null;
 }) {
   return (
     <ul className="flex flex-col gap-1.5">
       {props.agents.map((agent) => {
-        const node = props.nodeOf?.(agent.role) ?? null;
-        const current =
-          props.currentNode !== null &&
-          props.currentNode !== undefined &&
-          node === props.currentNode;
+        const current = props.currentNode === agent.role;
         return (
           <li
             key={agent.role}
