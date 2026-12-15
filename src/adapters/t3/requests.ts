@@ -3,7 +3,7 @@ import { isAbsolute, join } from "node:path";
 import { unlinkedPath } from "../library/io.ts";
 import { nodeFileIo } from "../library/node-io.ts";
 
-const ticketName = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
+export const ticketName = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 
 export function requestReader(folder: string) {
   return (ticket: string): unknown => {
