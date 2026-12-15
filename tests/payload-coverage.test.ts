@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { sources } from "../scripts/payload-sources.ts";
 
@@ -21,9 +21,14 @@ function reachable(start: string, found = new Set<string>()) {
   return found;
 }
 
+function posix(path: string) {
+  return path.split(sep).join("/");
+}
+
 test("the payload carries every module a workflow shim loads at run time", () => {
   const shipped = new Set(Object.values(sources));
   const missing = [...new Set(roots.flatMap((root) => [...reachable(root)]))]
+    .map((path) => posix(path))
     .filter((path) => !shipped.has("dist/" + path.replace(/\.ts$/, ".js")))
     .sort();
   assert.deepEqual(missing, []);
