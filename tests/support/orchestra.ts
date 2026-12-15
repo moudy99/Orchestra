@@ -58,7 +58,10 @@ export function harness(script: Record<string, unknown>, answers: unknown[], ext
       if (seen.has(name)) throw Error("Duplicate journal key " + name);
       seen.add(name);
       if (!journal.has(name)) journal.set(name, make());
-      return journal.get(name) as A;
+      const value = journal.get(name) as A;
+      const written = (value as { value?: { head?: string } } | null)?.value;
+      if (name.startsWith("n-implement-") && written?.head) last.head = written.head;
+      return value;
     });
   const attempt = (name: string, options: Fields) =>
     once(name, () => {
