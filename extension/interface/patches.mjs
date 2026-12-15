@@ -4,6 +4,8 @@ import { join } from "node:path";
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
 export const chatView = "apps/web/src/components/ChatView.tsx";
+export const settingsSearch = "apps/web/src/components/settings/settingsSearch.ts";
+export const settingsNav = "apps/web/src/components/settings/SettingsSidebarNav.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -81,6 +83,49 @@ export const patches = [
     ].join("\n"),
     before: false,
     replace: true,
+  },
+  {
+    id: "P9a",
+    file: settingsSearch,
+    anchor: '  | "/settings/scheduled-tasks"',
+    insert: '  | "/settings/orchestra"',
+    before: false,
+  },
+  {
+    id: "P9b",
+    file: settingsSearch,
+    anchor: '  "/settings/scheduled-tasks": msg("Scheduled tasks"),',
+    insert: '  "/settings/orchestra": msg("Orchestra"),',
+    before: false,
+  },
+  {
+    id: "P9c",
+    file: settingsSearch,
+    anchor: '      "/settings/scheduled-tasks",\n    ],',
+    insert: '      "/settings/scheduled-tasks",\n      "/settings/orchestra",\n    ],',
+    before: false,
+    replace: true,
+  },
+  {
+    id: "P9d",
+    file: settingsSearch,
+    anchor: '  "/settings/scheduled-tasks": null,',
+    insert: '  "/settings/orchestra": null,',
+    before: false,
+  },
+  {
+    id: "P10a",
+    file: settingsNav,
+    anchor: "  SmartphoneIcon,",
+    insert: "  UsersIcon,",
+    before: false,
+  },
+  {
+    id: "P10b",
+    file: settingsNav,
+    anchor: '  "/settings/scheduled-tasks": CalendarClockIcon,',
+    insert: '  "/settings/orchestra": UsersIcon,',
+    before: false,
   },
 ];
 

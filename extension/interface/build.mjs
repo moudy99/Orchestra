@@ -36,6 +36,32 @@ function hostVersion() {
   return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+\S*/) ?? [""])[0];
 }
 
+function addRoute(work) {
+  const file = join(work, "apps", "web", "src", "routes", "_chat.settings.orchestra.tsx");
+  writeFileSync(
+    file,
+    [
+      'import { createFileRoute } from "@tanstack/react-router";',
+      'import { OrchestraSettingsPage } from "../components/orchestra";',
+      "",
+      'export const Route = createFileRoute("/_chat/settings/orchestra")({',
+      "  validateSearch: (raw: Record<string, unknown>) => ({",
+      "    orchestration:",
+      '      typeof raw.orchestration === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(raw.orchestration)',
+      "        ? raw.orchestration",
+      "        : undefined,",
+      "    tab:",
+      '      raw.tab === "route" || raw.tab === "limits" || raw.tab === "history"',
+      "        ? raw.tab",
+      "        : undefined,",
+      "  }),",
+      "  component: OrchestraSettingsPage,",
+      "});",
+      "",
+    ].join("\n"),
+  );
+}
+
 function patchTable(folder) {
   try {
     applyPatches(folder);
@@ -61,6 +87,7 @@ function addOrchestra(work, entry) {
     target,
     readFileSync(target, "utf8").replace("__ORCHESTRA_ENTRY__", entry.replaceAll("\\", "\\\\")),
   );
+  addRoute(work);
   patchTable(work);
 }
 
