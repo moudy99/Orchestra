@@ -439,3 +439,32 @@ test("workers sees a run of either owned workflow", () => {
     ["r1", "r2"],
   );
 });
+
+test("a pre-release manifest installs and a later pre-release upgrades it", async () => {
+  const first = { ...withEngine, version: "2.0.0-dev.1" };
+  const host = machine();
+  const one = await install(installDeps(host.places), first, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(one.ok, true, JSON.stringify(one));
+  const staged = (path: string) => join(host.places.root, "versions", "2.0.0-dev.1", path);
+  assert.ok(existsSync(staged("entry.md")));
+  const second = { ...withEngine, version: "2.0.0-dev.2" };
+  const two = await install(installDeps(host.places), second, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(two.ok, true, JSON.stringify(two));
+  assert.equal(readFileSync(join(host.places.root, "current"), "utf8"), "2.0.0-dev.2");
+});
+
+test("a version with a stray suffix is refused", async () => {
+  const host = machine();
+  const bad = { ...withEngine, version: "2.0.0-beta.1" };
+  const result = await install(installDeps(host.places), bad, {
+    signature: "valid",
+    files: engine,
+  } as const);
+  assert.equal(result.ok, false);
+});

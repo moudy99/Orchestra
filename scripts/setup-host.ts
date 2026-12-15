@@ -48,7 +48,7 @@ const generated = ["build", "interface"];
 const unsettled = ["running", "waiting", "paused"];
 const pageSize = 500;
 const marker = /^const orchestra = (\{.*\});$/m;
-const versionName = /^\d+\.\d+\.\d+$/;
+const versionName = /^\d+\.\d+\.\d+(-dev\.\d+)?$/;
 const registrationName = /^[a-z0-9.-]+$/;
 const runName = /^[A-Za-z0-9_-]+$/;
 
