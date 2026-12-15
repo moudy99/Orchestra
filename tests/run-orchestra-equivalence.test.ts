@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { start } from "./support/orchestra.ts";
+import { start, stored } from "./support/orchestra.ts";
+import { edit, starter } from "./support/workflows.ts";
 
 const approved = { value: { choice: "approve", answeredBySession: "session-1" } };
 const stop = { value: { choice: "stop" }, answeredBySession: "session-1" };
@@ -101,4 +102,86 @@ test("the review allowance stops a run that keeps correcting", () => {
   }
   const run = start(script, [approved, stop]);
   assert.match(String(run.stopped), /reviewFixes limit reached/);
+});
+
+function customRoute() {
+  return stored(
+    edit(starter(), (draft) => {
+      draft.entry = "requirements";
+      draft.budgets = { polish: 2 };
+      draft.layout = {
+        requirements: { x: 0, y: 0 },
+        approve: { x: 1, y: 0 },
+        work: { x: 2, y: 0 },
+        report: { x: 3, y: 0 },
+      };
+      draft.nodes = [
+        {
+          id: "requirements",
+          label: "Requirements",
+          kind: "requirements",
+          assignments: [{ id: "req-1", role: "analyst", inputs: [] }],
+          edges: [{ outcome: "draft", to: "approve" }],
+        },
+        {
+          id: "approve",
+          label: "Approve",
+          kind: "human",
+          assignments: [],
+          edges: [
+            { outcome: "approve", to: "work" },
+            { outcome: "revise", to: "requirements", repeat: "approval" },
+          ],
+        },
+        {
+          id: "work",
+          label: "Work",
+          kind: "task",
+          assignments: [
+            {
+              id: "work-1",
+              role: "reporter",
+              inputs: [{ from: "requirements", report: "requirements" }],
+            },
+          ],
+          edges: [
+            { outcome: "done", to: "report" },
+            { outcome: "fix", to: "work", repeat: "polish" },
+          ],
+        },
+        {
+          id: "report",
+          label: "Report",
+          kind: "summarize",
+          assignments: [
+            { id: "report-1", role: "reporter", inputs: [{ from: "work", report: "task" }] },
+          ],
+          edges: [{ outcome: "published", to: "completed" }],
+        },
+      ];
+    }),
+  );
+}
+
+test("a custom four step route runs, and its task loop stops at the budget", () => {
+  const script = {
+    "n-requirements-1": { requirements: "R1 greet", openQuestions: [] },
+    "n-work-1": { outcome: "fix", summary: "first pass", findings: ["F1"] },
+    "n-work-2": { outcome: "fix", summary: "second pass", findings: ["F1"] },
+    "n-work-3": { outcome: "fix", summary: "third pass", findings: ["F1"] },
+  };
+  const run = start(script, [approved, stop], { library: customRoute() });
+  assert.match(String(run.stopped), /polish limit reached/);
+});
+
+test("the same custom route finishes when the task passes first time", () => {
+  const script = {
+    "n-requirements-1": { requirements: "R1 greet", openQuestions: [] },
+    "n-work-1": { outcome: "done", summary: "all good", findings: [] },
+    "n-report-1": { head: "", report: "Done." },
+  };
+  const run = start(script, [approved], { library: customRoute() });
+  assert.equal(run.stopped, undefined, run.stopped);
+  const result = run.result as { status: string; counters: Record<string, number> };
+  assert.equal(result.status, "completed");
 });
