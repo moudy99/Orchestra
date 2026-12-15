@@ -50,7 +50,7 @@
 ## Verification
 
 - [x] T034 Run `npm run format`, `npm run check` and `npm run demo`. Record the result, including the two pre-existing git worktree suites.
-- [x] T035 Run a local review subagent on the diff and resolve its findings. Record each finding and its disposition in [progress.md](progress.md).
+- [x] T035 Run a local review subagent on the diff and resolve its findings. An independent reviewer read the whole diff on a clean clone and wrote probes for its first findings; all thirteen findings are resolved or answered in [progress.md](progress.md). The branch is still unpushed, so the Git identity and trailer rules are unverified until it is pushed.
 - [x] T036 Update [the register](../README.md) and [the handoff](../../docs/HANDOFF.md).
 
 ## Open

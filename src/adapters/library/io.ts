@@ -7,6 +7,7 @@ export type FileIo = Readonly<{
   lstat: (path: string) => FileStat | undefined;
   exists: (path: string) => boolean;
   readText: (path: string) => string | undefined;
+  copy: (from: string, to: string) => Promise<void>;
   writeAtomic: (path: string, text: string) => Promise<void>;
   list: (folder: string) => readonly string[];
 }>;

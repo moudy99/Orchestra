@@ -18,7 +18,6 @@ const adapterBuiltins = [
   "node:fs",
   "node:fs/promises",
   "node:net",
-  "node:os",
   "node:path",
   "node:sqlite",
 ];

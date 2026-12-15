@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  copyFileSync,
   existsSync,
   fsyncSync,
   lstatSync,
@@ -9,12 +10,26 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeSync,
 } from "node:fs";
 import { dirname } from "node:path";
 import type { FileIo } from "./io.ts";
 
-/** The library's file port on a real disk. The write is a temp file, a flush, then a rename. */
+function flushFolder(folder: string) {
+  try {
+    const handle = openSync(folder, "r");
+    try {
+      fsyncSync(handle);
+    } finally {
+      closeSync(handle);
+    }
+  } catch {
+    // A directory cannot be opened for flushing on Windows. The rename is already durable there.
+  }
+}
+
+/** The library's file port on a real disk: a temp file, a flush, a backup, then a rename. */
 export const nodeFileIo: FileIo = {
   lstat: (path) => {
     const found = lstatSync(path, { throwIfNoEntry: false });
@@ -32,14 +47,23 @@ export const nodeFileIo: FileIo = {
   writeAtomic: async (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     const temporary = path + ".tmp-" + process.pid + "-" + randomUUID();
-    const handle = openSync(temporary, "w");
     try {
-      writeSync(handle, text);
-      fsyncSync(handle);
-    } finally {
-      closeSync(handle);
+      const handle = openSync(temporary, "w");
+      try {
+        writeSync(handle, text);
+        fsyncSync(handle);
+      } finally {
+        closeSync(handle);
+      }
+      renameSync(temporary, path);
+      flushFolder(dirname(path));
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      throw error;
     }
-    renameSync(temporary, path);
+  },
+  copy: async (from, to) => {
+    copyFileSync(from, to);
   },
   list: (folder) => {
     try {

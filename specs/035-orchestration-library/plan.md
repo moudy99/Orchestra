@@ -25,8 +25,8 @@ Strict TypeScript with erasable syntax and explicit `.ts` imports. Zod at the ad
 
 | Decision | Why |
 | --- | --- |
-| The named-pipe lease is re-implemented in `src/adapters/library/lock.ts` instead of imported from `scripts/setup-host.ts` | `scripts` is not a layer an adapter may import, and the architecture test enforces it. The mechanism, the name shape and the operating system's release on exit are identical |
-| `node:net` and `node:os` join the adapter allowlist | The lease is a socket. Nothing else in the adapters uses them |
+| The lease is re-implemented in `src/adapters/library/lock.ts` instead of imported from `scripts/setup-host.ts` | `scripts` is not a layer an adapter may import, and the architecture test enforces it. Windows keeps the installer's named pipe and its release on exit |
+| `node:net` joins the adapter allowlist | The Windows lease is a pipe. Nothing else in the adapters uses it |
 | A score review freezes with its effective threshold, so an absent `settings` and `fixAbove: 5` share one digest | Two documents that behave the same must have one execution identity. A different threshold is still a different digest |
 | The `task` report keeps `head` on the envelope rather than in the payload | Every report in this repository carries `head` on the envelope. The plan's `head?` is satisfied by that, and a task cannot write, so its head is the run's head |
 | `task` is head-bound for input freshness | Its report may carry a head, so a consumer of it must not accept one that a later commit outdated. The plan says a task report behaves "like the others" |

@@ -2,7 +2,6 @@ import { canonical } from "./canonical.ts";
 
 export type Permission = "read-only" | "isolated-test" | "edit-and-commit";
 export type ModelChoice = Readonly<{ primary: string; fallbacks: readonly string[] }>;
-export type Binding = Readonly<{ provider: string; model: string }>;
 export type ModelOption = Readonly<{ id: string; value: string | boolean }>;
 export type ModelBinding = Readonly<{
   instanceId: string;

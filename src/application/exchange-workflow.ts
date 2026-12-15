@@ -126,7 +126,11 @@ function digestFaults(team: PortableTeam, hash: (text: string) => string) {
       ? []
       : [fault("asset-mismatch", at, "Asset bytes do not match their declared digest.")];
   });
-  found.push(...scanCredentials(team.workflow, "/workflow").filter((d) => !refused.has(d.path)));
+  found.push(
+    ...scanCredentials(team.workflow, "/workflow").filter(
+      (d) => !d.path.startsWith("/workflow/assets/"),
+    ),
+  );
   if (Object.keys(team.assetDigests).length !== team.workflow.assets.length)
     found.push(
       fault("asset-mismatch", "/assetDigests", "Declared digests do not match the assets."),
