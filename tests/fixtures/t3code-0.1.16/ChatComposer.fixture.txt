@@ -1,0 +1,22 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- trimmed T3 Code source, kept for its anchors */
+import {
+  ComposerDictationLevelPill,
+  ComposerSpeechControls,
+  ComposerSpeechNotice,
+} from "./ComposerSpeechButton";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+
+export function ChatComposer(props: { onToggleKeepFullHistory: () => void }) {
+  return (
+    <form>
+      <div>
+        <ComposerActions>
+          <ComposerActionsRow onToggleKeepFullHistory={props.onToggleKeepFullHistory}>
+            {speechControls}
+            <VoiceInputSetup environmentId={speechInput.transcriptionEnvironmentId} />
+          </ComposerActionsRow>
+        </ComposerActions>
+      </div>
+    </form>
+  );
+}

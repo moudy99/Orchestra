@@ -1,22 +1,61 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { applyPatches, composer, insertOnce, patches } from "../extension/interface/patches.mjs";
 
 const checkout = process.env.T3CODE_CHECKOUT ?? "/home/sandbox/t3code-0116";
+const fixture = join("tests", "fixtures", "t3code-0.1.16", "ChatComposer.fixture.txt");
 
-test("every patch is applied once and a second run changes nothing", (t) => {
-  const source = join(checkout, composer);
-  if (!existsSync(source)) return t.skip("no T3 Code checkout to patch");
+function staged() {
   const root = mkdtempSync(join(tmpdir(), "orchestra-patches-"));
-  cpSync(join(checkout, "apps"), join(root, "apps"), { recursive: true });
+  mkdirSync(join(root, dirname(composer)), { recursive: true });
+  cpSync(fixture, join(root, composer));
+  return root;
+}
+
+test("the fixture holds one of every anchor the table patches", () => {
+  const text = readFileSync(fixture, "utf8");
+  for (const patch of patches)
+    assert.equal(text.split(patch.anchor).length - 1, 1, patch.id + " anchor count");
+});
+
+test("every patch is applied once and a second run changes nothing", () => {
+  const root = staged();
   applyPatches(root);
   const first = readFileSync(join(root, composer), "utf8");
   for (const patch of patches) assert.ok(first.includes(patch.insert), patch.id + " is missing");
+  assert.equal(first.split('from "./OrchestraButton"').length - 1, 1);
   applyPatches(root);
   assert.equal(readFileSync(join(root, composer), "utf8"), first);
+});
+
+test("the patched fixture differs from the unpatched one only by the inserts", () => {
+  const root = staged();
+  const before = readFileSync(fixture, "utf8");
+  applyPatches(root);
+  const after = readFileSync(join(root, composer), "utf8");
+  for (const patch of patches) {
+    assert.ok(after.includes(patch.insert), patch.id);
+    assert.equal(after.split(patch.insert).length - 1, 1, patch.id + " applied once");
+  }
+  const strip = (text: string) => {
+    let out = text;
+    for (const patch of patches) out = out.split(patch.insert + "\n").join("");
+    return out;
+  };
+  assert.equal(strip(after), strip(before));
+});
+
+test("the real v0.1.16 composer takes the same patches when a checkout is present", (t) => {
+  const source = join(checkout, composer);
+  if (!existsSync(source)) return t.skip("no T3 Code checkout to patch");
+  const root = mkdtempSync(join(tmpdir(), "orchestra-patches-real-"));
+  cpSync(join(checkout, "apps"), join(root, "apps"), { recursive: true });
+  applyPatches(root);
+  const text = readFileSync(join(root, composer), "utf8");
+  for (const patch of patches) assert.ok(text.includes(patch.insert), patch.id + " is missing");
 });
 
 test("a missing anchor stops and names its patch", () => {

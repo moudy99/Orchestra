@@ -10,10 +10,14 @@
 | 2026-12-15 | T009–T010 pre-release versions | `2.0.0-dev.1` installs and `2.0.0-dev.2` upgrades it; `2.0.0-beta.1` is refused. |
 | 2026-12-15 | T013–T014 seed, publish, status | `install` runs `orchestra-lib seed` after registration and `orchestra-lib publish` after the interface build, warning instead of failing when the CLI is absent. `status` and `doctor` print the orchestration count, the starter and any damaged entries. |
 
+| 2026-12-15 | T015 patch table and fixtures | Rows P1 and P2 with a checked-in v0.1.16 composer fixture: one anchor each, applied once, idempotent, and the patched file differs only by the inserts. A missing or doubled anchor stops with its patch id. The table also runs against a real checkout when one is present. |
+| 2026-12-15 | T016 payload | The payload carries the engine, `library/io.js`, `library/node-io.js`, `lib/full-team.v2.json`, the patch table and `2.0.0-dev.1`. The coverage test walks the sources from `requests.ts`, `orchestra.ts` and `full-team.ts` and fails on any missing module, without needing a build. |
+| 2026-12-15 | Scope split | By the owner's decision the phase 5 work moved to `038-composer-orchestra`: the components, patch rows P3 to P12, their fixtures and the `ui: 2` claim. This spec stays phase 4. |
+
 ## Remaining
 
-- T015 and T017, the interface patch table and its fixtures.
-- T016, the payload: the engine modules, `lib/full-team.v2.json`, `bin/orchestra-lib.cjs`, the `orchestra-runtime.js` esbuild bundle that keeps `zod` out of the payload, and the version bump to `2.0.0-dev.1`.
+- The reviewer's question on T016: bundle the engine with esbuild, or keep shipping the modules the coverage test proves complete.
+- The owner's Windows run of `npm run check` and the real interface build before merge.
 
 ## Not observed
 
