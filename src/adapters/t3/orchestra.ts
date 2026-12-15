@@ -50,6 +50,7 @@ const handlers: Readonly<Record<string, Handler>> = {
 };
 
 const retryable = new Set([
+  "stale head",
   "no new commit",
   "stale review",
   "stale report",
@@ -139,7 +140,15 @@ function* settle(state: State, run: GraphRun, node: string): Flow<Advance> {
       counted,
     );
     if (isOutcome(produced)) {
-      return advance(state.graph, run, { ...produced, elapsed: spent });
+      const moved = advance(state.graph, run, { ...produced, elapsed: spent });
+      if (moved.kind !== "hold" || !retryable.has(moved.reason)) return moved;
+      const automaticHold = memo.attempt === 1;
+      if (automaticHold || (yield* resumed(state, run, node, moved.reason))) {
+        restore(memo, before);
+        memo.rejection = moved.reason;
+        continue;
+      }
+      return moved;
     }
     const reason = produced.hold;
     const final = exhausted.has(reason) || produced.final === true;
