@@ -220,3 +220,32 @@ test("a failed writer still names the run branch in the stop message", () => {
   const run = start(script, [approved(), stop]);
   assert.match(String(run.stopped), /implementer failed: tool crashed\. Branch orchestra\/run-1\./);
 });
+
+test("a base ref puts the writer and every tester in a worktree of the run branch", () => {
+  const run = start(fullRun, [approved()], { payload: { baseRef: "main" } });
+  const writer = run.calls.find((call) => call.name === "n-implement-1");
+  assert.deepEqual(writer?.options.workspace, { type: "worktree", baseRef: "main" });
+  for (const tester of ["n-test-1-functional", "n-test-1-ux", "n-test-1-regression"]) {
+    const call = run.calls.find((candidate) => candidate.name === tester);
+    assert.deepEqual(call?.options.workspace, {
+      type: "worktree",
+      baseRef: "orchestra/run-1",
+    });
+  }
+  const reader = run.calls.find((call) => call.name === "n-review-1");
+  assert.equal(reader?.options.workspace, undefined);
+});
+
+test("the reporter receives exactly the reports its node is wired to", () => {
+  const run = start(fullRun, [approved()]);
+  const brief = String(run.calls.find((call) => call.name === "n-report-1")?.options.brief);
+  assert.match(brief, /## validate · bugs/);
+  assert.doesNotMatch(brief, /## test · test/);
+});
+
+test("the analyst is told to leave approval wording out of its draft", () => {
+  const script = { ...fullRun, "n-interview-1": { requirements: "A1", openQuestions: [] } };
+  const run = start(script, [approved()], { payload: { requirements: "" } });
+  const brief = String(run.calls.find((call) => call.name === "n-interview-1")?.options.brief);
+  assert.match(brief, /Leave out any status, approval or revision line/);
+});

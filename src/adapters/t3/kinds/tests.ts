@@ -23,9 +23,10 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
   const { rt, run, memo } = ctx;
   const returns = reportSchemas(rt).test;
   const roles = ctx.revision.nodes[node].assignments.map((id) => ctx.revision.assignments[id]);
+  const worktree = ctx.payload.baseRef ? { workspace: { type: "worktree", baseRef: memo.branch } } : {};
   const calls = roles.map((assignment) => {
     const options = {
-      ...agentOptions(ctx, node, undefined, assignment.role),
+      ...agentOptions(ctx, node, worktree, assignment.role),
       title: assignment.role + " · " + node,
       brief: assignmentBrief(ctx, node, assignment, testerTask, [
         ["Head commit", run.head],
