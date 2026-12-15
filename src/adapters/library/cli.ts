@@ -101,7 +101,6 @@ function diagnosticsBody(diagnostics: readonly Diagnostic[]) {
 type ReadDocument =
   Readonly<{ ok: true; text: string; value: unknown }> | Readonly<{ ok: false; reason: string }>;
 
-/** A document the caller names: an absolute path, a regular file, at most 1 MiB, with no link. */
 export function readDocument(path: string, io: FileIo): ReadDocument {
   if (!isAbsolute(path)) return { ok: false, reason: "A file path must be absolute" };
   const stat = io.lstat(path);
@@ -192,7 +191,6 @@ async function guarded(env: CliEnv, work: (library: LibraryDeps) => Promise<CliO
   }
 }
 
-/** The exit code describes the library write. A failed publish is reported, not fatal. */
 async function changed(env: CliEnv, library: LibraryDeps, result: LibraryResult) {
   const body = resultBody(result);
   if (body.code !== 0) return body;

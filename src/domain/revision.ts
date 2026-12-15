@@ -320,7 +320,6 @@ function freezeNodes(doc: WorkflowDocument) {
   return { assignments: sorted(assignments), nodes: sorted(nodes) };
 }
 
-/** A score review always freezes with its effective threshold, so the default is not a difference. */
 function freezeSettings(node: Node) {
   if (node.kind === "score-review")
     return { settings: { fixAbove: node.settings?.fixAbove ?? defaultFixAbove } };

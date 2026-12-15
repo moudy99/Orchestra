@@ -18,10 +18,6 @@ function checked(snapshot: LibrarySnapshot) {
   return JSON.stringify(snapshot) + "\n";
 }
 
-/**
- * Publishes the library next to every interface the installer built. A folder without the interface
- * marker is skipped, so a stale or unrelated folder is never given an orchestration list.
- */
 export async function publishSnapshot(
   index: LibraryIndex,
   folders: readonly string[],
