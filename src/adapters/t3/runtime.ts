@@ -16,6 +16,7 @@ export type Answer = Readonly<{
 }>;
 export type Host = Readonly<{
   read: (ticket: string) => unknown;
+  library?: (id: string, revision: number) => unknown;
   commit: (root: string, ref: string) => string;
   contains: (root: string, ancestor: string, ref: string) => boolean;
   now: () => number;
@@ -36,6 +37,8 @@ export type Runtime = Readonly<{
     agent: Readonly<{ try: (name: string, options: Fields) => Op<AgentTried> }>;
     ask: (name: string, options: Fields) => Op<unknown>;
     title: (text: string) => Op<void>;
+    tags?: (values: readonly string[]) => Op<void>;
+    subject?: (fields: Fields) => Op<void>;
     stop: (reason: string) => Op<never>;
   }>;
   Effect: Readonly<{
