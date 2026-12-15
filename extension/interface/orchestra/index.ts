@@ -4,6 +4,12 @@ export { OrchestraCallDivider } from "./OrchestraCallDivider";
 export { OrchestraWindow } from "./OrchestraWindow";
 export { OrchestraRunNotices } from "./OrchestraRunNotices";
 export { OrchestraSwitch } from "./OrchestraSwitch";
+export {
+  buildDesignerCall,
+  modelChoices,
+  parseDesignerCall,
+  parseDesignerCommand,
+} from "./designer";
 export { useAutoApproval, useThreadRun } from "./useThreadRun";
 export { useOrchestraSend } from "./useOrchestraSend";
 export {
