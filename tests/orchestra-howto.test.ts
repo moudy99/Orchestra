@@ -6,6 +6,7 @@ import {
   addedAgents,
   editExample,
   editedAgents,
+  exampleModels,
   exampleRoute,
 } from "../extension/interface/orchestra/howto.ts";
 
@@ -35,9 +36,10 @@ test("the shown result has each agent of the prompt with its role and permission
   const lines = numbered(addExample);
   assert.equal(addedAgents.length, lines.length);
   lines.forEach((line, index) => {
-    const [person, role, , may] = line.slice(3).split(" · ");
+    const [person, role, model, may] = line.slice(3).split(" · ");
     const agent = addedAgents[index];
     assert.equal(agent?.name, person + " (" + role + ")");
+    assert.deepEqual(agent?.model, exampleModels[model ?? ""]);
     assert.equal(agent?.permission, permissionWords[(may ?? "").split(".")[0] ?? ""]);
   });
 });
@@ -48,8 +50,11 @@ test("the edited result shows exactly what the edit example changes", () => {
   );
   assert.deepEqual(
     changed.map((agent) => agent.name),
-    ["Leo (Implementer)", "Sara (Security Reviewer)"],
+    ["Leo (Implementer)", "Sara (Security Reviewer)", "Nora (Reporter)"],
   );
+  assert.deepEqual(editedAgents[3]?.skills, ["reporter/skills/release-checklist"]);
+  assert.match(editExample, /Nora: add a skill/);
+  assert.match(editExample, /above 7, at most 2 times/);
   assert.equal(editedAgents[1]?.model?.model, "claude-sonnet-5-5");
   assert.match(editExample, /Leo: use Sonnet 5\.5/);
   assert.match(editExample, /Sara: her role becomes Security Reviewer/);

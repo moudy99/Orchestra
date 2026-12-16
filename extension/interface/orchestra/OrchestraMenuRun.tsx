@@ -103,7 +103,11 @@ const markTones: Readonly<Record<RouteMark, string>> = {
   ahead: "border-dashed text-muted-foreground",
 };
 
-export function RouteStrip(props: { route: readonly SnapshotNode[]; view: RunView | null }) {
+export function RouteStrip(props: {
+  route: readonly SnapshotNode[];
+  view: RunView | null;
+  label?: string;
+}) {
   const { route, view } = props;
   if (route.length === 0) return null;
   const marks =
@@ -114,7 +118,10 @@ export function RouteStrip(props: { route: readonly SnapshotNode[]; view: RunVie
           view,
         );
   return (
-    <ol aria-label="Steps of this orchestration" className="flex flex-wrap items-center gap-y-1.5">
+    <ol
+      aria-label={props.label ?? "Steps of this orchestration"}
+      className="flex flex-wrap items-center gap-y-1.5"
+    >
       {route.map((stop, index) => (
         <li key={stop.node} className="flex items-center">
           {index === 0 ? null : (
