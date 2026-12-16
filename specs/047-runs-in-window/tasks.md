@@ -7,4 +7,4 @@
 - [x] T003 The Runs tab, the run details and the menu read the published files (`tests/orchestra-ui-logic.test.ts`).
 - [x] T004 The notices, the approval card and patches P8 to P10 are removed.
 - [ ] T005 Dev install on the owner's machine and a look at the window during a live run.
-- [ ] T006 Review, PR and merge.
+- [x] T006 Review, PR and merge.
