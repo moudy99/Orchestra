@@ -23,7 +23,7 @@ The How to add tab gave one sentence as an example. The owner, on 2026-12-16: "i
 
 ## Limits
 
-- The result is drawn from fixed data. The add example's result is what the designer produced for that prompt on 2026-12-16. The edit example's result was not produced by the designer.
+- The result is drawn from fixed data. The add example's result is what the designer produced for that prompt on 2026-12-16. The edit example's result is what the designer proposed for that prompt against the saved `bug-squad` on 2026-12-16.
 - A model shows by its name only when T3 Code reports that model. Otherwise the badge shows its id.
 
 ## Out of scope

@@ -52,7 +52,7 @@ test("the edited result shows exactly what the edit example changes", () => {
     changed.map((agent) => agent.name),
     ["Leo (Implementer)", "Sara (Security Reviewer)", "Nora (Reporter)"],
   );
-  assert.deepEqual(editedAgents[3]?.skills, ["reporter/skills/release-checklist"]);
+  assert.deepEqual(editedAgents[3]?.skills, ["reporter/skills/release-notes-checklist"]);
   assert.match(editExample, /Nora: add a skill/);
   assert.match(editExample, /above 7, at most 2 times/);
   assert.equal(editedAgents[1]?.model?.model, "claude-sonnet-5-5");

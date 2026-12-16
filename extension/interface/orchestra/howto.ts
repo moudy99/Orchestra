@@ -79,7 +79,9 @@ export const editedAgents: readonly ExampleAgent[] = [
   agent("analyst", "Maya (Requirements Analyst)", "read-only", opus),
   agent("implementer", "Leo (Implementer)", "edit-and-commit", sonnet),
   agent("reviewer", "Sara (Security Reviewer)", "read-only", opus),
-  agent("reporter", "Nora (Reporter)", "read-only", sonnet, ["reporter/skills/release-checklist"]),
+  agent("reporter", "Nora (Reporter)", "read-only", sonnet, [
+    "reporter/skills/release-notes-checklist",
+  ]),
 ];
 
 export const editChanges: readonly string[] = [
