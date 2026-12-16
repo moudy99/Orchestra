@@ -4,11 +4,22 @@ import {
   PencilIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
+  Trash2Icon,
   WorkflowIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
+import { toastManager } from "~/components/ui/toast";
 import { AgentAvatar } from "./AgentLineup";
 import { AgentModelPicker } from "./AgentModelPicker";
 import {
@@ -26,6 +37,7 @@ import {
 import { useAgentModels, useAgentNames, useDefaultOrchestration } from "./state";
 import { ModelBadge } from "./ModelBadge";
 import { OrchestraFlow } from "./OrchestraFlow";
+import { useOrchestraDelete } from "./useOrchestraDelete";
 
 const permissionWords: Readonly<Record<string, string>> = {
   "edit-and-commit": "Writes and commits code",
@@ -178,6 +190,9 @@ function DefinitionDetail(props: {
           <DefinitionTitle orchestration={orchestration} large />
         </div>
         {orchestration.damaged ? null : <DefaultToggle id={orchestration.id} />}
+        {orchestration.starter ? null : (
+          <DeleteButton environmentId={props.environmentId} orchestration={orchestration} />
+        )}
       </div>
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheckIcon className="size-3.5 shrink-0" />
@@ -194,6 +209,61 @@ function DefinitionDetail(props: {
         />
       </div>
     </div>
+  );
+}
+
+const deleteErrors = {
+  unavailable: "T3 Code could not open a terminal for it.",
+  failed: "The library did not change within 15 seconds.",
+};
+
+function DeleteButton(props: {
+  environmentId: EnvironmentId;
+  orchestration: SnapshotOrchestration;
+}) {
+  const { id, name } = props.orchestration;
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const remove = useOrchestraDelete(props.environmentId);
+  const confirm = async () => {
+    setDeleting(true);
+    const outcome = await remove(id);
+    setDeleting(false);
+    setAsking(false);
+    if (outcome === "deleted")
+      return toastManager.add({ type: "success", title: "Deleted " + name });
+    toastManager.add({
+      type: "error",
+      title: "Could not delete " + name,
+      description: deleteErrors[outcome] + " Run orchestra-lib archive " + id + " yourself.",
+    });
+  };
+  return (
+    <>
+      <Button size="xs" variant="destructive-outline" onClick={() => setAsking(true)}>
+        <Trash2Icon />
+        Delete
+      </Button>
+      <AlertDialog open={asking} onOpenChange={(open) => !deleting && setAsking(open)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{'Delete "' + name + '"?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              It leaves the Orchestra menu and this page. A run that already started keeps going. To
+              bring it back, run orchestra-lib restore {id}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose disabled={deleting} render={<Button variant="outline" />}>
+              Cancel
+            </AlertDialogClose>
+            <Button variant="destructive" disabled={deleting} onClick={() => void confirm()}>
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
   );
 }
 

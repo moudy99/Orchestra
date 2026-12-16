@@ -6,5 +6,5 @@
 - [x] T002 `AGENTS.md`, the spec register and the handoff.
 - [x] T003 The version `3.0.0` in `scripts/payload-sources.ts`.
 - [x] T004 Review, PR and merge.
-- [ ] T005 Create the release `v3.0.0`, watch the publish run and verify `npm view`.
-- [ ] T006 Install 3.0.0 from npm on the owner's machine.
+- [x] T005 Create the release `v3.0.0`, watch the publish run and verify `npm view`.
+- [x] T006 Install 3.0.0 from npm on the owner's machine.

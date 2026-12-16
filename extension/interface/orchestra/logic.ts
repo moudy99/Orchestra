@@ -508,6 +508,31 @@ export function agentLabel(agent: SnapshotAgent) {
   return agent.nickname ? agent.nickname + " (" + agent.name + ")" : agent.name;
 }
 
+const libraryId = /^[a-z][a-z0-9-]{0,63}$/;
+const plainPath = /^[A-Za-z0-9 _.:()\\/-]+$/;
+
+export type ArchivePlan = Readonly<{
+  command: string;
+  cwd: string;
+  env: Readonly<Record<string, string>>;
+}>;
+
+export function archivePlan(entry: string, id: string): ArchivePlan | null {
+  const folder = entry.replace(/[\\/]conduct\.md$/, "");
+  if (folder === entry || !libraryId.test(id) || !plainPath.test(folder)) return null;
+  const root = folder.replaceAll("\\", "/");
+  return {
+    command: 'node "' + root + '/bin/orchestra-lib.cjs" archive ' + id,
+    cwd: folder,
+    env: { ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json" },
+  };
+}
+
+export function gone(snapshot: Snapshot | null, id: string) {
+  if (snapshot === null) return false;
+  return snapshot.orchestrations.every((item) => item.id !== id || item.archived);
+}
+
 export function initials(name: string) {
   const person = name.replace(/\s*\(.*$/, "") || name;
   const parts = person.split(/\s+/).filter(Boolean);
