@@ -6,12 +6,16 @@ import {
   elapsed,
   parseRunIndex,
   parseRunView,
+  routeMarks,
+  runDetail,
   runRows,
   runWords,
   threadRun,
   usedModels,
   workingRoles,
   type RunEntry,
+  type RunStep,
+  type RunView,
 } from "../extension/interface/orchestra/runs.ts";
 import {
   agentLabel,
@@ -373,6 +377,104 @@ test("the menu names the agent that works now, and the button shows the run's st
   const done = entryOf({ state: "completed", working: [] });
   assert.deepEqual([runWords(done), activityOf(done)], ["Run completed", null]);
   assert.deepEqual([runWords(null), activityOf(null)], ["No run in this thread yet", null]);
+});
+
+const route = ["interview", "confirm", "implement", "review", "score", "report"];
+
+function stepOf(step: string, state: string, more: Partial<RunStep> = {}): RunStep {
+  return { step, kind: "agent", title: "Sam · " + step, state, startedAt: 1, ...more };
+}
+
+function viewOf(state: RunView["state"], steps: readonly RunStep[], reason?: string): RunView {
+  const view = { ticket: "t1", title: "Run", state, startedAt: 1, updatedAt: 2, steps };
+  return reason === undefined ? view : { ...view, reason };
+}
+
+test("the route marks what is done, what works now and what is still ahead", () => {
+  const working = viewOf("running", [
+    stepOf("n-interview-1", "done", { node: "interview" }),
+    stepOf("n-implement-1", "running", { node: "implement" }),
+  ]);
+  assert.deepEqual(routeMarks(route, working), [
+    "done",
+    "passed",
+    "running",
+    "ahead",
+    "ahead",
+    "ahead",
+  ]);
+  const asked = viewOf("waiting", [
+    stepOf("n-interview-1", "done", { node: "interview" }),
+    stepOf("n-confirm-1-76bbe537", "waiting", { kind: "ask", title: "Which name?" }),
+  ]);
+  assert.deepEqual(routeMarks(route, asked).slice(0, 3), ["done", "waiting", "ahead"]);
+  assert.deepEqual(
+    routeMarks(route, viewOf("running", [])),
+    route.map(() => "ahead"),
+  );
+});
+
+test("a correction round puts the later steps ahead again, and a finished run marks them all", () => {
+  const again = viewOf("running", [
+    stepOf("n-implement-1", "done", { node: "implement" }),
+    stepOf("n-review-1", "done", { node: "review" }),
+    stepOf("n-implement-2", "running", { node: "implement" }),
+  ]);
+  assert.deepEqual(routeMarks(route, again), [
+    "passed",
+    "passed",
+    "running",
+    "ahead",
+    "ahead",
+    "ahead",
+  ]);
+  const finished = viewOf("completed", [
+    stepOf("n-interview-1", "done", { node: "interview" }),
+    stepOf("n-implement-1", "done", { node: "implement" }),
+    stepOf("n-report-1", "done", { node: "report" }),
+  ]);
+  assert.deepEqual(routeMarks(route, finished), [
+    "done",
+    "passed",
+    "done",
+    "passed",
+    "passed",
+    "done",
+  ]);
+  const stopped = viewOf("stopped", [
+    stepOf("n-implement-1", "failed", { node: "implement" }),
+    stepOf("n-elsewhere-1", "done", { node: "elsewhere" }),
+  ]);
+  assert.deepEqual(routeMarks(route, stopped).slice(1, 4), ["passed", "failed", "ahead"]);
+  const testers = viewOf("running", [
+    stepOf("n-test-1-a", "done", { node: "test" }),
+    stepOf("n-test-1-b", "running", { node: "test" }),
+    stepOf("n-test-1-c", "failed", { node: "test" }),
+  ]);
+  assert.deepEqual(routeMarks(["test", "report"], testers), ["running", "ahead"]);
+  const longer = viewOf("waiting", [stepOf("n-test-2-1-ab12", "waiting", { kind: "ask" })]);
+  assert.deepEqual(routeMarks(["test", "test-2"], longer), ["passed", "waiting"]);
+});
+
+test("the run card says what happens now under the run's state", () => {
+  const working = viewOf("running", [
+    stepOf("n-interview-1", "done"),
+    stepOf("n-implement-1", "running", { title: "Sam · implement" }),
+  ]);
+  assert.equal(runDetail(working), "implement");
+  const asked = viewOf("waiting", [
+    stepOf("n-confirm-1-ab", "waiting", { kind: "ask", title: "Which name?" }),
+  ]);
+  assert.equal(runDetail(asked), "Which name?");
+  const finished = viewOf("completed", [
+    stepOf("n-interview-1", "done"),
+    stepOf("n-confirm-1-ab", "answered", { kind: "ask" }),
+  ]);
+  assert.equal(runDetail(finished), "1 agent step");
+  assert.equal(runDetail(viewOf("completed", [])), "0 agent steps");
+  assert.equal(runDetail(viewOf("stopped", [], "No commit")), "No commit");
+  assert.equal(runDetail(viewOf("stopped", [])), "The run stopped.");
+  assert.equal(runDetail(null), "");
 });
 
 test("conducted runs are listed under their orchestration with the thread's title", () => {
