@@ -81,6 +81,13 @@ test("publishing again restores missing run files and removes the ones no longer
   assert.deepEqual(listed(made.built), ["t2", "t1"]);
 });
 
+test("publishing with no run yet writes an empty list", () => {
+  const made = home();
+  publishRuns(made.root);
+  assert.deepEqual(listed(made.built), []);
+  assert.deepEqual(readdirSync(join(made.built, "orchestra", "runs")), []);
+});
+
 test("a redirected runs folder inside the interface is refused", () => {
   const made = home();
   const elsewhere = mkdtempSync(join(tmpdir(), "orchestra-elsewhere-"));
