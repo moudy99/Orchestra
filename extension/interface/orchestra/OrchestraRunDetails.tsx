@@ -36,7 +36,7 @@ const stateTones: Readonly<Record<string, string>> = {
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
-function useNow(live: boolean) {
+export function useNow(live: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!live) return;
