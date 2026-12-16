@@ -191,7 +191,7 @@ function DefinitionDetail(props: {
         </div>
         {orchestration.damaged ? null : <DefaultToggle id={orchestration.id} />}
         {orchestration.starter ? null : (
-          <DeleteButton environmentId={props.environmentId} orchestration={orchestration} />
+          <DeleteButton orchestration={orchestration} onDeleted={props.onBack} />
         )}
       </div>
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -213,25 +213,26 @@ function DefinitionDetail(props: {
 }
 
 const deleteErrors = {
-  unavailable: "T3 Code could not open a terminal for it.",
+  unavailable: "Nothing was run: T3 Code could not open a terminal on this machine.",
   failed: "The library did not change within 15 seconds.",
 };
 
-function DeleteButton(props: {
-  environmentId: EnvironmentId;
-  orchestration: SnapshotOrchestration;
-}) {
+function DeleteButton(props: { orchestration: SnapshotOrchestration; onDeleted: () => void }) {
   const { id, name } = props.orchestration;
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const remove = useOrchestraDelete(props.environmentId);
+  const [fallback, setFallback] = useDefaultOrchestration();
+  const remove = useOrchestraDelete();
   const confirm = async () => {
     setDeleting(true);
-    const outcome = await remove(id);
+    const outcome = await remove(id).catch(() => "failed" as const);
     setDeleting(false);
     setAsking(false);
-    if (outcome === "deleted")
-      return toastManager.add({ type: "success", title: "Deleted " + name });
+    if (outcome === "deleted") {
+      if (fallback === id) setFallback("full-team");
+      toastManager.add({ type: "success", title: "Deleted " + name });
+      return props.onDeleted();
+    }
     toastManager.add({
       type: "error",
       title: "Could not delete " + name,
