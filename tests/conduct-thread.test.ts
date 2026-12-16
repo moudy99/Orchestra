@@ -448,9 +448,32 @@ test("a finished run publishes its report, and a question shows as waiting, then
     last?.steps.every((step) => step.state === "done"),
     true,
   );
+  start(whole.ports, "t1");
+  assert.equal(whole.views.at(-1)?.updatedAt, last?.updatedAt);
 });
 
-test("a stopped run closes the steps nobody finished, and the list keeps the newest runs", () => {
+test("a journal recorded before agents were named still lists its steps", () => {
+  const made = bench();
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
+  waiting(submit(made.ports, "t1", "n-interview-1", { thread: "a1" }));
+  const journal = JSON.parse(made.files.get("t1") ?? "") as Journal;
+  const bare = Object.entries(journal.issued).map(([step, { at, task }]) => [step, { at, task }]);
+  made.files.set("t1", JSON.stringify({ ...journal, issued: Object.fromEntries(bare) }));
+  start(made.ports, "t1");
+  const steps = made.views.at(-1)?.steps ?? [];
+  assert.deepEqual(
+    steps.map((step) => [step.step, step.state, step.role]),
+    [
+      ["n-interview-1", "done", undefined],
+      ["n-plan-1", "running", undefined],
+    ],
+  );
+  assert.ok(steps.every((step) => step.title.length > 0));
+});
+
+test("a stopped run carries its reason, and the list keeps the newest runs", () => {
   const made = bench();
   const stopped = answer(made.ports, "t1", openQuestion(made).step, { choice: "stop" });
   assert.ok(stopped.ok && stopped.state === "stopped");
