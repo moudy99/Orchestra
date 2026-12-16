@@ -57,7 +57,7 @@ Run:
 propose <absolute path to the draft> --id <id> --name "<name>" --thread <thread from the call line> [--parent <revision>]
 ```
 
-Give `--parent <revision>` only for an edit, using the revision from the call line, and keep the orchestration's current name from `show`: an edit cannot rename it. When it prints `ok: true`, reply with exactly:
+Give `--parent <revision>` only for an edit, using the revision from the call line, or the one `show` printed when the call names no orchestration, and keep the orchestration's current name from `show`: an edit cannot rename it. When it prints `ok: true`, reply with exactly:
 
 ```
 Proposal ready · <name>. Open the Orchestra window, then Runs › Designer saves, and choose Save.

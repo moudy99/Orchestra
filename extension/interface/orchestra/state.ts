@@ -93,14 +93,17 @@ export function useLibrary(refreshMs: number | null): LibraryState {
 
   useEffect(() => {
     let live = true;
+    let seen: string | null = null;
     const read = async () => {
       try {
         const response = await fetch("/orchestra/library.json", { cache: "no-store" });
         if (!response.ok) throw new Error(String(response.status));
-        const parsed = snapshotSchema(await response.json());
-        if (!parsed) throw new Error("shape");
+        const text = await response.text();
+        const parsed = text === seen ? null : snapshotSchema(JSON.parse(text));
+        if (text !== seen && !parsed) throw new Error("shape");
         if (!live) return;
-        setSnapshot(parsed);
+        seen = text;
+        if (parsed) setSnapshot(parsed);
         setError(null);
       } catch {
         if (live) setError("Orchestra library could not be read");
@@ -126,6 +129,14 @@ export function useLibrary(refreshMs: number | null): LibraryState {
   return { snapshot: named, error, reload };
 }
 
+function parsed<A>(text: string, parse: (value: unknown) => A | null) {
+  try {
+    return parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
 function usePublished<A>(
   path: string | null,
   parse: (value: unknown) => A | null,
@@ -136,11 +147,16 @@ function usePublished<A>(
   useEffect(() => {
     if (path === null) return;
     let live = true;
+    let seen: string | null = null;
     const load = async () => {
-      const value = await fetch(path, { cache: "no-store" })
-        .then(async (response) => (response.ok ? parse(await response.json()) : null))
+      const text = await fetch(path, { cache: "no-store" })
+        .then((response) => (response.ok ? response.text() : null))
         .catch(() => null);
-      if (live && value !== null) setRead({ path, value });
+      if (!live || text === null || text === seen) return;
+      const value = parsed(text, parse);
+      if (value === null) return;
+      seen = text;
+      setRead({ path, value });
     };
     void load();
     const timer = window.setInterval(() => void load(), refreshMs);

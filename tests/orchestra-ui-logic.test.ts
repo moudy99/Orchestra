@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   activityOf,
+  threadLive,
   elapsed,
   parseRunIndex,
   parseRunView,
@@ -373,6 +374,16 @@ test("the menu names the agent that works now, and the button shows the run's st
   const done = entryOf({ state: "completed", working: [] });
   assert.deepEqual([runWords(done), activityOf(done)], ["Run completed", null]);
   assert.deepEqual([runWords(null), activityOf(null)], ["No run in this thread yet", null]);
+  assert.deepEqual(
+    [running, waiting, done, null].map((run) => threadLive(run, "ready")),
+    [true, true, false, false],
+  );
+  assert.deepEqual(
+    ["running", "connecting", "ready", "disconnected", undefined].map((phase) =>
+      threadLive(done, phase),
+    ),
+    [true, true, false, false, false],
+  );
 });
 
 const route = ["interview", "confirm", "implement", "review", "score", "report"];
