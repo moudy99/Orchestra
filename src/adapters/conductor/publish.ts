@@ -62,6 +62,7 @@ function interfaceFolders(home: string) {
 
 function publishTo(folder: string, shown: readonly RunView[], index: RunIndex, changed?: string) {
   const target = unlinkedPath(folder, join(folder, "orchestra", "runs"), nodeFileIo);
+  mkdirSync(target, { recursive: true });
   for (const view of shown) {
     const file = join(target, view.ticket + ".json");
     const keep = changed !== undefined && view.ticket !== changed && existsSync(file);
