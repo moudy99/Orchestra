@@ -4,6 +4,7 @@ export type Patch = Readonly<{
   anchor: string;
   insert: string;
   before: boolean;
+  replace?: boolean;
 }>;
 
 export const composer: string;
