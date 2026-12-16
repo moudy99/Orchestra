@@ -28,6 +28,7 @@ The owner named two ways: install the commands as skills in the agents' own file
 
 - The commands are listed where T3 Code lists provider commands, so they appear only when `/` starts the message, which is also the only place they work.
 - Without the Orchestra interface the commands are not listed. They are part of the interface build, like the button.
+- T3 Code leaves a command out of the list when the provider has a skill of the same name. A skill named `add-orch` or `edit-orch` would therefore hide ours. Orchestra installs no such skill.
 
 ## Out of scope
 
