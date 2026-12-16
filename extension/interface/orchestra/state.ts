@@ -79,6 +79,12 @@ export function useAgentModels() {
   return useLocalStorage<AgentModels, AgentModels>(modelsKey, noModels, ModelsSchema);
 }
 
+const libraryEvent = "orchestra:library";
+
+export function libraryChanged() {
+  window.dispatchEvent(new Event(libraryEvent));
+}
+
 export type LibraryState = Readonly<{
   snapshot: Snapshot | null;
   error: string | null;
@@ -112,10 +118,12 @@ export function useLibrary(refreshMs: number | null): LibraryState {
     void read();
     const onFocus = () => void read();
     window.addEventListener("focus", onFocus);
+    window.addEventListener(libraryEvent, onFocus);
     const timer = refreshMs === null ? null : window.setInterval(() => void read(), refreshMs);
     return () => {
       live = false;
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener(libraryEvent, onFocus);
       if (timer !== null) window.clearInterval(timer);
     };
   }, [refreshMs, nonce]);

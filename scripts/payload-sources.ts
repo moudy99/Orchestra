@@ -51,6 +51,8 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
   "interface/orchestra/runs.ts": "extension/interface/orchestra/runs.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
+  "interface/orchestra/useOrchestraDelete.ts":
+    "extension/interface/orchestra/useOrchestraDelete.ts",
   "interface/orchestra/useOrchestraSend.ts": "extension/interface/orchestra/useOrchestraSend.ts",
   "interface/patches.mjs": "extension/interface/patches.mjs",
 };

@@ -116,7 +116,7 @@ The switch's menu shows a card for the thread's run, the route of the chosen orc
 **Open Orchestra** in the menu opens the Orchestra window:
 
 - **Runs** lists the 50 newest runs grouped by orchestration. A run's details show each agent in order with its model, when it started, how long it took and what it returned, the questions you were asked and the final report. Runs made by 2.0 stay in T3 Code's own Workflows page.
-- **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. A model picked in a thread's menu applies to that thread only.
+- **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. **Delete** removes an orchestration you made from the menu and this page after you confirm. The library keeps it, and `orchestra-lib restore <id>` brings it back. A model picked in a thread's menu applies to that thread only.
 - **How to add** walks through designing a new orchestration.
 
 The switch, the menu, the window and the designer are part of the Orchestra button, so they need the custom frontend. Agent names, the models chosen in Definitions and the default orchestration are kept by that frontend on this device. Without the button, start your message with the line the installer printed: it runs the 1.x Full Team workflow.
