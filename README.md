@@ -117,7 +117,7 @@ The switch's menu shows a card for the thread's run, the route of the chosen orc
 
 - **Runs** lists the 50 newest runs grouped by orchestration. A run's details show each agent in order with its model, when it started, how long it took and what it returned, the questions you were asked and the final report. Runs made by 2.0 stay in T3 Code's own Workflows page.
 - **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. **Delete** removes an orchestration you made from the menu and this page after you confirm. The library keeps it, and `orchestra-lib restore <id>` brings it back. A model picked in a thread's menu applies to that thread only.
-- **How to add** walks through designing a new orchestration.
+- **How to add** walks through designing a new orchestration. It shows a prompt for a team of 4, each agent with its name, role, model and what it may do, the orchestration it makes as the menu shows it, and an `/edit-orch` prompt that changes a model, a role, a system prompt and a skill.
 
 The switch, the menu, the window and the designer are part of the Orchestra button, so they need the custom frontend. Agent names, the models chosen in Definitions and the default orchestration are kept by that frontend on this device. Without the button, start your message with the line the installer printed: it runs the 1.x Full Team workflow.
 
@@ -126,7 +126,7 @@ The switch, the menu, the window and the designer are part of the Orchestra butt
 Type `/` in the composer and pick `/add-orch` or `/edit-orch`.
 
 - `/add-orch` alone starts a guided design: the agent leads you one step at a time. You can also describe the team at once, for example `/add-orch A coder and a reviewer. The coder uses GPT, the reviewer uses Opus. Send the change back when the review scores above 5, at most 3 times.`
-- `/edit-orch` alone lists the orchestrations you can change and asks which one. `/edit-orch <id>` names it directly. The built-in Full Team cannot be edited, but a design can start from it.
+- `/edit-orch` alone lists the orchestrations you can change and asks which one. `/edit-orch <id>` names it directly. An edit can change an agent's name and role, its model, what it may do, its system prompt and its skills, and the route with its loops. It keeps the orchestration's id and name. The built-in Full Team cannot be edited, but a design can start from it.
 
 The agent checks the design with Orchestra's own compiler, shows you the plan and asks you in the thread, with T3 Code's question card, whether to save it. Nothing is saved until you choose Save. A designer command turns the Orchestra switch off in that thread, so your replies reach the designer. Turn it on again to start a run there.
 
