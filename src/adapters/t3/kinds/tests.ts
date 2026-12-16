@@ -71,7 +71,7 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
     };
   const issues = [...new Set(found.flat())];
   memo.reports[node] = {
-    head: run.head,
+    head: run.base ? run.head : "none",
     reports: results.map((result, i) => ({
       agent: calls[i].role,
       head: result.head,

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const sha = /^[0-9a-f]{40}$/;
 const refName = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
@@ -42,6 +44,15 @@ export function workingState(root: string): string {
   const parts = [headArgs, statusArgs, diffArgs].map((args) => attempt(root, args));
   for (const part of [...parts, untrackedHashes(root)]) hash.update(part).update("\0");
   return hash.digest("hex");
+}
+
+export function insideRepository(root: string): boolean {
+  let folder = resolve(root);
+  while (!existsSync(join(folder, ".git"))) {
+    if (dirname(folder) === folder) return false;
+    folder = dirname(folder);
+  }
+  return true;
 }
 
 function safe(ref: string) {

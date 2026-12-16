@@ -13,7 +13,12 @@ import {
 } from "../../src/adapters/conductor/conduct.ts";
 import { publishRuns, readJson, writeText } from "../../src/adapters/conductor/publish.ts";
 import type { RunView } from "../../src/adapters/conductor/view.ts";
-import { containsCommit, resolveCommit, workingState } from "../../src/adapters/git/head.ts";
+import {
+  containsCommit,
+  insideRepository,
+  resolveCommit,
+  workingState,
+} from "../../src/adapters/git/head.ts";
 import type { StoredRevision } from "../../src/application/library.ts";
 import { requestReader, ticketName } from "../../src/adapters/t3/requests.ts";
 import { orchestraHome } from "./env.ts";
@@ -143,6 +148,7 @@ function ports(home: string, ticket: string): ConductPorts {
       commit: resolveCommit,
       contains: containsCommit,
       state: workingState,
+      repository: insideRepository,
       now: () => Date.now(),
     },
     load: () => readJson(join(runs, ticket + ".json")) as Journal | undefined,
