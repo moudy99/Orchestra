@@ -175,10 +175,9 @@ test("groupRuns puts each Orchestra run under its orchestration, newest first", 
       { id: "old", name: "Old", revision: 1, approval: "always", agents: [], archived: true },
     ],
   });
-  const row = (id: string, tags: string[], startedAt: string, workflow = "orchestra") => ({
+  const row = (id: string, orchestration: string, startedAt: string) => ({
     id,
-    workflow,
-    tags,
+    orchestration,
     status: "completed",
     title: id,
     thread: null,
@@ -187,18 +186,17 @@ test("groupRuns puts each Orchestra run under its orchestration, newest first", 
   });
   const groups = groupRuns(
     [
-      row("a", ["orch:full-team"], "2026-12-01T00:00:00Z"),
-      row("b", ["orch:full-team"], "2026-12-03T00:00:00Z"),
-      row("c", ["orch:gone"], "2026-12-02T00:00:00Z"),
-      row("d", [], "2026-12-04T00:00:00Z", "other"),
-      row("e", ["orch:full-team"], "2026-12-05T00:00:00Z", "orchestra-save"),
+      row("a", "full-team", "2026-12-01T00:00:00Z"),
+      row("b", "full-team", "2026-12-03T00:00:00Z"),
+      row("c", "gone", "2026-12-02T00:00:00Z"),
+      row("d", "", "2026-12-04T00:00:00Z"),
     ],
     snapshot,
   );
   assert.deepEqual(
     groups.map((group) => [group.name, group.runs.map((run) => run.id)]),
     [
-      ["Designer saves", ["e"]],
+      ["Unknown orchestration", ["d"]],
       ["Full Team", ["b", "a"]],
       ["gone", ["c"]],
       ["Quiet", []],
@@ -516,10 +514,10 @@ test("conducted runs are listed under their orchestration with the thread's titl
     new Map([["th-1", "Greeting"]]),
   );
   assert.deepEqual(
-    rows.map((row) => [row.id, row.title, row.tags[0], row.endedAt === null]),
+    rows.map((row) => [row.id, row.title, row.orchestration, row.endedAt === null]),
     [
-      ["run:t1", "Greeting", "orch:full-team", true],
-      ["run:t2", "Orchestra · Full Team · Add a greeting t1", "orch:full-team", false],
+      ["run:t1", "Greeting", "full-team", true],
+      ["run:t2", "Orchestra · Full Team · Add a greeting t1", "full-team", false],
     ],
   );
 });

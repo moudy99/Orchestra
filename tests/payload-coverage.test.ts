@@ -50,6 +50,15 @@ test("the payload leaves the 2.0 run engine out, so its workflow is no longer re
   assert.equal("lib/" + retiredRunEngine in sources, false);
 });
 
+test("the payload leaves the save workflow out, so no question is asked outside the thread", () => {
+  const workflow = readFileSync("scripts/setup-host.ts", "utf8");
+  assert.ok(workflow.includes('needs: "bin/orchestra-save.mjs"'));
+  assert.deepEqual(
+    ["bin/orchestra-save.mjs", "start-save.cmd"].filter((path) => path in sources),
+    [],
+  );
+});
+
 test("the payload carries the conductor command, its launcher and its instructions", () => {
   const wanted = ["bin/orchestra-run.cjs", "orchestra-run.cmd", "conduct.md"];
   assert.deepEqual(

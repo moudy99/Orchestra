@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { runLibraryCommand, type CliEnv } from "../../src/adapters/library/cli.ts";
+import { runLibraryCommand } from "../../src/adapters/library/cli.ts";
 import { nodeFileIo } from "../../src/adapters/library/node-io.ts";
+import { saveAsked } from "../../src/adapters/library/proposals.ts";
 import { decodeWorkflow } from "../../src/adapters/contracts/workflow.ts";
 import type { WorkflowDocument } from "../../src/domain/revision.ts";
 import { libraryEnv, orchestraHome } from "./env.ts";
@@ -17,23 +16,14 @@ function starter(): WorkflowDocument {
   return decoded.document;
 }
 
-const startSave: CliEnv["startSave"] = async ({ attempt, path }) => {
-  const helper = join(dirname(process.argv[1] ?? ""), "..", "start-save.cmd");
-  const proposal = /([0-9a-f]{64})\.json$/.exec(path)?.[1] ?? "";
-  const line = '"' + helper + '" ' + attempt + " " + proposal;
-  const result = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], {
-    windowsVerbatimArguments: true,
-    windowsHide: true,
-    encoding: "utf8",
-  });
-  if (result.status !== 0)
-    throw new Error("The save could not start: " + (result.stderr || result.stdout).trim());
-};
-
-const env = libraryEnv(orchestraHome(), starter, startSave);
+const env = libraryEnv(orchestraHome(), starter);
 
 async function main() {
-  const outcome = await runLibraryCommand(process.argv.slice(2), env);
+  const argv = process.argv.slice(2);
+  const outcome =
+    argv[0] === "save"
+      ? await saveAsked(env, argv[1] ?? "", argv[2] ?? "")
+      : await runLibraryCommand(argv, env);
   process.stdout.write(JSON.stringify(outcome.body, null, 2) + "\n");
   process.exitCode = outcome.code;
 }
