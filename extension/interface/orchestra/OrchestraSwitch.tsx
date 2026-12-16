@@ -71,7 +71,8 @@ function useSwitchState(ctx: SwitchContext) {
   const library = useLibrary(30_000);
   const run = threadRun(useRunIndex(4000), activeThreadId, thread?.ticket);
   const chosenId = thread?.orchestration ?? fallback;
-  const chosen = findOrchestration(library.snapshot, chosenId);
+  const found = findOrchestration(library.snapshot, chosenId);
+  const chosen = found?.archived ? null : found;
   const choose = (id: string) => {
     const picked = findOrchestration(library.snapshot, id);
     if (picked) setThread({ orchestration: picked.id, revision: picked.revision });

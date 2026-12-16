@@ -22,6 +22,7 @@ import {
   agentLabel,
   archivePlan,
   buildCall,
+  runArchive,
   gone,
   initials,
   renamed,
@@ -556,9 +557,18 @@ test("the delete button builds one fixed archive command or none", () => {
   assert.deepEqual(archivePlan(entry, "quick-fix"), {
     command: 'node "' + root + '/bin/orchestra-lib.cjs" archive quick-fix',
     cwd: entry.replace(/\\conduct\.md$/, ""),
-    env: { ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json" },
+    env: {
+      ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json",
+      COLORTERM: "",
+      T3CODE_TERMINAL_SHELL: "",
+    },
   });
-  for (const id of ["", "Quick", "a b", "a;calc", "a\nb", 'a"', "$(x)", "a".repeat(65)])
+  const accented = archivePlan("C:/Users/José O'Brien/Orchestra/versions/3.1.0/conduct.md", "a");
+  assert.equal(
+    accented?.command,
+    'node "C:/Users/José O\'Brien/Orchestra/versions/3.1.0/bin/orchestra-lib.cjs" archive a',
+  );
+  for (const id of ["", "Quick", "a b", "a;calc", "a\nb", "a\n", 'a"', "$(x)", "a".repeat(65)])
     assert.equal(archivePlan(entry, id), null, id);
   for (const path of [
     "__ORCHESTRA_ENTRY__",
@@ -583,4 +593,29 @@ test("an orchestration is gone when the library archived it or no longer lists i
   assert.equal(gone(listed(true), "mine"), true);
   assert.equal(gone(listed(false), "other"), true);
   assert.equal(gone(null, "mine"), false);
+});
+
+test("a delete opens, writes, waits for the library and always closes", async () => {
+  const run = async (script: { open?: boolean; write?: boolean; archivedAt?: number }) => {
+    const calls: string[] = [];
+    let polls = 0;
+    const outcome = await runArchive(
+      {
+        open: async () => (calls.push("open"), script.open ?? true),
+        write: async () => (calls.push("write"), script.write ?? true),
+        close: async () => calls.push("close"),
+        archived: async () => (calls.push("read"), (polls += 1) === script.archivedAt),
+        pause: async () => calls.push("pause"),
+      },
+      3,
+    );
+    return outcome + ": " + calls.join(" ");
+  };
+  assert.equal(
+    await run({ archivedAt: 2 }),
+    "deleted: open write pause read pause read pause close",
+  );
+  assert.equal(await run({}), "failed: open write pause read pause read pause read close");
+  assert.equal(await run({ write: false }), "unavailable: open write close");
+  assert.equal(await run({ open: false }), "unavailable: open close");
 });
