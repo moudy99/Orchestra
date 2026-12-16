@@ -26,15 +26,21 @@ Three things from the owner's first use of the commands in the slash menu.
 4. The designer leads the user through the design one step at a time, says which step it is, and asks with the question tool where the answer is a choice. With no description it starts at the first step. For an edit it asks what to change when the request does not say.
 5. With Orchestra on in a thread, a plain message starts a run when no run is live in that thread: no agent turn is running in the thread, and the thread's newest run is not running and not waiting for an answer. This holds for the first message and for every later one. Each run has its own ticket.
 6. While a run is live, a message is sent to the thread as it is, so answers and corrections reach the conductor.
-7. The menu locks the orchestration and the models only while a run is live. After a run has finished they can be changed for the next run. The header says "Your next message starts a team run" or "A run is in progress in this thread".
+7. With Orchestra on, the menu locks the orchestration and the models only while a run is live, by the same rule as the send. After a run has finished they can be changed for the next run. The header says "Your next message starts a team run" or "A run is in progress in this thread".
 8. The conductor is told that a thread can hold several runs and never to reuse an earlier run's ticket, request file, agents or answers.
-9. Composer patch P3 passes the thread's phase and no longer passes the route kind and the thread. The patch count is unchanged.
+9. Composer patch P3 passes the thread's phase and no longer passes the route kind and the thread. Patch P2 passes the phase to the menu. The patch count is unchanged.
+10. Sending `/add-orch` or `/edit-orch` in a thread where Orchestra is on turns Orchestra off in that thread and says so in a notice, so the replies to the designer's questions reach the designer and do not start a run.
+11. Each run uses the library as it is when the message is sent: the send reads it again every 5 seconds. A model set for the orchestration is read again for each run. Only the models picked in the thread's own menu stay with the thread.
 
 ## Limits
 
 - The interface reads the published run list every 2 seconds. A message sent within that time after a run finished, while no agent turn is running, is sent as a plain message.
 - A message meant as a remark, sent after a run has finished with Orchestra still on, starts a run. Turn Orchestra off in the menu to talk to the thread's agent.
 - In a Git repository the next run starts from the commit the project folder is on then.
+- A run that never reaches an end stays live: the conductor was stopped or failed in the middle, or a question was never answered. That thread starts no further run and its menu stays locked. Use a new thread. A conducted run has no stop command yet.
+- After a designer command the owner turns Orchestra on again in the menu to start the next run in that thread.
+- An orchestration saved less than 5 seconds before the message is sent may still be used in its earlier revision.
+- When Orchestra is turned on while the thread's agent is working on something else, the header also says "A run is in progress in this thread" until that turn ends.
 
 ## Out of scope
 
