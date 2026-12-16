@@ -264,13 +264,17 @@ function RunResult(props: { view: RunView }) {
         {view.reason ?? "The run stopped."}
       </p>
     );
-  if (view.report === undefined) return null;
+  if (view.report === undefined && view.head === undefined) return null;
   return (
     <section className="flex flex-col gap-2 rounded-xl border bg-card p-3">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Final report
-      </span>
-      <p className="whitespace-pre-wrap text-sm">{view.report}</p>
+      {view.report === undefined ? null : (
+        <>
+          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Final report
+          </span>
+          <p className="whitespace-pre-wrap text-sm">{view.report}</p>
+        </>
+      )}
       {view.head === undefined ? null : (
         <span className="text-xs text-muted-foreground">
           {(view.branch === undefined ? "" : "Branch " + view.branch + " · ") +

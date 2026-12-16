@@ -10,11 +10,11 @@ The journal already holds everything but names: `issued[step].at` is when a step
 
 ## Publishing
 
-`extension/bin/orchestra-run.ts` implements the port. It writes `data/runs/<ticket>.view.json`, then for each interface folder that carries Orchestra's marker it writes `orchestra/runs/<ticket>.json` and rewrites `orchestra/runs.json` from the stored views, newest 50. The path is checked with `unlinkedPath`, as the library publish does. Errors go to stderr and the command's reply is unchanged.
+`src/adapters/conductor/publish.ts` does the writing and `extension/bin/orchestra-run.ts` wires it to the port under one lock for all runs. It writes `data/runs/<ticket>.view.json`, then for each interface folder that carries Orchestra's marker it writes `orchestra/runs/<ticket>.json` and rewrites `orchestra/runs.json` from the stored views, newest 50. The path is checked with `unlinkedPath`, as the library publish does, and a stored view counts only when its ticket is a plain name that matches its file name. A listed run whose file is missing is written again, and run files that left the list are removed. Errors go to stderr and the command's reply is unchanged.
 
-`orchestra-run publish` writes every listed run again and removes run files that left the list. `scripts/setup.ts` runs it after the button is built, next to `orchestra-lib publish`.
+`orchestra-run publish` writes every listed run again. `scripts/setup.ts` runs it after the button is built, next to `orchestra-lib publish`.
 
-Two runs can publish at once, each under its own lock. Both rebuild the list from all stored views and write it with a rename, so the last writer leaves a complete list.
+Two runs can finish a command at once, each under its own lock, so publishing takes a second lock shared by all runs. Each publish reads the stored views and writes the list while it holds that lock.
 
 ## The interface
 
@@ -30,6 +30,7 @@ Two runs can publish at once, each under its own lock. Both rebuild the list fro
 
 ## Tests
 
-- `tests/conduct-thread.test.ts`: the view after each command, a question waiting then answered, a finished and a stopped run, the list keeping the newest.
+- `tests/conduct-thread.test.ts`: the view after each command, a question waiting then answered, a finished and a stopped run, the end time of a finished run, a journal from before agents were named, the list keeping the newest.
+- `tests/conduct-publish.test.ts`: the files written to a built interface, a damaged or misnamed stored view, missing and extra run files, and a redirected runs folder.
 - `tests/orchestra-ui-logic.test.ts`: parsing, the thread's run, the footer words and activity, the rows, durations and models.
 - `tests/payload-coverage.test.ts` and `tests/interface-patches.test.ts` cover the changed file list and patches as before.

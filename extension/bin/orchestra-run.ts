@@ -1,14 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -20,11 +11,9 @@ import {
   type Reply,
   type ThreadView,
 } from "../../src/adapters/conductor/conduct.ts";
-import { indexOf, isRunView, type RunView } from "../../src/adapters/conductor/view.ts";
+import { publishRuns, readJson, writeText } from "../../src/adapters/conductor/publish.ts";
+import type { RunView } from "../../src/adapters/conductor/view.ts";
 import { containsCommit, resolveCommit, workingState } from "../../src/adapters/git/head.ts";
-import { unlinkedPath } from "../../src/adapters/library/io.ts";
-import { nodeFileIo } from "../../src/adapters/library/node-io.ts";
-import { interfaceMarker } from "../../src/adapters/library/publish.ts";
 import type { StoredRevision } from "../../src/application/library.ts";
 import { requestReader, ticketName } from "../../src/adapters/t3/requests.ts";
 import { orchestraHome } from "./env.ts";
@@ -33,28 +22,8 @@ const threadName = /^[A-Za-z0-9][A-Za-z0-9:%._-]{0,399}$/;
 const reasonLimit = 64 * 1024;
 const staleLockMs = 5 * 60_000;
 const lockWaitMs = 90_000;
-const shownRuns = 50;
-const viewSuffix = ".view.json";
 const usage =
   "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH] | publish";
-
-function writeText(path: string, text: string) {
-  mkdirSync(dirname(path), { recursive: true });
-  const draft = path + ".tmp-" + process.pid;
-  writeFileSync(draft, text, "utf8");
-  renameSync(draft, path);
-}
-
-function readJson(path: string): unknown {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-  return JSON.parse(text) as unknown;
-}
 
 function pause(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -150,45 +119,9 @@ function showThread(id: string): ThreadView | undefined {
   };
 }
 
-function storedViews(runs: string) {
-  if (!existsSync(runs)) return [];
-  return readdirSync(runs)
-    .filter((name) => name.endsWith(viewSuffix))
-    .flatMap((name) => {
-      const view = readJson(join(runs, name));
-      return isRunView(view) ? [view] : [];
-    });
-}
-
-function interfaceFolders(home: string) {
-  const root = join(home, "interface");
-  if (!existsSync(root)) return [];
-  return readdirSync(root)
-    .map((name) => join(root, name))
-    .filter((folder) => existsSync(join(folder, interfaceMarker)));
-}
-
-function publishRuns(home: string, changed?: RunView) {
-  const runs = join(home, "data", "runs");
-  if (changed) writeText(join(runs, changed.ticket + viewSuffix), JSON.stringify(changed));
-  const views = storedViews(runs);
-  const index = indexOf(views, shownRuns);
-  const shown = new Set(index.runs.map((run) => run.ticket));
-  for (const folder of interfaceFolders(home)) {
-    const target = unlinkedPath(folder, join(folder, "orchestra", "runs"), nodeFileIo);
-    for (const view of views)
-      if (shown.has(view.ticket) && (!changed || view.ticket === changed.ticket))
-        writeText(join(target, view.ticket + ".json"), JSON.stringify(view));
-    writeText(join(folder, "orchestra", "runs.json"), JSON.stringify(index));
-    if (changed) continue;
-    for (const name of readdirSync(target))
-      if (!shown.has(name.replace(/\.json$/, ""))) rmSync(join(target, name), { force: true });
-  }
-}
-
 function published(home: string, view?: RunView) {
   try {
-    publishRuns(home, view);
+    locked(join(home, "data", "runs", ".publish.lock"), () => publishRuns(home, view));
     return true;
   } catch (error) {
     process.stderr.write("Orchestra could not publish the run list: " + String(error) + "\n");
