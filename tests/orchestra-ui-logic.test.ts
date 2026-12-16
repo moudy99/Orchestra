@@ -20,7 +20,9 @@ import {
 } from "../extension/interface/orchestra/runs.ts";
 import {
   agentLabel,
+  archivePlan,
   buildCall,
+  gone,
   initials,
   renamed,
   findOrchestration,
@@ -546,4 +548,39 @@ test("durations read as seconds, minutes and hours, and a run's models come from
     { step: "b", kind: "ask" as const, title: "Q", state: "waiting", startedAt: 2 },
   ];
   assert.deepEqual(usedModels(steps), { r: model });
+});
+
+test("the delete button builds one fixed archive command or none", () => {
+  const entry = "C:\\Users\\A B\\AppData\\Local\\Orchestra\\versions\\3.1.0\\conduct.md";
+  const root = "C:/Users/A B/AppData/Local/Orchestra/versions/3.1.0";
+  assert.deepEqual(archivePlan(entry, "quick-fix"), {
+    command: 'node "' + root + '/bin/orchestra-lib.cjs" archive quick-fix',
+    cwd: entry.replace(/\\conduct\.md$/, ""),
+    env: { ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json" },
+  });
+  for (const id of ["", "Quick", "a b", "a;calc", "a\nb", 'a"', "$(x)", "a".repeat(65)])
+    assert.equal(archivePlan(entry, id), null, id);
+  for (const path of [
+    "__ORCHESTRA_ENTRY__",
+    "C:\\a$b\\conduct.md",
+    "C:\\a%b\\conduct.md",
+    'C:\\a"b\\conduct.md',
+    "C:\\a`b\\conduct.md",
+    "C:\\a&b\\conduct.md",
+  ])
+    assert.equal(archivePlan(path, "quick-fix"), null, path);
+});
+
+test("an orchestration is gone when the library archived it or no longer lists it", () => {
+  const listed = (archived: boolean) =>
+    snapshotSchema({
+      schema: 1,
+      orchestrations: [
+        { id: "mine", name: "Mine", revision: 1, approval: "always", archived, agents: [] },
+      ],
+    });
+  assert.equal(gone(listed(false), "mine"), false);
+  assert.equal(gone(listed(true), "mine"), true);
+  assert.equal(gone(listed(false), "other"), true);
+  assert.equal(gone(null, "mine"), false);
 });
