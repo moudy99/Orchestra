@@ -32,6 +32,16 @@ export const editExample = [
   "4. Loop: send the change back to Leo for a finding above 7, at most 2 times.",
 ].join("\n");
 
+const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
+const sonnet = { instanceId: "claudeAgent", model: "claude-sonnet-5-5" };
+const astra = { instanceId: "codex", model: "gpt-6.3-astra" };
+
+export const exampleModels: Readonly<Record<string, Model>> = {
+  "Opus 5.5": opus,
+  "Sonnet 5.5": sonnet,
+  "GPT-6.3 Astra": astra,
+};
+
 export const promptParts: readonly Readonly<{ part: string; meaning: string }>[] = [
   { part: "Name · Role", meaning: "shown in the menu as Maya (Requirements Analyst)" },
   { part: "Model", meaning: "a model T3 Code has, such as Opus 5.5 or GPT-6.3 Astra" },
@@ -48,12 +58,14 @@ export const editable: readonly string[] = [
   "the route, its loops and their limits",
 ];
 
-const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
-const sonnet = { instanceId: "claudeAgent", model: "claude-sonnet-5-5" };
-const astra = { instanceId: "codex", model: "gpt-6.3-astra" };
-
-function agent(role: string, name: string, permission: string, model: Model) {
-  return { role, name, permission, model, skills: [] } satisfies ExampleAgent;
+function agent(
+  role: string,
+  name: string,
+  permission: string,
+  model: Model,
+  skills: readonly string[] = [],
+) {
+  return { role, name, permission, model, skills } satisfies ExampleAgent;
 }
 
 export const addedAgents: readonly ExampleAgent[] = [
@@ -67,7 +79,7 @@ export const editedAgents: readonly ExampleAgent[] = [
   agent("analyst", "Maya (Requirements Analyst)", "read-only", opus),
   agent("implementer", "Leo (Implementer)", "edit-and-commit", sonnet),
   agent("reviewer", "Sara (Security Reviewer)", "read-only", opus),
-  agent("reporter", "Nora (Reporter)", "read-only", sonnet),
+  agent("reporter", "Nora (Reporter)", "read-only", sonnet, ["reporter/skills/release-checklist"]),
 ];
 
 export const editChanges: readonly string[] = [
