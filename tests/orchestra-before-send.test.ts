@@ -33,8 +33,7 @@ function run(over: Record<string, unknown> = {}) {
     },
     environmentId: "env-1",
     activeThreadId: null,
-    activeThread: null,
-    routeKind: "draft",
+    live: false,
     draftId: "draft-1",
     gitCwd: "C:\\work\\app",
     snapshot,
@@ -65,14 +64,27 @@ test("a first send becomes a call and the entry records what started it", () => 
   assert.equal(entry.project, "C:\\work\\app");
 });
 
-test("a second message in the same thread is left alone", () => {
-  const { result, applied, stored } = run({
-    routeKind: "thread",
-    activeThread: { latestUserMessageAt: "2026-03-04T05:00:00Z" },
-  });
+test("a message sent while the thread's run is live is left alone", () => {
+  const { result, applied, stored } = run({ live: true, activeThreadId: "thread-1" });
   assert.equal(result, "send");
   assert.equal(applied, "");
   assert.equal(stored.length, 0);
+});
+
+test("a message after a finished run starts a new run with a new ticket in the same thread", () => {
+  const earlier = {
+    orchestration: "full-team",
+    revision: 4,
+    ticket: "orchestra-20260303-0101-aaaa",
+  };
+  const { result, applied, stored } = run({ activeThreadId: "thread-1", threadEntry: earlier });
+  assert.equal(result, "send");
+  const parsed = parseCall(applied);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.call.thread, "thread-1");
+  assert.notEqual(parsed.call.ticket, earlier.ticket);
+  assert.equal((stored[0] as { ticket: string }).ticket, parsed.call.ticket);
 });
 
 test("the thread's own choice wins over the default", () => {
