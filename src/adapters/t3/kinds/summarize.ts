@@ -1,6 +1,7 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
 import {
+  changeSummary,
   consult,
   headInput,
   label,
@@ -11,7 +12,7 @@ import {
   approved,
 } from "./common.ts";
 
-function* moved(ctx: Parameters<Handler>[0], name: string): Flow<string> {
+function* movedReason(ctx: Parameters<Handler>[0], name: string): Flow<string> {
   const { run } = ctx;
   if (!run.base) return "";
   if (run.commits.length) {
@@ -22,22 +23,35 @@ function* moved(ctx: Parameters<Handler>[0], name: string): Flow<string> {
   return tip === run.base ? "" : "the project moved after it was read";
 }
 
+function delivered(ctx: Parameters<Handler>[0]): readonly (readonly [string, string])[] {
+  const { memo, run } = ctx;
+  if (run.base)
+    return [
+      [
+        "Branch and commits",
+        JSON.stringify({ branch: memo.branch, base: run.base, head: run.head }),
+      ],
+    ];
+  return [
+    headInput(ctx, "Branch and commits"),
+    ["What the implementer reports changing", changeSummary(ctx)],
+  ];
+}
+
 export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, run, rt } = ctx;
-  const hold = yield* moved(ctx, label(ctx, node));
+  const hold = yield* movedReason(ctx, label(ctx, node));
   if (hold) return { hold };
   const value = (yield* consult(ctx, node, {
-    task: "Write the final report for the user in Markdown. Report the head commit it describes as head. Read-only: do not change files.",
+    task:
+      "Write the final report for the user in Markdown. " +
+      (run.base ? "Report the head commit it describes as head. " : "") +
+      "Read-only: do not change files.",
     returns: reportSchemas(rt).final,
     inputs: [
       ["Request", memo.request],
       ["Approved requirements", approved(ctx)],
-      run.base
-        ? [
-            "Branch and commits",
-            JSON.stringify({ branch: memo.branch, base: run.base, head: run.head }),
-          ]
-        : headInput(ctx, "Branch and commits"),
+      ...delivered(ctx),
       ["Review and bug decisions", memo.history.join("\n")],
       ["Correction rounds", JSON.stringify({ fixes: run.fixes, counters: run.counters })],
     ],

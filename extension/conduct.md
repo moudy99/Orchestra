@@ -126,7 +126,7 @@ orchestra-run.cmd answer <ticket> <step> <choice> --reason-file <path>
 
 Between steps, write one short line in the thread: who finished and who starts next.
 
-When the state is `completed`, show `result.report` in full, then the branch and the head commit from `result`. When `result.branch` is empty, the project folder is not under Git: say the change is in the folder's files with no commit, and name no branch or commit. When it is `stopped`, give the `reason`.
+When the state is `completed`, show `result.report` in full, then the branch and the head commit from `result`. When `result.base` is empty, the project folder is not under Git: say the change is in the folder's files with no commit, and name no branch or commit. When it is `stopped`, give the `reason`.
 
 ## 6. When a command answers `"ok": false`
 
@@ -145,4 +145,4 @@ When the state is `completed`, show `result.report` in full, then the branch and
 - Do not edit the project, run its tests or review its code yourself. The agents do that.
 - Do not skip, repeat or reorder steps, and do not run a step Orchestra did not give you.
 - Do not edit any file other than the request file and a reason file.
-- The agents work in the thread's mode. Agents that may only read are checked with Git after each step: if the project folder changed while one ran, Orchestra pauses and asks the user.
+- The agents work in the thread's mode. In a Git repository, agents that may only read are checked with Git after each step: if the project folder changed while one ran, Orchestra pauses and asks the user. A folder that is not under Git has no such check.

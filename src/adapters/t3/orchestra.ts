@@ -194,6 +194,12 @@ function* drive(state: State, base: string): Flow<unknown> {
   }
 }
 
+function* underGit(state: State): Flow<boolean> {
+  const { rt, host, payload } = state;
+  const look = rt.Effect.sync(() => host.repository?.(payload.project) ?? true);
+  return (yield* rt.T3.step("repository", { returns: rt.Schema.Boolean }, look)) === true;
+}
+
 function result(state: State, final: Extract<Advance, { kind: "final" }>) {
   return {
     status: final.status,
@@ -323,8 +329,10 @@ export function defineOrchestra(rt: Runtime, host: OrchestraHost) {
           rt.Effect.sync(() => host.commit(loaded.project, loaded.baseRef ?? "HEAD")),
         ),
       );
-      if (!base && loaded.baseRef)
-        return yield* rt.T3.stop("The project has no commit to start from.");
+      if (!base && (loaded.baseRef || (yield* underGit(state))))
+        return yield* rt.T3.stop(
+          "The project has no commit to start from. Make a first commit, or check that Git can read this repository.",
+        );
       yield* tick(context(state, startRun(frozen.revision.entry, base)), "started", false);
       return yield* drive(state, base);
     }),

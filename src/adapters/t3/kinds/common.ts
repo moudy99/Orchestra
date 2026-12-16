@@ -232,12 +232,12 @@ export function* callAgent(ctx: KindCtx, call: Call, first?: AgentTried): Flow<A
 const detached =
   "The team works in a separate worktree, so your folder may be on another branch. Read the code at the commits named below with git show and git diff. Do not switch branches.";
 
-const folder =
-  "None. The project folder is not under Git, so there is no branch, commit or diff. Read the files as they are now and report head as none.";
+const noGit =
+  'None. The project folder is not under Git, so there is no branch, commit, diff or baseline, whatever your other instructions say. Read the files as they are now and report head as the text "none".';
 
 export function headInput(ctx: KindCtx, title = "Head commit"): readonly [string, string] {
   const { base, head } = ctx.run;
-  return [title, base ? head || base : folder];
+  return [title, base ? head || base : noGit];
 }
 
 export function changeSummary(ctx: KindCtx) {

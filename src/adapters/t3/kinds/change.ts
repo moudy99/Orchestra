@@ -17,7 +17,7 @@ const branchRule = (branch: string) =>
   ". Create it from the current commit if it does not exist. If the branch already has commits from an earlier attempt, continue from them. If tracked files have uncommitted changes you did not make, change nothing and report that blocker. Commit your work with a clear message. Never push. Report the full SHA of your new commit as head, and the branch.";
 
 const folderRule =
-  "The project folder is not under Git. Work directly in its files. Do not create a repository, a branch or a commit, whatever your other instructions say. Report head as none and branch as none, and name every file you created, changed or deleted in your summary.";
+  'The project folder is not under Git. Work directly in its files. Do not create a repository, a branch or a commit, whatever your other instructions say. Report head as the text "none" and branch as the text "none", and name every file you created, changed or deleted in your summary.';
 
 export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produced> {
   const { memo, payload, run, rt } = ctx;
@@ -39,7 +39,9 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
     ],
   })) as { head: string; branch: string; summary: string };
   if (!run.base) {
-    memo.reports[node] = value;
+    const earlier = memo.reports[node]?.summary;
+    const summary = typeof earlier === "string" ? earlier + "\n\n" + value.summary : value.summary;
+    memo.reports[node] = { ...value, summary };
     return { node, outcome: "committed" };
   }
   if (value.branch !== branch)
