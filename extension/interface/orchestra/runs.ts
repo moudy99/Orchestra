@@ -1,8 +1,7 @@
 type Model = Readonly<{ instanceId: string; model: string }>;
 type RunRow = Readonly<{
   id: string;
-  workflow: string;
-  tags: readonly string[];
+  orchestration: string;
   status: string;
   title: string;
   thread: string | null;
@@ -144,8 +143,7 @@ export function elapsed(from: number, to: number) {
 export function runRows(runs: readonly RunEntry[], titles: ReadonlyMap<string, string>): RunRow[] {
   return runs.map((run) => ({
     id: runPrefix + run.ticket,
-    workflow: "orchestra",
-    tags: run.orchestration === undefined ? [] : ["orch:" + run.orchestration],
+    orchestration: run.orchestration ?? "",
     status: run.state,
     title: (run.thread === undefined ? undefined : titles.get(run.thread)) || run.title,
     thread: run.thread ?? null,

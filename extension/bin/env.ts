@@ -18,11 +18,7 @@ function folders(interfaceRoot: string) {
     .filter((folder) => nodeFileIo.lstat(folder)?.directory === true);
 }
 
-export function libraryEnv(
-  home: string,
-  starter: () => WorkflowDocument,
-  startSave?: CliEnv["startSave"],
-): CliEnv {
+export function libraryEnv(home: string, starter: () => WorkflowDocument): CliEnv {
   return {
     root: join(home, "data", "orchestrations"),
     proposals: join(home, "data", "proposals"),
@@ -32,6 +28,5 @@ export function libraryEnv(
     now: () => new Date(),
     newWorkflowId,
     starter,
-    ...(startSave === undefined ? {} : { startSave }),
   };
 }

@@ -408,8 +408,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
 
 export type RunRow = Readonly<{
   id: string;
-  workflow: string;
-  tags: readonly string[];
+  orchestration: string;
   status: string;
   title: string;
   thread: string | null;
@@ -420,16 +419,7 @@ export type RunGroup = Readonly<{ id: string; name: string; runs: readonly RunRo
 
 const newestFirst = (a: RunRow, b: RunRow) => b.startedAt.localeCompare(a.startedAt);
 
-export const savesGroup = ":saves";
-
-function groupOf(run: RunRow) {
-  if (run.workflow === "orchestra-save") return savesGroup;
-  if (run.workflow !== "orchestra") return null;
-  return run.tags.find((tag) => tag.startsWith("orch:"))?.slice(5) ?? "";
-}
-
 function groupName(snapshot: Snapshot | null, id: string) {
-  if (id === savesGroup) return "Designer saves";
   return findOrchestration(snapshot, id)?.name ?? (id === "" ? "Unknown orchestration" : id);
 }
 
@@ -437,11 +427,8 @@ export function groupRuns(runs: readonly RunRow[], snapshot: Snapshot | null): R
   const byId = new Map<string, RunRow[]>();
   for (const orchestration of snapshot?.orchestrations ?? [])
     if (!orchestration.archived) byId.set(orchestration.id, []);
-  for (const run of runs) {
-    const id = groupOf(run);
-    if (id === null) continue;
-    byId.set(id, [...(byId.get(id) ?? []), run]);
-  }
+  for (const run of runs)
+    byId.set(run.orchestration, [...(byId.get(run.orchestration) ?? []), run]);
   const groups = [...byId].map(([id, list]) => ({
     id,
     name: groupName(snapshot, id),

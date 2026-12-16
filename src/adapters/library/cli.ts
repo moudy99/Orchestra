@@ -35,7 +35,6 @@ export type CliEnv = Readonly<{
   now: () => Date;
   newWorkflowId: () => string;
   starter: () => WorkflowDocument;
-  startSave?: (proposal: Readonly<{ attempt: string; path: string; id: string }>) => Promise<void>;
 }>;
 export type CliOutcome = Readonly<{ code: number; body: unknown }>;
 
@@ -345,12 +344,7 @@ async function proposeCommand(env: CliEnv, args: Args) {
     };
   const body = proposalOf(env, args, checked.document);
   await body.write();
-  await env.startSave?.({ attempt: body.proposal.attempt, path: body.file, id });
-  return done({
-    attempt: body.proposal.attempt,
-    proposal: body.file,
-    started: env.startSave !== undefined,
-  });
+  return done({ attempt: body.proposal.attempt, proposal: body.file });
 }
 
 const starterModels: Readonly<Record<string, ModelBinding>> = {

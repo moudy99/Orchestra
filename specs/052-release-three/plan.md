@@ -2,7 +2,7 @@
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md)
 
-- `scripts/payload-sources.ts` · the version becomes `3.0.0`. Nothing else in the payload changes after `3.0.0-dev.8`.
+- `scripts/payload-sources.ts` · the version becomes `3.0.0`. The payload of 3.0.0 is `3.0.0-dev.8` with [part 9](../053-save-in-thread/spec.md), which was reported after the version was set and before anything was published.
 - `README.md` · the notice, the install steps, "Use it", the designer section, "Remove it", "Limits" and "Next" are rewritten for 3.0. The Full Team section and the simulator are unchanged.
 - `extension/npm/README.md` · the same content as a short list. This file is the package's page on npm.
 - `AGENTS.md` · one sentence in "What Orchestra is".

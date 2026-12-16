@@ -6,18 +6,15 @@ import test, { after } from "node:test";
 import { sha256 } from "../src/adapters/artifacts/store.ts";
 import { runLibraryCommand, type CliEnv } from "../src/adapters/library/cli.ts";
 import { nodeFileIo } from "../src/adapters/library/node-io.ts";
-import { reviewProposal, saveProposal } from "../src/adapters/library/proposals.ts";
-import { defineSave, saveBody, type SaveHost, type SaveReview } from "../src/adapters/t3/save.ts";
-import { drain, harness, none, op, Stopped } from "./support/orchestra.ts";
+import { reviewProposal, saveAsked, saveProposal } from "../src/adapters/library/proposals.ts";
 import { edit, starter } from "./support/workflows.ts";
 
 const folders: string[] = [];
 after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
-function space(): CliEnv & { started: { attempt: string; path: string }[] } {
+function space(): CliEnv {
   const base = mkdtempSync(join(tmpdir(), "orchestra-save-"));
   folders.push(base);
-  const started: { attempt: string; path: string }[] = [];
   return {
     root: join(base, "data", "orchestrations"),
     proposals: join(base, "data", "proposals"),
@@ -27,8 +24,6 @@ function space(): CliEnv & { started: { attempt: string; path: string }[] } {
     now: () => new Date("2026-12-15T00:00:00.000Z"),
     newWorkflowId: () => "unused",
     starter: () => structuredClone(starter()),
-    startSave: async (proposal) => void started.push(proposal),
-    started,
   };
 }
 
@@ -43,7 +38,7 @@ async function propose(
   const argv = ["propose", path, "--id", "quick-fix", "--name", " Quick fix ", "--thread", "t-1"];
   const outcome = await runLibraryCommand([...argv, ...extra], env);
   assert.equal(outcome.code, 0, JSON.stringify(outcome.body));
-  const { attempt, path: file } = env.started.at(-1) ?? { attempt: "", path: "" };
+  const { attempt, proposal: file } = outcome.body as { attempt: string; proposal: string };
   return { attempt, file, hex: /([0-9a-f]{64})\.json$/.exec(file)?.[1] ?? "" };
 }
 
@@ -111,94 +106,52 @@ test("a proposal changed after it was filed or shown is never saved", async () =
   assert.deepEqual((listed.body as { orchestrations: unknown[] }).orchestrations, []);
 });
 
-const review: SaveReview = {
-  ok: true,
-  proposal: { id: "quick-fix", name: "Quick fix", parent: null, thread: "t-1" },
-  summary: {
-    approval: "always",
-    agents: [
-      { role: "coder", name: "Coder", permission: "edit-and-commit", model: null },
-      { role: "reviewer", name: "Reviewer", permission: "read-only", model: null },
-    ],
-    route: [{ node: "build", kind: "change", agents: ["coder"] }],
-  },
-};
-
-function runSave(answers: unknown[], reviewed: SaveReview = review) {
-  const fake = harness({}, answers);
-  const saves: unknown[] = [];
-  const host: SaveHost = {
-    review: () => reviewed,
-    save: async (...args) => {
-      saves.push(args);
-      return { code: 0, body: { ok: true } };
-    },
-  };
-  const rt = {
-    ...fake.rt,
-    Effect: {
-      ...fake.rt.Effect,
-      promise: () => op(() => JSON.stringify({ code: 0, body: "saved" })),
-    },
-  };
-  const definition = defineSave(rt, host) as unknown as {
-    body: (payload: unknown) => unknown;
-  };
-  let stopped: string | undefined;
-  let result: unknown;
-  try {
-    result = drain(definition.body({ attempt: "a-1", proposal: "p" }) as never);
-  } catch (error) {
-    if (!(error instanceof Stopped)) throw error;
-    stopped = error.message;
-  }
-  return { ...fake, saves, stopped, result, promiseCalls: rt };
-}
-
-const fromApp = { value: { choice: "save", answeredBySession: "s-1" } };
-
-test("the save workflow asks once in the app and saves only on a person's Save", () => {
-  const saved = runSave([fromApp]);
-  assert.equal(saved.stopped, undefined);
-  assert.equal(saved.result, "saved");
-  assert.equal(saved.asks.length, 1);
-  assert.equal(saved.asks[0]?.name, "save-a-1");
-  assert.match(String((saved.asks[0]?.options.data as { body: string }).body), /Coder/);
-  assert.deepEqual(saved.labels.subjects, [{ threadId: "t-1" }]);
-  assert.match(runSave([{ value: { choice: "save" } }]).stopped ?? "", /person in the T3 Code app/);
+test("the save command saves the filed proposal, by its file or its digest, and repeats the document checks", async () => {
+  const env = space();
+  const { attempt, file, hex } = await propose(env);
+  const wrongAttempt = "00000000-0000-4000-8000-000000000000";
+  const refused = await saveAsked(env, wrongAttempt, file);
+  assert.equal(refused.code, 1);
+  assert.equal((refused.body as Record<string, unknown>).reason, "proposal");
+  assert.equal((await saveAsked(env, attempt, "not-a-proposal")).code, 1);
+  const saved = await saveAsked(env, attempt, file);
+  assert.equal(saved.code, 0, JSON.stringify(saved.body));
+  assert.deepEqual((saved.body as Record<string, unknown>).id, "quick-fix");
   assert.equal(
-    runSave([{ value: { choice: "discard", answeredBySession: "s" } }]).stopped,
-    "Not saved.",
+    ((await saveAsked(env, attempt, hex)).body as Record<string, unknown>).replayed,
+    true,
   );
-  assert.match(runSave([none]).stopped ?? "", /nobody answered/);
-  const broken = runSave([], { ok: false, reason: "The proposal is malformed" });
-  assert.equal(broken.stopped, "The proposal is malformed");
-  assert.equal(broken.asks.length, 0);
+  const changed = edit(starter(), (d) => (d.policy = { approval: "follow-thread" }));
+  const next = await propose(env, ["--parent", "1"], changed);
+  const revised = await saveAsked(env, next.attempt, next.file);
+  assert.equal((revised.body as Record<string, unknown>).revision, 2);
+  const stale = await propose(
+    env,
+    ["--parent", "1"],
+    edit(starter(), (d) => (d.limits = { ...d.limits, maxSteps: 50 })),
+  );
+  const late = await saveAsked(env, stale.attempt, stale.file);
+  assert.equal((late.body as Record<string, unknown>).reason, "stale-parent");
 });
 
-test("the Save question escapes every name, so an agent cannot forge a table row or a line", () => {
-  const forged: SaveReview = {
-    ...review,
-    ok: true,
-    proposal: { id: "quick-fix", name: "Safe | one", parent: null, thread: null },
-    summary: {
-      ...(review.ok ? review.summary : { approval: "always", agents: [], route: [] }),
-      agents: [
-        {
-          role: "coder",
-          name: "Coder | read-only | none |\n| Helper",
-          permission: "edit-and-commit",
-          model: null,
-        },
-      ],
-    },
-  };
-  const body = saveBody(forged as Extract<SaveReview, { ok: true }>);
-  const rows = body
-    .split("\n")
-    .filter((line) => line.startsWith("| ") && !line.startsWith("| ---"));
-  assert.equal(rows.length, 2, "the header and one agent row");
-  assert.match(body, /Agents that can change code: Coder \\\| read-only/);
+test("the save command refuses a taken id, the protected starter and an archived orchestration", async () => {
+  const env = space();
+  const reason = (outcome: { body: unknown }) => (outcome.body as Record<string, unknown>).reason;
+  const first = await propose(env);
+  await saveAsked(env, first.attempt, first.file);
+  const other = edit(starter(), (d) => (d.limits = { ...d.limits, maxSteps: 60 }));
+  const taken = await propose(env, [], other);
+  assert.equal(reason(await saveAsked(env, taken.attempt, taken.file)), "id-taken");
+  assert.equal((await runLibraryCommand(["archive", "quick-fix"], env)).code, 0);
+  const onArchived = await propose(env, ["--parent", "1"], other);
+  assert.equal(reason(await saveAsked(env, onArchived.attempt, onArchived.file)), "archived");
+  assert.equal((await runLibraryCommand(["seed"], env)).code, 0);
+  const path = join(env.root, "..", "draft.json");
+  writeFileSync(path, JSON.stringify(other));
+  const argv = ["propose", path, "--id", "full-team", "--name", "Full Team", "--thread", "t-1"];
+  const onStarter = await runLibraryCommand([...argv, "--parent", "1"], env);
+  const filed = onStarter.body as { attempt: string; proposal: string };
+  assert.equal(reason(await saveAsked(env, filed.attempt, filed.proposal)), "starter-protected");
 });
 
 test("an edit is refused when its name differs from the orchestration it changes", async () => {
@@ -222,8 +175,9 @@ test("an edit is refused when its name differs from the orchestration it changes
     "--parent",
     "1",
   ];
-  assert.equal((await runLibraryCommand(argv, env)).code, 0);
-  const { attempt, path: file } = env.started.at(-1) ?? { attempt: "", path: "" };
+  const proposed = await runLibraryCommand(argv, env);
+  assert.equal(proposed.code, 0);
+  const { attempt, proposal: file } = proposed.body as { attempt: string; proposal: string };
   const hex = /([0-9a-f]{64})\.json$/.exec(file)?.[1] ?? "";
   const refused = await saveProposal(env, attempt, hex, { ...shown, name: "Harmless", parent: 1 });
   assert.equal((refused.body as Record<string, unknown>).reason, "name-mismatch");

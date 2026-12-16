@@ -1,22 +1,13 @@
-import { allWorkflowRunNodes, groupWorkflowRuns } from "@t3tools/client-runtime/workflows";
-import type { EnvironmentId, WorkflowQuestion, WorkflowRun } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, MessageSquareIcon, WorkflowIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { Button } from "~/components/ui/button";
-import { WorkflowRunFeed, WorkflowStateWord } from "~/components/workflows/WorkflowRunFeed";
-import { useWorkflowEnvironmentIds } from "~/components/workflows/useWorkflowEnvironmentIds";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { ChevronRightIcon, WorkflowIcon } from "lucide-react";
+import { useMemo, useState } from "react";
 import { cn } from "~/lib/utils";
 import { useThreadShells } from "~/state/entities";
-import { useEnvironmentQuery } from "~/state/query";
-import { serverEnvironment } from "~/state/server";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
-import { findOrchestration, groupRuns, type RunGroup, type RunRow, type Snapshot } from "./logic";
+import { groupRuns, type RunGroup, type RunRow, type Snapshot } from "./logic";
 import { ConductedRun } from "./OrchestraRunDetails";
-import { runPrefix, runRows } from "./runs";
+import { runPrefix, runRows, type RunEntry } from "./runs";
 import { useRunIndex } from "./state";
-import { useRunDetail } from "./useThreadRun";
 
 export type ThreadRun = Readonly<{ ticket: string }>;
 
@@ -26,31 +17,11 @@ const stateDots: Readonly<Record<string, string>> = {
   completed: "bg-sky-500",
 };
 
-const loading = <p className="p-6 text-sm text-muted-foreground">Loading the run…</p>;
-
 type Titles = ReadonlyMap<string, string>;
-
-function titleOf(run: WorkflowRun, titles: Titles) {
-  const key = run.subject?.key;
-  return (key === undefined ? undefined : titles.get(key)) || run.subject?.title || run.title;
-}
 
 function useThreadTitles(): Titles {
   const shells = useThreadShells();
   return useMemo(() => new Map(shells.map((shell) => [shell.id, shell.title])), [shells]);
-}
-
-function rowOf(run: WorkflowRun, titles: Titles): RunRow {
-  return {
-    id: run.runId,
-    workflow: run.workflow,
-    tags: run.tags ?? [],
-    status: run.status,
-    title: titleOf(run, titles),
-    thread: run.subject?.key ?? null,
-    startedAt: run.startedAt,
-    endedAt: run.endedAt,
-  };
 }
 
 export function OrchestraRuns(props: {
@@ -59,72 +30,55 @@ export function OrchestraRuns(props: {
   thread: ThreadRun | null;
   onLeave: () => void;
 }) {
-  const reachable = useWorkflowEnvironmentIds().includes(props.environmentId);
-  const live = useEnvironmentQuery(
-    reachable
-      ? serverEnvironment.workflowsLive({ environmentId: props.environmentId, input: {} })
-      : null,
-  );
-  const conducted = useRunIndex(3000);
+  const runs = useRunIndex(3000);
   const titles = useThreadTitles();
   const [picked, setPicked] = useState(
     props.thread === null ? null : runPrefix + props.thread.ticket,
   );
-  const hosted = (live.data?.runs ?? [])
-    .filter((run) => run.parentRunId === null)
-    .map((run) => rowOf(run, titles));
-  const groups = groupRuns([...runRows(conducted, titles), ...hosted], props.snapshot);
-  const shown = picked ?? groups.find((group) => group.runs.length > 0)?.runs[0]?.id ?? null;
+  const rows = runRows(runs, titles);
+  const groups = groupRuns(rows, props.snapshot);
+  const first = groups.find((group) => group.runs.length > 0)?.runs[0]?.id ?? null;
+  const shown = rows.some((row) => row.id === picked) ? picked : first;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[17rem_minmax(0,1fr)]">
       <RunList groups={groups} selected={shown} onPick={setPicked} />
-      {shown === null ? (
-        <p className="p-6 text-sm text-muted-foreground">
-          No Orchestra runs yet. Turn Orchestra on in the composer and send a request.
-        </p>
-      ) : (
-        <ShownRun
-          environmentId={props.environmentId}
-          id={shown}
-          snapshot={props.snapshot}
-          known={live.data?.questions ?? []}
-          onLeave={props.onLeave}
-        />
-      )}
+      <ShownRun
+        environmentId={props.environmentId}
+        entry={runs.find((run) => runPrefix + run.ticket === shown) ?? null}
+        loading={picked !== null && runs.length === 0}
+        snapshot={props.snapshot}
+        titles={titles}
+        onLeave={props.onLeave}
+      />
     </div>
   );
 }
 
 function ShownRun(props: {
   environmentId: EnvironmentId;
-  id: string;
+  entry: RunEntry | null;
+  loading: boolean;
   snapshot: Snapshot | null;
-  known: readonly WorkflowQuestion[];
+  titles: Titles;
   onLeave: () => void;
 }) {
-  const conducted = useRunIndex(3000);
-  const titles = useThreadTitles();
-  if (!props.id.startsWith(runPrefix))
+  const { entry } = props;
+  if (entry === null && props.loading)
+    return <p className="p-6 text-sm text-muted-foreground">Loading the run…</p>;
+  if (entry === null)
     return (
-      <HostedRun
-        key={props.id}
-        environmentId={props.environmentId}
-        runId={props.id}
-        snapshot={props.snapshot}
-        known={props.known}
-        onLeave={props.onLeave}
-      />
+      <p className="p-6 text-sm text-muted-foreground">
+        No Orchestra runs yet. Turn Orchestra on in the composer and send a request.
+      </p>
     );
-  const entry = conducted.find((run) => runPrefix + run.ticket === props.id);
-  if (entry === undefined) return loading;
   return (
     <ConductedRun
-      key={props.id}
+      key={entry.ticket}
       environmentId={props.environmentId}
       entry={entry}
       snapshot={props.snapshot}
       threadTitle={
-        (entry.thread === undefined ? undefined : titles.get(entry.thread)) || entry.title
+        (entry.thread === undefined ? undefined : props.titles.get(entry.thread)) || entry.title
       }
       onLeave={props.onLeave}
     />
@@ -194,131 +148,5 @@ function RunItem(props: { run: RunRow; selected: boolean; onPick: () => void }) 
         </span>
       </button>
     </li>
-  );
-}
-
-function HostedRun(props: {
-  environmentId: EnvironmentId;
-  runId: string;
-  snapshot: Snapshot | null;
-  known: readonly WorkflowQuestion[];
-  onLeave: () => void;
-}) {
-  const { run, questions } = useRunDetail(props.environmentId, props.runId, props.known);
-  if (run === null) return loading;
-  const id = run.tags?.find((tag) => tag.startsWith("orch:"))?.slice(5);
-  const [node] = allWorkflowRunNodes(groupWorkflowRuns([], [run], questions));
-  return (
-    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-      <RunHeader
-        environmentId={props.environmentId}
-        run={run}
-        name={findOrchestration(props.snapshot, id)?.name ?? "Orchestra"}
-        state={node === undefined ? null : <WorkflowStateWord node={node} />}
-        onLeave={props.onLeave}
-      />
-      {run.endedAt === null ? (
-        <CancelRun environmentId={props.environmentId} runId={run.runId} />
-      ) : null}
-      {node === undefined ? (
-        <p className="text-sm text-muted-foreground">The run has no steps to show yet.</p>
-      ) : (
-        <RunFeed environmentId={props.environmentId} node={node} onLeave={props.onLeave} />
-      )}
-    </div>
-  );
-}
-
-function RunHeader(props: {
-  environmentId: EnvironmentId;
-  run: WorkflowRun;
-  name: string;
-  state: ReactNode;
-  onLeave: () => void;
-}) {
-  const navigate = useNavigate();
-  const titles = useThreadTitles();
-  const thread = props.run.subject?.key;
-  return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card px-3 py-2">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          {props.name}
-          {props.state}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {titleOf(props.run, titles) +
-            " · started " +
-            new Date(props.run.startedAt).toLocaleString()}
-        </span>
-      </span>
-      {thread ? (
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => {
-            props.onLeave();
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: { environmentId: props.environmentId, threadId: thread },
-            });
-          }}
-        >
-          <MessageSquareIcon />
-          Open thread
-        </Button>
-      ) : null}
-    </header>
-  );
-}
-
-function CancelRun(props: { environmentId: EnvironmentId; runId: string }) {
-  const cancel = useAtomCommand(serverEnvironment.cancelWorkflowRun, {
-    label: "orchestra cancel",
-  });
-  const [armed, setArmed] = useState(false);
-  const stop = () => {
-    if (!armed) return setArmed(true);
-    setArmed(false);
-    void cancel({ environmentId: props.environmentId, input: { runId: props.runId } });
-  };
-  return (
-    <Button
-      variant={armed ? "destructive" : "outline"}
-      size="sm"
-      className="self-start"
-      onClick={stop}
-    >
-      {armed ? "Click again to cancel the run" : "Cancel run"}
-    </Button>
-  );
-}
-
-function RunFeed(props: {
-  environmentId: EnvironmentId;
-  node: Parameters<typeof WorkflowRunFeed>[0]["node"];
-  onLeave: () => void;
-}) {
-  const navigate = useNavigate();
-  return (
-    <WorkflowRunFeed
-      environmentId={props.environmentId}
-      node={props.node}
-      parent={null}
-      shownTab={null}
-      embedded
-      onSelect={() => undefined}
-      onOpenThread={(thread) => {
-        props.onLeave();
-        void navigate({
-          to: "/$environmentId/$threadId",
-          params: {
-            environmentId: thread.environmentId ?? props.environmentId,
-            threadId: thread.threadId,
-          },
-        });
-      }}
-      onOpenReference={() => undefined}
-    />
   );
 }
