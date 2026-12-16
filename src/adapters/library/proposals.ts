@@ -99,6 +99,18 @@ async function create(env: CliEnv, proposal: Proposal): Promise<CliOutcome> {
 
 export type Shown = Readonly<{ id: string; name: string; parent: number | null }>;
 
+export async function saveAsked(
+  env: CliEnv,
+  attempt: string,
+  reference: string,
+): Promise<CliOutcome> {
+  const hex = /([0-9a-f]{64})(?:\.json)?$/.exec(reference)?.[1] ?? "";
+  const reviewed = reviewProposal(env, attempt, hex);
+  if (!reviewed.ok) return refused("proposal", { message: reviewed.reason });
+  const { id, name, parent } = reviewed.proposal;
+  return saveProposal(env, attempt, hex, { id, name, parent });
+}
+
 export async function saveProposal(
   env: CliEnv,
   attempt: string,

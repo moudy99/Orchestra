@@ -141,7 +141,10 @@ function environment(places: Places | string, manifest: PackageManifest): Check[
 
 function nextSteps(places: Places, version: string, button: boolean) {
   const entry = join(places.root, "versions", version, "entry.md");
-  const lines = ["1. In T3 Code turn on Settings > Labs > Workflows. Orchestra never edits them."];
+  const lines = [
+    "1. Only the 1.x workflow in step 3 needs Settings > Labs > Workflows turned on in T3 Code.",
+    "   Orchestra never edits T3 Code settings.",
+  ];
   if (button)
     lines.push(
       "2. For the Orchestra button choose View > Use Custom Frontend, paste",
@@ -218,7 +221,7 @@ async function runInstall(places: Places, version: string) {
   if (hostWorkers(places).some((worker) => worker.state === "running"))
     return (
       fail(
-        "An Orchestra workflow run is still active. Let it finish or cancel it in T3 Code, then install again.",
+        "An Orchestra workflow run is still active. Let it finish, answer its question or cancel it in T3 Code, then install again.",
       ) ?? 1
     );
   const mode = await chooseMode();

@@ -355,10 +355,7 @@ test("the starter is protected and a lifecycle change republishes the snapshot",
 
 test("a proposal writes a document and never touches the library", async () => {
   const base = folder();
-  const started: string[] = [];
-  const space = env(base, {
-    startSave: async (proposal) => void started.push(proposal.attempt),
-  });
+  const space = env(base);
   const path = documentFile(
     base,
     edit(starter(), (d) => (d.policy = { approval: "follow-thread" })),
@@ -375,8 +372,7 @@ test("a proposal writes a document and never touches the library", async () => {
     "thread-1",
   );
   assert.equal(proposed.code, 0);
-  assert.equal(body(proposed).started, true);
-  assert.equal(started.length, 1);
+  assert.equal(body(proposed).started, undefined);
   const file = body(proposed).proposal as string;
   const saved = JSON.parse(readFileSync(file, "utf8"));
   assert.equal(saved.thread, "thread-1");

@@ -23,7 +23,6 @@ export const sources: Readonly<Record<string, string>> = {
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
   "bin/orchestra-lib.cjs": "dist/bin/orchestra-lib.cjs",
-  "bin/orchestra-save.mjs": "dist/bin/orchestra-save.mjs",
   "bin/orchestra-run.cjs": "dist/bin/orchestra-run.cjs",
   "orchestra-lib.cmd": "extension/orchestra-lib.cmd",
   "orchestra-run.cmd": "extension/orchestra-run.cmd",
@@ -31,7 +30,6 @@ export const sources: Readonly<Record<string, string>> = {
   "conduct.md": "extension/conduct.md",
   "designer.md": "extension/designer.md",
   "start.cmd": "extension/start.cmd",
-  "start-save.cmd": "extension/start-save.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/AgentModelPicker.tsx": "extension/interface/orchestra/AgentModelPicker.tsx",
@@ -54,6 +52,5 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/runs.ts": "extension/interface/orchestra/runs.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
   "interface/orchestra/useOrchestraSend.ts": "extension/interface/orchestra/useOrchestraSend.ts",
-  "interface/orchestra/useThreadRun.ts": "extension/interface/orchestra/useThreadRun.ts",
   "interface/patches.mjs": "extension/interface/patches.mjs",
 };
