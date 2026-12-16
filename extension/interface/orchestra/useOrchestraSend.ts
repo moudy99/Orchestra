@@ -13,7 +13,7 @@ import {
   type SendContext,
   type Snapshot,
 } from "./logic";
-import { activityOf, threadRun } from "./runs";
+import { threadLive, threadRun } from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
@@ -24,8 +24,6 @@ import {
 
 type SendInput = Pick<SendContext, "promptRef" | "applyPromptReplacementStable" | "runtimeMode"> &
   Readonly<{ phase: string }>;
-
-const workingPhases: readonly string[] = ["running", "connecting"];
 
 const designerEntry = orchestraEntry.replace(/conduct\.md$/, "designer.md");
 
@@ -51,60 +49,73 @@ function useReadyModels(environmentId: EnvironmentId) {
   );
 }
 
+function designerCall(
+  prompt: string,
+  input: { thread: string | null; snapshot: Snapshot | null; models: readonly string[] },
+) {
+  return designerSend(prompt, {
+    orchestration: (id) => {
+      const found = findOrchestration(input.snapshot, id);
+      return found === null ? null : { id, name: found.name, revision: found.revision };
+    },
+    thread: input.thread ?? "new",
+    library: libraryToken(input.snapshot),
+    models: input.models,
+    entry: designerEntry,
+  });
+}
+
+function switchOffForDesigner(setEnabled: (value: boolean) => void) {
+  setEnabled(false);
+  toastManager.add({
+    type: "info",
+    title: "Orchestra is off in this thread",
+    description: "Your replies go to the designer. Turn Orchestra on again to start a run.",
+  });
+}
+
 export function useOrchestraSend(context: {
   environmentId: EnvironmentId;
   activeThreadId: string | null;
   draftId: string | null;
   gitCwd: string | null;
 }) {
-  const [enabled] = useOrchestraEnabled(
-    context.environmentId,
-    context.activeThreadId ?? context.draftId,
-  );
+  const key = context.activeThreadId ?? context.draftId;
+  const [enabled, setEnabled] = useOrchestraEnabled(context.environmentId, key);
   const [fallback] = useDefaultOrchestration();
-  const [thread, setThread] = useThreadOrchestration(
-    context.environmentId,
-    context.activeThreadId ?? context.draftId,
-  );
-  const library = useLibrary(null);
+  const [thread, setThread] = useThreadOrchestration(context.environmentId, key);
+  const { snapshot } = useLibrary(5000);
   const run = threadRun(useRunIndex(2000), context.activeThreadId, thread?.ticket);
   const models = useReadyModels(context.environmentId);
-  const designer = (prompt: string) =>
-    designerSend(prompt, {
-      orchestration: (id) => {
-        const found = findOrchestration(library.snapshot, id);
-        return found === null ? null : { id, name: found.name, revision: found.revision };
-      },
-      thread: context.activeThreadId ?? "new",
-      library: libraryToken(library.snapshot),
-      models,
-      entry: designerEntry,
-    });
   return (input: SendInput) => {
     const outcome = orchestraBeforeSend({
       promptRef: input.promptRef,
       applyPromptReplacementStable: input.applyPromptReplacementStable,
       runtimeMode: input.runtimeMode,
       enabled,
-      live: activityOf(run) !== null || workingPhases.includes(input.phase),
+      live: threadLive(run, input.phase),
       environmentId: context.environmentId,
       activeThreadId: context.activeThreadId,
       draftId: context.draftId,
       gitCwd: context.gitCwd,
-      snapshot: library.snapshot,
+      snapshot,
       defaultId: fallback,
       threadEntry: thread,
       entry: orchestraEntry,
       now: new Date(),
       random: secureRandom,
       store: setThread,
-      designer,
+      designer: (prompt) =>
+        designerCall(prompt, { thread: context.activeThreadId, snapshot, models }),
+      designing: () => {
+        if (enabled) switchOffForDesigner(setEnabled);
+      },
     });
     if (outcome === "cancel")
       toastManager.add({
         type: "error",
         title: "Orchestra could not start",
-        description: cancelReason(library.snapshot),
+        description: cancelReason(snapshot),
       });
     return outcome;
   };

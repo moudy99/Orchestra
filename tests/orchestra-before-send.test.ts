@@ -87,6 +87,31 @@ test("a message after a finished run starts a new run with a new ticket in the s
   assert.equal((stored[0] as { ticket: string }).ticket, parsed.call.ticket);
 });
 
+test("a designer command is sent as the designer's call and reports that a design began", () => {
+  let designing = 0;
+  const sent = run({
+    promptRef: { current: "/edit-orch" },
+    designer: () => "designer call",
+    designing: () => (designing += 1),
+  });
+  assert.equal(sent.applied, "designer call");
+  assert.equal(sent.stored.length, 0);
+  assert.equal(designing, 1);
+  run({ designer: () => null, designing: () => (designing += 1) });
+  assert.equal(designing, 1);
+});
+
+test("a model set for the orchestration is read again for the next run in the thread", () => {
+  const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
+  const custom = withModels(snapshot, withAgentModel({}, "full-team", "backend", opus));
+  const first = run({ snapshot: custom });
+  assert.match(first.applied, /"role:backend":\{"instanceId":"claudeAgent"/);
+  const entry = first.stored[0] as { models?: unknown };
+  assert.equal(entry.models, undefined);
+  const next = run({ threadEntry: entry });
+  assert.equal(next.applied.includes("orchestra-models"), false);
+});
+
 test("the thread's own choice wins over the default", () => {
   const { applied } = run({ threadEntry: { orchestration: "full-team", revision: 4 } });
   assert.equal(parseCall(applied).ok, true);

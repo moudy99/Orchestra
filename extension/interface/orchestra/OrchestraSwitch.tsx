@@ -25,7 +25,14 @@ import {
 import { ModelBadge } from "./ModelBadge";
 import { RouteStrip, RunCard } from "./OrchestraMenuRun";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
-import { activityOf, threadRun, workingRoles, type Activity, type RunView } from "./runs";
+import {
+  activityOf,
+  threadLive,
+  threadRun,
+  workingRoles,
+  type Activity,
+  type RunView,
+} from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
@@ -39,6 +46,7 @@ export type SwitchContext = Readonly<{
   environmentId: EnvironmentId;
   activeThreadId: string | null;
   draftId: string | null;
+  phase?: string;
   conductor?: Model | null;
 }>;
 
@@ -82,7 +90,7 @@ function useSwitchState(ctx: SwitchContext) {
     choose,
     changeModel,
     missing: library.snapshot !== null && chosenId !== null && chosen === null,
-    locked: activityOf(run) !== null,
+    locked: threadLive(run, enabled ? ctx.phase : undefined),
     working: workingRoles(run),
     options: (library.snapshot?.orchestrations ?? []).filter(
       (item) => !item.archived && !item.damaged,

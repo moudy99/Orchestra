@@ -108,6 +108,12 @@ export function activityOf(run: RunEntry | null): Activity {
   return run?.state === "waiting" ? "waiting" : null;
 }
 
+const workingPhases: readonly string[] = ["running", "connecting"];
+
+export function threadLive(run: RunEntry | null, phase: string | undefined) {
+  return activityOf(run) !== null || (phase !== undefined && workingPhases.includes(phase));
+}
+
 export function workingRoles(run: RunEntry | null) {
   if (run?.state !== "running") return [];
   return run.working.flatMap((agent) => (agent.role === undefined ? [] : [agent.role]));

@@ -361,6 +361,7 @@ export type SendContext = Readonly<{
   random: () => number;
   store: (entry: ThreadEntry) => void;
   designer?: (prompt: string) => string | null;
+  designing?: () => void;
 }>;
 
 export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
@@ -368,6 +369,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const designer = context.designer?.(prompt) ?? null;
   if (designer !== null) {
     context.applyPromptReplacementStable(0, prompt.length, designer);
+    context.designing?.();
     return "send";
   }
   if (!shouldStart({ enabled: context.enabled, live: context.live, prompt })) return "send";
@@ -375,7 +377,8 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const orchestration = findOrchestration(context.snapshot, id);
   if (!orchestration || orchestration.damaged || orchestration.archived) return "cancel";
   const chosen = context.threadEntry?.orchestration === orchestration.id;
-  const picked = { ...customModels(orchestration), ...(chosen ? context.threadEntry?.models : {}) };
+  const own = chosen ? context.threadEntry?.models : undefined;
+  const picked = { ...customModels(orchestration), ...own };
   const models = Object.keys(picked).length > 0 ? picked : undefined;
   const ticket = newTicket(context.now, context.random);
   const thread = context.activeThreadId ?? "new";
@@ -398,7 +401,7 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     requestSha256: sha256(prompt),
     ...(context.gitCwd === null ? {} : { project: context.gitCwd }),
     startedAt: context.now.toISOString(),
-    ...(models === undefined ? {} : { models }),
+    ...(own === undefined ? {} : { models: own }),
   });
   return "send";
 }
