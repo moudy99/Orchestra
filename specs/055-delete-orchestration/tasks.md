@@ -7,4 +7,4 @@
 - [x] T003 README.
 - [x] T004 Type check inside the T3 Code 0.1.16 source and a button build.
 - [ ] T005 The owner deletes an orchestration in a temporary build.
-- [ ] T006 Review, PR and merge.
+- [x] T006 Review, PR and merge.
