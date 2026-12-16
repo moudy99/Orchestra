@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { insideRepository, resolveCommit } from "../src/adapters/git/head.ts";
 import { workflowName } from "../src/adapters/t3/orchestra.ts";
 import { readOnlyModes } from "../src/adapters/t3/kinds/mode.ts";
 import { requestReader } from "../src/adapters/t3/requests.ts";
@@ -251,40 +252,93 @@ const folderRun: Record<string, unknown> = {
   "n-review-1": { head: "none", findings: [] },
   "n-report-1": { head: "none", report: "Done." },
 };
+const folder = { base: "", repository: false };
 
-test("a project folder with no commit runs to completion with no branch and no commit", () => {
-  const run = start(folderRun, [], { extras: { base: "" } });
+test("a project folder outside Git runs to completion with no branch and no commit", () => {
+  const run = start(folderRun, [], { extras: folder });
   assert.equal(run.stopped, undefined, run.stopped);
   const result = run.result as Record<string, unknown>;
   assert.deepEqual(
-    [result.status, result.branch, result.head, result.commits],
-    ["completed", "", "", []],
+    [result.status, result.branch, result.base, result.head, result.commits],
+    ["completed", "", "", "", []],
   );
   const gitChecks = [...run.journal.keys()].filter((key) => /-(tip|base)$/.test(key));
   assert.deepEqual(gitChecks, []);
 });
 
-test("in a folder with no commit every role is told there is no Git, and the reviewer reads the named files", () => {
-  const run = start(folderRun, [], { extras: { base: "" } });
+test("in a folder outside Git every role is told there is no Git, and the reviewer and the reporter get the writer's files", () => {
+  const run = start(folderRun, [], { extras: folder });
   const briefOf = (name: string) =>
     String(run.calls.find((call) => call.name === name)?.options.brief);
   assert.match(briefOf("n-interview-1"), /with no branch and no commit/);
   assert.match(briefOf("n-implement-1"), /Do not create a repository, a branch or a commit/);
   assert.doesNotMatch(briefOf("n-implement-1"), /Work only on the git branch/);
-  assert.match(
-    briefOf("n-review-1"),
-    /## What the implementer reports changing\n\nCreated hello\.txt/,
-  );
   assert.doesNotMatch(briefOf("n-review-1"), /git diff/);
-  for (const name of ["n-review-1", "n-test-1-ux", "n-report-1"])
-    assert.match(briefOf(name), /The project folder is not under Git/, name);
   assert.doesNotMatch(briefOf("n-test-1-ux"), /Test exactly the head commit/);
+  assert.doesNotMatch(briefOf("n-report-1"), /Report the head commit/);
+  for (const name of ["n-review-1", "n-report-1"])
+    assert.match(
+      briefOf(name),
+      /## What the implementer reports changing\n\nCreated hello\.txt/,
+      name,
+    );
+  const told = run.calls.filter((call) => call.name !== "n-interview-1");
+  assert.equal(told.length, 7);
+  for (const call of told)
+    assert.match(String(call.options.brief), /The project folder is not under Git/, call.name);
 });
 
-test("a requested base ref still needs a commit to start from", () => {
-  const run = start(fullRun, [], { payload: { baseRef: "main" }, extras: { base: "" } });
-  assert.match(String(run.stopped), /no commit to start from/);
-  assert.equal(run.calls.length, 0);
+test("a correction round outside Git keeps every change the writer named and compares no head", () => {
+  const bug = { id: "BUG-1", title: "t", reproduction: "r", evidence: "e" };
+  const failing = { head: "none", passedCoverage: true, summary: "one defect", bugs: [bug] };
+  const script = {
+    ...folderRun,
+    "n-test-1-functional": failing,
+    "n-validate-1": {
+      head: "anything",
+      decisions: [{ id: "functional:BUG-1", verdict: "valid", rationale: "real" }],
+    },
+    "n-plan-2": { plan: "Fix it" },
+    "n-implement-2": { head: "none", branch: "none", summary: "Fixed bye.txt" },
+    "n-review-2": { head: "none", findings: [] },
+    "n-test-2-functional": fullRun["n-test-1-functional"],
+    "n-test-2-ux": fullRun["n-test-1-ux"],
+    "n-test-2-regression": fullRun["n-test-1-regression"],
+  };
+  const run = start(script, [], { extras: folder });
+  assert.equal(run.stopped, undefined, run.stopped);
+  assert.equal((run.result as { fixes: number }).fixes, 1);
+  const second = String(run.calls.find((call) => call.name === "n-review-2")?.options.brief);
+  assert.match(second, /Created hello\.txt\n\nFixed bye\.txt/);
+  const briefs = run.calls.map((call) => String(call.options.brief)).join("\n");
+  assert.doesNotMatch(briefs, /change-1/);
+});
+
+test("a failed writer outside Git pauses and stops without naming a branch or a head", () => {
+  const script = { ...folderRun, "n-implement-1": new Error("tool crashed") };
+  const run = start(script, [stop], { extras: folder });
+  assert.match(String(run.stopped), /implementer failed: tool crashed\.$/);
+  const choices = run.asks.at(-1)?.options.choices as { description: string }[];
+  assert.equal(choices[1].description, "End this run and keep the files as they are");
+});
+
+test("a Git repository whose commit cannot be read stops instead of running as a folder", () => {
+  for (const extras of [{ base: "" }, { base: "", repository: true }]) {
+    const run = start(fullRun, [], { extras });
+    assert.match(String(run.stopped), /no commit to start from/);
+    assert.equal(run.calls.length, 0);
+  }
+  const named = start(fullRun, [], { payload: { baseRef: "main" }, extras: folder });
+  assert.match(String(named.stopped), /no commit to start from/);
+});
+
+test("a folder counts as a repository when it or a parent holds .git", () => {
+  const root = mkdtempSync(join(tmpdir(), "orchestra-plain-"));
+  assert.equal(insideRepository(root), false);
+  assert.equal(resolveCommit(root, "HEAD"), "");
+  mkdirSync(join(root, ".git"));
+  mkdirSync(join(root, "deep", "er"), { recursive: true });
+  assert.equal(insideRepository(join(root, "deep", "er")), true);
 });
 
 test("the reporter receives exactly the reports its node is wired to", () => {

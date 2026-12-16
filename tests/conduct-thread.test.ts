@@ -40,6 +40,7 @@ type Setup = Readonly<{
   payload?: Record<string, unknown>;
   library?: unknown;
   state?: () => string;
+  folder?: boolean;
 }>;
 
 function bench(setup: Setup = {}) {
@@ -62,8 +63,12 @@ function bench(setup: Setup = {}) {
     host: {
       read: () => payload({ threadId: "main", ...setup.payload }),
       library: () => ("library" in setup ? setup.library : stored()) as never,
-      commit: (_root, ref) => (ref.startsWith("refs/heads/") ? written.head || "b0" : "b0"),
+      commit: (_root, ref) => {
+        if (setup.folder) return "";
+        return ref.startsWith("refs/heads/") ? written.head || "b0" : "b0";
+      },
       contains: () => true,
+      repository: () => !setup.folder,
       ...(setup.state ? { state: setup.state } : {}),
       now: () => (clock.at += 1000),
     },
@@ -450,6 +455,19 @@ test("a finished run publishes its report, and a question shows as waiting, then
   );
   start(whole.ports, "t1");
   assert.equal(whole.views.at(-1)?.updatedAt, last?.updatedAt);
+});
+
+test("a run in a folder outside Git completes from the thread with no branch or commit to show", () => {
+  const made = bench({ folder: true });
+  const { reply } = drive(made, fullRun, []);
+  assert.ok(reply.ok && reply.state === "completed", JSON.stringify(reply));
+  const result = reply.result as Record<string, unknown>;
+  assert.deepEqual([result.base, result.branch, result.head], ["", "", ""]);
+  const view = made.views.at(-1);
+  assert.deepEqual(
+    [view?.state, view?.report, view?.head, view?.branch],
+    ["completed", "Done.", undefined, undefined],
+  );
 });
 
 test("a journal recorded before agents were named still lists its steps", () => {

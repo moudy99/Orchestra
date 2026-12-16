@@ -20,6 +20,7 @@ export type Host = Readonly<{
   commit: (root: string, ref: string) => string;
   contains: (root: string, ancestor: string, ref: string) => boolean;
   state?: (root: string) => string;
+  repository?: (root: string) => boolean;
   now: () => number;
 }>;
 export type Ticket = Readonly<{ ticket: string }>;
