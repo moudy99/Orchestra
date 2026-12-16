@@ -14,11 +14,11 @@ Starting with **T3 Code** · Plan, implement, review and test as one team.
 
 </div>
 
-Describe a feature once. A requirements analyst asks the missing questions. You approve the scope. A planner turns it into tasks. An implementer writes the code. A reviewer, a staff engineer and independent testers check the result before you get a final report.
+Describe a feature once. A requirements analyst asks the missing questions. You settle the scope. A planner turns it into tasks. An implementer writes the code. A reviewer, a staff engineer and independent testers check the result before you get a final report.
 
 Orchestra is designed to coordinate that team **inside the coding application you already use**. Each specialist can have a name, instructions, skills, a primary model and backup models. Each handoff includes evidence the next agent can inspect.
 
-> **Orchestra 2.0 · Windows** · Orchestra runs the Full Team, and any orchestration you design in chat, on real projects inside T3 Code 0.1.16 through T3's Labs workflows. Install it with `npx @moudy99/orchestra@latest`. It supports only that T3 Code version. Other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
+> **Orchestra 3.0 · Windows** · Orchestra runs the Full Team, and any orchestration you design in chat, on real projects inside T3 Code 0.1.16. Since 3.0 the run lives in your thread: the thread conducts it and every agent is a T3 Code subagent on its own model. Install it with `npx @moudy99/orchestra@latest`. It supports only that T3 Code version. Other hosts are still planned. See [Install on Windows](#install-on-windows-pilot). The simulator below still runs without T3 or a model subscription.
 
 ## The Full Team workflow
 
@@ -31,9 +31,9 @@ Orchestra is designed to coordinate that team **inside the coding application yo
 **Explore the nine specialists.** Expand a stage to see the handoffs, prompts and skills.
 
 <details>
-<summary><strong>1 · Clarify the request and approve the scope</strong></summary>
+<summary><strong>1 · Clarify the request and settle the scope</strong></summary>
 
-You decide when the requirements are complete. A revised draft needs fresh confirmation.
+The analyst asks what is open and you answer. In a 3.0 run a draft with nothing open goes on without an approval. The walkthrough above and the demo below show the 1.x route, which pauses for your approval.
 
 | Specialist                                                          | Handoff           | Instructions                                                                                                        |
 | ------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -94,51 +94,65 @@ This illustrates the path in the [synthetic demo](scripts/example.ts). It does n
 
 ## Install on Windows (pilot)
 
-Orchestra needs Windows x64, Node.js 24.12 or newer, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git in the project you want to change.
+Orchestra needs Windows x64, Node.js 24.12 or newer, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 opened at least once, and Git for building the Orchestra button. The project you want to change can be a Git repository or a plain folder.
 
-1. Run `npx @moudy99/orchestra@latest`. It checks your machine, copies its files to `%LOCALAPPDATA%\Orchestra`, adds its workflow files (`orchestra`, `orchestra-save` and the 1.x `orchestra-full-team`) to T3 Code's workflows folder and seeds the orchestration library with the Full Team. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and takes about ten minutes. Choose **Workflow only** or add `--no-interface` to skip the button, and run `npx @moudy99/orchestra build-interface` to add it later. The installer never edits T3 Code settings. `npx @moudy99/orchestra doctor` checks your machine without changing anything.
-2. Running the same command again installs a newer release over the older one. An upgrade from 1.1.0 keeps your request files, and 2.0 still registers the 1.x `orchestra-full-team` workflow so its runs can finish. Release 1.0.0 was a Windows executable on [Releases](https://github.com/moudy99/Orchestra/releases). Installing from npm replaces it.
-3. In T3 Code turn on **Settings → Labs → Workflows**.
-4. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. Run `npx @moudy99/orchestra build-interface` again after a T3 Code update that a new Orchestra release supports.
+1. Run `npx @moudy99/orchestra@latest`. It checks your machine, copies its files to `%LOCALAPPDATA%\Orchestra` and seeds the orchestration library with the Full Team. It adds two workflow files to T3 Code's workflows folder: `orchestra-save`, which saves an orchestration, and the 1.x `orchestra-full-team`. It then adds the Orchestra button: it downloads T3 Code's public source for your version and builds the interface on your machine, which needs Git and takes about ten minutes. Choose **Workflow only** or add `--no-interface` to skip the button, and run `npx @moudy99/orchestra build-interface` to add it later. The installer never edits T3 Code settings. `npx @moudy99/orchestra doctor` checks your machine without changing anything.
+2. Running the same command again installs a newer release over the older one. An upgrade keeps your orchestrations and your request files. Installing 3.0 over 2.0 removes the 2.0 `orchestra` run workflow, so let its runs finish first: the installer refuses while T3 Code reports an Orchestra workflow run as running, waiting or paused. That includes a 1.x run and a Save question you have not answered. Release 1.0.0 was a Windows executable on [Releases](https://github.com/moudy99/Orchestra/releases). Installing from npm replaces it.
+3. For the button choose **View → Use Custom Frontend** in T3 Code, paste the folder the installer printed and choose **Trust and Use**. Only you can make that choice. **View → Restore Bundled Frontend** switches back. After an upgrade reload T3 Code (Ctrl+R). Run `npx @moudy99/orchestra build-interface` again after a T3 Code update that a new Orchestra release supports.
+4. In T3 Code turn on **Settings → Labs → Workflows**. Saving an orchestration and the 1.x workflow need it, and uninstall asks T3 Code for its workflow runs, so it may need it too. A run does not.
 
 ### Use it
 
-Turn on the **Orchestra** switch in the composer, pick an orchestration (the Full Team is the default) and send your request. Your message becomes an Orchestra call, and the agent in that thread starts the run with one command. Notices in the thread say which agent is working, with its person name, role and model, and when each step completes.
+Turn on the **Orchestra** switch in the composer, pick an orchestration (the Full Team is the default) and send your request. Your message becomes an Orchestra call, and the agent of that thread conducts the run. It starts each agent as a T3 Code subagent on that agent's model and hands every result to an Orchestra command, which decides the next step. The route, the correction limits and the Git checks are enforced by that command, not by the model that conducts.
 
-The first agent interviews you and writes numbered requirements. T3 Code then asks you to approve, revise or stop. Nothing is planned or changed before you approve, and Orchestra accepts the approval only from the T3 Code app. The one exception is an orchestration set to follow the thread's mode: in an Auto or Full access thread the Orchestra interface approves the scope for you and records that it did. After approval each agent works in its own thread. A writer commits on a branch named `orchestra/` plus the start of the run id and never pushes. The run asks you again when bug evidence is unclear or a step needs a retry.
+The run lives in the thread, and T3 Code shows the agents, their questions and their approvals itself. The first agent reads your request and writes numbered requirements. When something is open, the thread asks you those questions directly with T3 Code's question card. When nothing is open, the run goes on without asking. Later the run asks you in two cases: retry or stop when a step fails, and a ruling when the evidence for a bug cannot be settled.
 
-By default the team works in the project folder, which switches it to the run branch. Ask for a separate worktree from a branch when you want your folder left alone.
+In a Git repository a writer commits on a branch named `orchestra/` plus twelve characters derived from the run's ticket, and is told never to push. The final message and the run's details name the branch. A 3.0 run always works in the project folder: it switches the folder to the run branch and leaves it there, and the next run starts from that commit. Commit or stash your own changes first, because the writer changes nothing while tracked files hold changes it did not make. In a folder that is not under Git the team changes the files directly, with no branch and no commit.
 
-**Open Orchestra** in the switch's menu opens the Orchestra window:
+With Orchestra on, a message you send after a run has finished starts the next run in the same thread. While a run is in progress your messages go to the thread's agent, and Orchestra takes your input only as answers to its questions. Turn the switch off to talk to the thread's agent again.
 
-- **Runs** lists every 2.0 run grouped by orchestration, with its live feed, its questions and the models it used.
-- **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. A model picked for one thread applies to that thread only.
+The switch's menu shows a card for the thread's run, the route of the chosen orchestration with the state of each step, and the team with a model you can pick for each agent. The thread itself conducts on the model chosen in the composer.
+
+**Open Orchestra** in the menu opens the Orchestra window:
+
+- **Runs** lists the 50 newest runs grouped by orchestration. A run's details show each agent in order with its model, when it started, how long it took and what it returned, the questions you were asked and the final report.
+- **Definitions** shows each orchestration as a flowchart with its loops and limits. Rename an agent (for example "Alex (Staff Engineer)"), change its model or reset it to the predefined one, and choose the default orchestration. A model picked in a thread's menu applies to that thread only.
 - **How to add** walks through designing a new orchestration.
 
-The switch, the window and the designer are part of the Orchestra button, so they need the custom frontend. Agent names, the models chosen in Definitions and the default orchestration are kept by that frontend on this device. Without the button, start your message with the line the installer printed: it runs the 1.x Full Team workflow.
+The switch, the menu, the window and the designer are part of the Orchestra button, so they need the custom frontend. Agent names, the models chosen in Definitions and the default orchestration are kept by that frontend on this device. Without the button, start your message with the line the installer printed: it runs the 1.x Full Team workflow.
 
 ### Design your own orchestration
 
-Type `/add-orch` followed by what you want, for example `/add-orch A coder and a reviewer. The coder uses GPT, the reviewer uses Opus. Send the change back when the review scores above 5, at most 3 times.` The agent asks what is missing, checks the design with Orchestra's own compiler and shows you the plan. When you agree it files a proposal, and a **Save** question appears in the Orchestra window under **Runs › Designer saves**. Nothing is saved until you choose Save in the app. Type `/edit-orch <id>` to change one later. The built-in Full Team cannot be edited, but a design can start from it.
+Type `/` in the composer and pick `/add-orch` or `/edit-orch`.
+
+- `/add-orch` alone starts a guided design: the agent leads you one step at a time. You can also describe the team at once, for example `/add-orch A coder and a reviewer. The coder uses GPT, the reviewer uses Opus. Send the change back when the review scores above 5, at most 3 times.`
+- `/edit-orch` alone lists the orchestrations you can change and asks which one. `/edit-orch <id>` names it directly. The built-in Full Team cannot be edited, but a design can start from it.
+
+The agent checks the design with Orchestra's own compiler and shows you the plan. When you agree it files a proposal, and a **Save** question appears in the Orchestra window under **Runs › Designer saves**. Nothing is saved until you choose Save in the app. A designer command turns the Orchestra switch off in that thread, so your replies reach the designer. Turn it on again to start a run there.
 
 ### Remove it
 
-Run `npx @moudy99/orchestra uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too, and `--stop-runs` to cancel runs that are still active. `npx @moudy99/orchestra status` shows what is installed.
+Run `npx @moudy99/orchestra uninstall`. It removes only files it wrote and keeps your request files. Add `--remove-data` to delete those too. Your orchestrations and the records of your runs stay in the `data` folder either way. Add `--stop-runs` to cancel workflow runs that are still active. `npx @moudy99/orchestra status` shows what is installed. To go back to 2.0.2, uninstall first and then run `npx @moudy99/orchestra@2.0.2`.
 
 ### Limits
 
 - Only T3 Code 0.1.16 is supported. The installer refuses other versions, and a T3 Code update needs a new Orchestra release.
-- Any agent on your machine can use the `t3` command line, including the command that answers a workflow question. Orchestra counts an approval, a ruling on bug evidence and a retry only when they come from the T3 Code app, but such a command can still send revise or stop.
-- 2.0.0 is the first release of the generic engine and the designer. They pass the offline tests and the T3 Code type check, and their first live runs on T3 Code are being recorded now. If a run misbehaves, report it on GitHub.
-- T3 Code 0.1.16 has no read-only mode for an agent. In 2.0 runs, agents that may not change code run in `approval-required` mode, so any write or command waits for your approval. A reviewer or tester that runs a shell command can wait until it times out.
-- A second model is tried for a read-only role when T3 Code's failure text names a quota or rate limit. T3 Code restarts an agent once by itself when its provider process dies.
+- 3.0.0 is the first release in which the thread conducts the run. It passes the offline tests and the T3 Code type check, and runs of a small orchestration (five agent steps on three models) were observed live in a Git repository and in a plain folder, each conducted by a Claude thread. Not observed yet: a Full Team run on 3.0, Codex as the conducting thread or as an agent, a second run completed in one thread, and the designer commands used with nothing after them. If a run misbehaves, report it on GitHub.
+- At a question you can choose stop. Between questions a run has no stop command yet, so a run you interrupted by stopping the thread's agent keeps its thread busy, and that thread starts no further run. Use a new thread.
+- A backup model is not tried in a 3.0 run yet: a failed agent pauses the run and asks retry or stop.
+- A run stops when the time limit of its orchestration is reached: 240 minutes for the Full Team.
+- The interface learns that a run finished within 2 seconds. A message sent sooner than that is sent as a plain message.
+- The thread's agent passes your answers to Orchestra. Orchestra checks every agent's result itself: the subagent, its model and, in a Git repository, its commit. It cannot check that an answer came from you.
+- T3 Code 0.1.16 has no read-only mode for an agent. Agents follow the thread's mode, and the run pauses when the folder changed while a read-only agent ran, whoever changed it. Testers are not checked. That check compares Git states, so it sees nothing in a folder without Git, where nothing proves either that the writer changed a file.
+- A Git repository with no commit yet stops the run. Make a first commit, or use a folder outside Git. A plain folder inside another repository runs as that repository. The 1.x workflow still needs a Git repository with a commit.
+- The files the Orchestra window reads hold what agents returned, your answers and the final reports. T3 Code serves them with the interface, so whoever can open the interface can read them.
 - The `build` and `interface` folders inside the Orchestra folder are generated. The installer replaces them and uninstall removes them as a whole.
-- Each run uses your own provider accounts and models. A Full Team run starts at least seven agent threads.
+- Each run uses your own provider accounts and models. A Full Team run starts at least eight agents. An agent whose provider is not signed in or licensed fails, and the run asks you to retry or stop.
 - Orchestra is an independent project. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc. It publishes no copy of the T3 Code interface.
 
 ## Next
 
-2.1 removes the 1.x `orchestra-full-team` workflow once no run of it is left, and adds a start that does not need an agent turn. T3 Code is the first host. Host code stays outside the workflow rules so future integrations can use their own native interfaces.
+Planned next: a way to stop a run that was interrupted, and removing the 1.x `orchestra-full-team` workflow once no run of it is left. T3 Code is the first host. Host code stays outside the workflow rules so future integrations can use their own native interfaces.
 
 ## Run it locally
 

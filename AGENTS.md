@@ -4,7 +4,7 @@ Orchestra is a Windows-first product for coordinating agents inside T3 Code. Rea
 
 ## What Orchestra is
 
-Orchestra coordinates a Full Team of agents for one change. An analyst interviews and writes requirements, a human approves the scope, then a planner, coder, reviewers and testers work in a fixed route with bounded corrections. It runs inside T3 Code. The Full Team runs live on T3 Code 0.1.16 as a T3 Labs workflow (spec 033). The application layer from the offline specs still runs only against fixtures.
+Orchestra coordinates a Full Team of agents for one change. An analyst interviews and writes requirements, the user answers its open questions, then a planner, coder, reviewers and testers work in a fixed route with bounded corrections. It runs inside T3 Code 0.1.16. Since 3.0 the thread conducts the run and each agent is a T3 subagent (spec 044). The 1.x Full Team, a T3 Labs workflow (spec 033), stays as the fallback without the button. The application layer from the offline specs still runs only against fixtures.
 
 ## Where things live
 
@@ -12,12 +12,12 @@ Orchestra coordinates a Full Team of agents for one change. An analyst interview
 | --- | --- |
 | `src/domain/` | Pure rules such as scope approval, report evidence, result correlation, handoffs and correction decisions |
 | `src/application/` | Use cases and their ports in `ports/`. Depends only on the domain |
-| `src/adapters/` | Zod contracts, artifact storage, template loading and the live T3 workflow in `t3/` |
+| `src/adapters/` | Zod contracts, artifact storage, template loading, the run engine in `t3/` and the 3.0 conductor command in `conductor/` |
 | `src/*.ts` | Composition roots that wire adapters to use cases |
 | `tests/` | One `node --test` file per spec, fakes in `tests/support/`, and `architecture.test.ts` enforcing the boundaries |
 | `templates/` | The runtime Full Team template and role library |
 | `installer/windows/` | The separately packaged Windows installer: manifest checks, compatibility report and per-user registration. Imports only its own modules |
-| `extension/` | What the installer ships beside the compiled workflow: the analyst's entry instructions, the start helper, the Orchestra button and the script that builds T3's interface with it |
+| `extension/` | What the installer ships beside the compiled workflow: the conductor's and the designer's instructions, the `orchestra-run` command, the 1.x entry instructions and start helper, the Orchestra button and the script that builds T3's interface with it |
 | `specs/NNN-name/` | One feature: spec, plan, tasks, contract, data model and `progress.md` evidence |
 | `docs/` | Plan, architecture, handoff and operator guides. Start at [the index](docs/README.md) |
 | `.agents/skills`, `.claude/skills` | Contributor skills. Edit the first and run `npm run skills:sync` |
