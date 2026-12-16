@@ -17,13 +17,8 @@ function components(root: string, target: string) {
   const local = relative(root, target);
   if (local.startsWith("..") || isAbsolute(local))
     throw new RefusedPath("Refusing a path outside " + root);
-  return [
-    root,
-    ...local
-      .split(sep)
-      .filter(Boolean)
-      .map((part) => join(root, part)),
-  ];
+  const parts = local.split(sep).filter(Boolean);
+  return parts.reduce((seen, part) => [...seen, join(seen[seen.length - 1], part)], [root]);
 }
 
 export function unlinkedPath(root: string, target: string, io: FileIo) {

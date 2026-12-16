@@ -19,7 +19,7 @@ The owner also asked, when 3.0 was planned, that the notices and the question ca
 
 ## Acceptance
 
-1. After every `orchestra-run` command the run's view is written beside its journal and published to each built interface: one file per run and a list of the 50 newest runs.
+1. After every `orchestra-run` command the run accepts, the run's view is written beside its journal and published to each built interface: one file per run and a list of the 50 newest runs.
 2. A step of the view carries the agent's name and stop, its role, its model, the time it was issued and the time its result was recorded, its state, the thread of its subagent, and a short text of what it returned. A question carries the user's choice and reason.
 3. A run that ended closes the steps nobody finished as stopped. A stopped run carries its reason. A completed run carries its report, branch and commit.
 4. Before the first agent reports, the run is tied to its thread through the request, so the menu shows it from the first step.
@@ -28,6 +28,11 @@ The owner also asked, when 3.0 was planned, that the notices and the question ca
 7. `OrchestraRunNotices`, `AgentApproval`, the automatic approval and the patches P8, P9 and P10 are removed. The interface type-checks against T3 Code 0.1.16.
 8. `orchestra-run publish` publishes the stored views again, and the installer runs it after it builds the button, because a rebuild empties the interface folder.
 9. A failure to publish never fails the command the conductor is waiting on.
+
+## Limits
+
+- The published files hold what agents returned and the final report, and T3 Code serves them with the interface like the library snapshot. Whoever can open the interface can read them.
+- A published file damaged by hand can still break the window. A stored view that is damaged, or whose name does not match its ticket, is left out when publishing.
 
 ## Out of scope
 

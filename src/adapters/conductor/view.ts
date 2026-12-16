@@ -135,7 +135,7 @@ export function viewOf(journal: Journal, settled: Settled, now: number): RunView
     title: labels.title || journal.ticket,
     state: stateOf(outcome),
     startedAt: journal.startedAt,
-    updatedAt: now,
+    updatedAt: outcome.state === "waiting" ? now : (journal.entries.at(-1)?.at ?? now),
     steps: steps(journal, outcome.state !== "waiting"),
     orchestration: labels.tags.find((tag) => tag.startsWith("orch:"))?.slice(5),
     thread: journal.parent ?? intakeThread(journal),
@@ -167,7 +167,8 @@ export function isRunView(value: unknown): value is RunView {
     view.schema === 1 &&
     typeof view.ticket === "string" &&
     typeof view.startedAt === "number" &&
-    Array.isArray(view.steps)
+    Array.isArray(view.steps) &&
+    view.steps.every((step) => step !== null && typeof step === "object")
   );
 }
 
