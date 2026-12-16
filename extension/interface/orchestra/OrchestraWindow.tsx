@@ -1,19 +1,19 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { UsersIcon } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { ActivityIcon, SparklesIcon, UsersIcon, WorkflowIcon } from "lucide-react";
+import { useState } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "~/components/ui/dialog";
-import { cn } from "~/lib/utils";
 import type { Snapshot } from "./logic";
 import { OrchestraDefinitions } from "./OrchestraDefinitions";
 import { OrchestraHowTo } from "./OrchestraHowTo";
 import { OrchestraRuns, type ThreadRun } from "./OrchestraRuns";
+import { OrchestraTabPanel, OrchestraTabs, type TabItem } from "./OrchestraTabs";
 
 export type WindowTab = "runs" | "definitions" | "how";
 
-const tabs: readonly Readonly<{ id: WindowTab; label: string }>[] = [
-  { id: "runs", label: "Runs" },
-  { id: "definitions", label: "Definitions" },
-  { id: "how", label: "How to add" },
+const tabs: readonly TabItem<WindowTab>[] = [
+  { id: "runs", label: "Runs", icon: <ActivityIcon aria-hidden /> },
+  { id: "definitions", label: "Definitions", icon: <WorkflowIcon aria-hidden /> },
+  { id: "how", label: "How to add", icon: <SparklesIcon aria-hidden /> },
 ];
 
 export function OrchestraWindow(props: {
@@ -26,7 +26,7 @@ export function OrchestraWindow(props: {
 }) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogPopup className="h-[min(48rem,88vh)] sm:max-w-6xl">
+      <DialogPopup className="h-[min(48rem,88vh)] overflow-hidden duration-300 ease-(--ease-drawer) data-starting-style:translate-y-3 data-starting-style:scale-95 data-ending-style:scale-95 motion-reduce:transition-opacity sm:max-w-6xl">
         {props.open ? <WindowBody {...props} /> : null}
       </DialogPopup>
     </Dialog>
@@ -43,19 +43,33 @@ function WindowBody(props: {
   const [tab, setTab] = useState<WindowTab>(props.tab ?? "runs");
   const leave = () => props.onOpenChange(false);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
-      <header className="flex flex-wrap items-center gap-3 pe-8">
-        <span className="flex size-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-          <UsersIcon className="size-4" />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-linear-to-b from-emerald-500/10 via-emerald-500/[0.03] to-transparent"
+      />
+      <header className="relative flex flex-wrap items-center gap-3 border-b border-border/60 px-5 pt-5 pb-4 pe-12">
+        <span className="relative flex size-10 items-center justify-center rounded-xl bg-linear-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 transition-[scale,rotate,opacity] duration-700 ease-drawer starting:-rotate-12 starting:scale-50 starting:opacity-0 motion-reduce:transition-none">
+          <UsersIcon className="size-5" />
         </span>
-        <DialogTitle className="text-base font-semibold">Orchestra</DialogTitle>
-        <WindowTabs tab={tab} onChange={setTab} />
+        <span className="flex flex-col">
+          <DialogTitle className="text-base font-semibold tracking-tight">Orchestra</DialogTitle>
+          <span className="text-xs text-muted-foreground">A team of agents for one change</span>
+        </span>
+        <OrchestraTabs
+          label="Orchestra"
+          prefix="orchestra"
+          items={tabs}
+          value={tab}
+          onChange={setTab}
+          iconsOnPhone
+          className="ms-auto"
+        />
       </header>
-      <div
-        role="tabpanel"
-        id="orchestra-panel"
-        aria-labelledby={"orchestra-tab-" + tab}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      <OrchestraTabPanel
+        prefix="orchestra"
+        value={tab}
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4"
       >
         {tab === "runs" ? (
           <OrchestraRuns
@@ -69,53 +83,7 @@ function WindowBody(props: {
           <OrchestraDefinitions environmentId={props.environmentId} snapshot={props.snapshot} />
         ) : null}
         {tab === "how" ? <OrchestraHowTo environmentId={props.environmentId} /> : null}
-      </div>
-    </div>
-  );
-}
-
-function WindowTabs(props: { tab: WindowTab; onChange: (tab: WindowTab) => void }) {
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = tabs.findIndex((item) => item.id === props.tab);
-    const keys: Readonly<Record<string, number>> = {
-      ArrowRight: at + 1,
-      ArrowLeft: at - 1 + tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    };
-    const target = keys[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const next = tabs[target % tabs.length];
-    if (!next) return;
-    props.onChange(next.id);
-    document.getElementById("orchestra-tab-" + next.id)?.focus();
-  };
-  return (
-    <div
-      role="tablist"
-      aria-label="Orchestra"
-      onKeyDown={move}
-      className="ms-auto flex gap-1 rounded-lg bg-muted p-1"
-    >
-      {tabs.map((item) => (
-        <button
-          key={item.id}
-          id={"orchestra-tab-" + item.id}
-          type="button"
-          role="tab"
-          aria-selected={props.tab === item.id}
-          aria-controls="orchestra-panel"
-          tabIndex={props.tab === item.id ? 0 : -1}
-          onClick={() => props.onChange(item.id)}
-          className={cn(
-            "cursor-pointer rounded-md px-3 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            props.tab === item.id && "bg-background text-foreground shadow-xs",
-          )}
-        >
-          {item.label}
-        </button>
-      ))}
+      </OrchestraTabPanel>
     </div>
   );
 }

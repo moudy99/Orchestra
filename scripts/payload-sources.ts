@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.0.0";
+export const version = "3.1.0";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
@@ -39,6 +39,7 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/OrchestraFlow.tsx": "extension/interface/orchestra/OrchestraFlow.tsx",
   "interface/orchestra/OrchestraHowTo.tsx": "extension/interface/orchestra/OrchestraHowTo.tsx",
   "interface/orchestra/OrchestraRuns.tsx": "extension/interface/orchestra/OrchestraRuns.tsx",
+  "interface/orchestra/OrchestraTabs.tsx": "extension/interface/orchestra/OrchestraTabs.tsx",
   "interface/orchestra/OrchestraWindow.tsx": "extension/interface/orchestra/OrchestraWindow.tsx",
   "interface/orchestra/OrchestraCallDivider.tsx":
     "extension/interface/orchestra/OrchestraCallDivider.tsx",
