@@ -1,10 +1,6 @@
-export type DesignerCommand =
-  | Readonly<{ action: "add"; text: string }>
-  | Readonly<{ action: "edit"; id: string; text: string }>;
+export type DesignerCommand = Readonly<{ action: "add" | "edit"; text: string }>;
 
-export type DesignerParsed =
-  | Readonly<{ ok: true; command: DesignerCommand }>
-  | Readonly<{ ok: false; reason: "no id" | "bad id" }>;
+export type DesignerTarget = Readonly<{ id: string; name: string; revision: number }>;
 
 export type DesignerCall = Readonly<{
   action: "add" | "edit";
@@ -24,8 +20,7 @@ const idRule = /^[a-z][a-z0-9-]{0,63}$/;
 const callLine =
   /^orchestra-design v1 · action (add|edit)(?: · orchestration (\S+)@(\d+))? · thread (\S+) · library (\S+)$/;
 
-const addCommand = /^\/add-orch(?:\s+([\s\S]*))?$/;
-const editCommand = /^\/edit-orch(?:\s+(\S+)(?:\s+([\s\S]*))?)?$/;
+const command = /^\/(add|edit)-orch(?:\s+([\s\S]*))?$/;
 
 export const designerCommands: readonly Readonly<{ name: string; description: string }>[] = [
   { name: "add-orch", description: "Orchestra: design a new orchestration from your description" },
@@ -49,54 +44,46 @@ export function withOrchestraCommands<Command extends Readonly<{ name: string }>
   return all;
 }
 
-export function parseDesignerCommand(prompt: string): DesignerParsed | null {
-  const trimmed = prompt.trim();
-  const add = addCommand.exec(trimmed);
-  if (add) return { ok: true, command: { action: "add", text: (add[1] ?? "").trim() } };
-  const edit = editCommand.exec(trimmed);
-  if (!edit) return null;
-  const id = edit[1];
-  if (id === undefined) return { ok: false, reason: "no id" };
-  if (!idRule.test(id)) return { ok: false, reason: "bad id" };
-  return { ok: true, command: { action: "edit", id, text: (edit[2] ?? "").trim() } };
+export function parseDesignerCommand(prompt: string): DesignerCommand | null {
+  const found = command.exec(prompt.trim());
+  if (!found) return null;
+  return { action: found[1] === "edit" ? "edit" : "add", text: (found[2] ?? "").trim() };
 }
 
 export function modelChoices(models: readonly string[]) {
   return models.filter((model) => model.includes("/")).slice(0, modelLimit);
 }
 
+function titleOf(action: "add" | "edit", target: DesignerTarget | null) {
+  if (action === "add") return "🎼 Orchestra designer · New orchestration";
+  return target === null
+    ? "🎼 Orchestra designer · Edit an orchestration"
+    : '🎼 Orchestra designer · Edit "' + target.name + '"';
+}
+
 export function buildDesignerCall(input: {
   command: DesignerCommand;
-  name: string;
-  revision: number;
+  target: DesignerTarget | null;
   thread: string;
   library: string;
   models: readonly string[];
   entry: string;
 }) {
-  const edit = input.command.action === "edit";
-  const title = edit
-    ? '🎼 Orchestra designer · Edit "' + input.name + '"'
-    : "🎼 Orchestra designer · New orchestration";
+  const { command, target } = input;
   const text =
-    input.command.text === ""
-      ? "No description yet."
-      : input.command.text.replace(/^---$/gm, "- - -");
-  const target =
-    input.command.action === "edit"
-      ? " · orchestration " + input.command.id + "@" + input.revision
-      : "";
+    command.text === "" ? "No description yet." : command.text.replace(/^---$/gm, "- - -");
+  const named = target === null ? "" : " · orchestration " + target.id + "@" + target.revision;
   const line =
     "orchestra-design v1 · action " +
-    input.command.action +
-    target +
+    command.action +
+    named +
     " · thread " +
     input.thread +
     " · library " +
     input.library;
   const models = modelChoices(input.models);
   return [
-    title,
+    titleOf(command.action, target),
     text,
     "",
     "---",
@@ -118,8 +105,6 @@ export function parseDesignerCall(text: string): DesignerCallParsed {
   const parsed = callLine.exec(lines[index + 1] ?? "");
   if (!parsed) return { ok: false, reason: "bad call line" };
   const action = parsed[1] === "edit" ? "edit" : "add";
-  if (action === "edit" && parsed[2] === undefined)
-    return { ok: false, reason: "edit without an id" };
   const modelsLine = lines[index + 2] ?? "";
   const entryLine = lines[index + 3] ?? "";
   if (!modelsLine.startsWith("Available models: ")) return { ok: false, reason: "no models line" };
@@ -147,34 +132,34 @@ export function parseDesignerCall(text: string): DesignerCallParsed {
   };
 }
 
-export type DesignerSend = Readonly<{ action: "send" | "cancel"; text: string }>;
+function editTarget(text: string, orchestration: (id: string) => DesignerTarget | null) {
+  const [, word = "", rest = ""] = /^(\S+)\s*([\s\S]*)$/.exec(text) ?? [];
+  const target = idRule.test(word) ? orchestration(word) : null;
+  return target === null ? { target, text } : { target, text: rest };
+}
 
-/** The rule the composer runs before a normal send: a designer command becomes a designer call. */
 export function designerSend(
   prompt: string,
   input: {
-    orchestration: (id: string) => Readonly<{ name: string; revision: number }> | null;
+    orchestration: (id: string) => DesignerTarget | null;
     thread: string;
     library: string;
     models: readonly string[];
     entry: string;
   },
-): DesignerSend | null {
+): string | null {
   const parsed = parseDesignerCommand(prompt);
   if (parsed === null) return null;
-  const unknown = "No orchestration with that id. Pick one from the list.";
-  if (!parsed.ok) return { action: "cancel", text: unknown };
-  const command = parsed.command;
-  const target = command.action === "edit" ? input.orchestration(command.id) : null;
-  if (command.action === "edit" && target === null) return { action: "cancel", text: unknown };
-  const call = buildDesignerCall({
-    command,
-    name: target?.name ?? "",
-    revision: target?.revision ?? 0,
+  const edit =
+    parsed.action === "edit"
+      ? editTarget(parsed.text, input.orchestration)
+      : { target: null, text: parsed.text };
+  return buildDesignerCall({
+    command: { action: parsed.action, text: edit.text },
+    target: edit.target,
     thread: input.thread,
     library: input.library,
     models: input.models,
     entry: input.entry,
   });
-  return { action: "send", text: call };
 }

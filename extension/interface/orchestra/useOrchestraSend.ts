@@ -13,17 +13,19 @@ import {
   type SendContext,
   type Snapshot,
 } from "./logic";
+import { activityOf, threadRun } from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
+  useRunIndex,
   useThreadOrchestration,
 } from "./state";
 
-type SendInput = Pick<
-  SendContext,
-  "promptRef" | "applyPromptReplacementStable" | "routeKind" | "activeThread" | "runtimeMode"
->;
+type SendInput = Pick<SendContext, "promptRef" | "applyPromptReplacementStable" | "runtimeMode"> &
+  Readonly<{ phase: string }>;
+
+const workingPhases: readonly string[] = ["running", "connecting"];
 
 const designerEntry = orchestraEntry.replace(/conduct\.md$/, "designer.md");
 
@@ -65,12 +67,13 @@ export function useOrchestraSend(context: {
     context.activeThreadId ?? context.draftId,
   );
   const library = useLibrary(null);
+  const run = threadRun(useRunIndex(2000), context.activeThreadId, thread?.ticket);
   const models = useReadyModels(context.environmentId);
   const designer = (prompt: string) =>
     designerSend(prompt, {
       orchestration: (id) => {
         const found = findOrchestration(library.snapshot, id);
-        return found === null ? null : { name: found.name, revision: found.revision };
+        return found === null ? null : { id, name: found.name, revision: found.revision };
       },
       thread: context.activeThreadId ?? "new",
       library: libraryToken(library.snapshot),
@@ -79,8 +82,11 @@ export function useOrchestraSend(context: {
     });
   return (input: SendInput) => {
     const outcome = orchestraBeforeSend({
-      ...input,
+      promptRef: input.promptRef,
+      applyPromptReplacementStable: input.applyPromptReplacementStable,
+      runtimeMode: input.runtimeMode,
       enabled,
+      live: activityOf(run) !== null || workingPhases.includes(input.phase),
       environmentId: context.environmentId,
       activeThreadId: context.activeThreadId,
       draftId: context.draftId,
@@ -98,16 +104,14 @@ export function useOrchestraSend(context: {
       toastManager.add({
         type: "error",
         title: "Orchestra could not start",
-        description: cancelReason(designer(input.promptRef.current), library.snapshot),
+        description: cancelReason(library.snapshot),
       });
     return outcome;
   };
 }
 
-function cancelReason(refusal: ReturnType<typeof designerSend>, snapshot: Snapshot | null) {
-  if (snapshot === null)
-    return "The Orchestra library could not be read. Turn Orchestra off or try again.";
-  return refusal?.action === "cancel"
-    ? refusal.text
+function cancelReason(snapshot: Snapshot | null) {
+  return snapshot === null
+    ? "The Orchestra library could not be read. Turn Orchestra off or try again."
     : "Choose an orchestration in the Orchestra menu, or turn Orchestra off.";
 }

@@ -42,7 +42,7 @@ export const patches = [
     file: composer,
     anchor: beforeSend,
     insert:
-      'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread, runtimeMode }) === "cancel") { event?.preventDefault(); return false; }',
+      'if (orchestraSend({ promptRef, applyPromptReplacementStable, runtimeMode, phase }) === "cancel") { event?.preventDefault(); return false; }',
     before: true,
   },
   {

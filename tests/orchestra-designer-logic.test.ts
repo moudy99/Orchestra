@@ -31,29 +31,19 @@ test("the slash menu lists both designer commands first, once, and keeps the pro
     ["add-orch", "edit-orch"],
   );
   for (const command of withOrchestraCommands(none))
-    assert.deepEqual(parseDesignerCommand("/" + command.name + " quick-fix x")?.ok, true);
+    assert.notEqual(parseDesignerCommand("/" + command.name + " quick-fix x"), null);
 });
 
-test("the add command takes the text after it and nothing else", () => {
-  assert.deepEqual(parseDesignerCommand("/add-orch"), {
-    ok: true,
-    command: { action: "add", text: "" },
-  });
+test("a command takes the text after it and nothing else", () => {
+  assert.deepEqual(parseDesignerCommand("/add-orch"), { action: "add", text: "" });
   assert.deepEqual(parseDesignerCommand("  /add-orch  a coder and a reviewer  "), {
-    ok: true,
-    command: { action: "add", text: "a coder and a reviewer" },
+    action: "add",
+    text: "a coder and a reviewer",
   });
-});
-
-test("the edit command needs a valid id and keeps the rest as text", () => {
+  assert.deepEqual(parseDesignerCommand("/edit-orch"), { action: "edit", text: "" });
   assert.deepEqual(parseDesignerCommand("/edit-orch quick-fix change the model"), {
-    ok: true,
-    command: { action: "edit", id: "quick-fix", text: "change the model" },
-  });
-  assert.deepEqual(parseDesignerCommand("/edit-orch"), { ok: false, reason: "no id" });
-  assert.deepEqual(parseDesignerCommand("/edit-orch Quick_Fix text"), {
-    ok: false,
-    reason: "bad id",
+    action: "edit",
+    text: "quick-fix change the model",
   });
 });
 
@@ -65,8 +55,7 @@ test("every other slash command is left alone", () => {
 test("a designer call round-trips for add and for edit", () => {
   const add = buildDesignerCall({
     command: { action: "add", text: "a coder and a reviewer" },
-    name: "",
-    revision: 0,
+    target: null,
     thread: "thread-1",
     library: "2026-12-15T09:00:00.000Z",
     models,
@@ -85,9 +74,8 @@ test("a designer call round-trips for add and for edit", () => {
   });
 
   const edit = buildDesignerCall({
-    command: { action: "edit", id: "quick-fix", text: "" },
-    name: "Quick fix",
-    revision: 4,
+    command: { action: "edit", text: "" },
+    target: { id: "quick-fix", name: "Quick fix", revision: 4 },
     thread: "thread-2",
     library: "2026-12-15T09:00:00.000Z",
     models,
@@ -106,8 +94,7 @@ test("only ready models are listed, at most forty", () => {
   assert.deepEqual(modelChoices(["no-slash", ...many]).length, 40);
   const call = buildDesignerCall({
     command: { action: "add", text: "" },
-    name: "",
-    revision: 0,
+    target: null,
     thread: "t",
     library: "l",
     models: many,
@@ -117,8 +104,7 @@ test("only ready models are listed, at most forty", () => {
   assert.equal(parsed.ok && parsed.call.models.length, 40);
   const empty = buildDesignerCall({
     command: { action: "add", text: "" },
-    name: "",
-    revision: 0,
+    target: null,
     thread: "t",
     library: "l",
     models: [],
@@ -142,8 +128,7 @@ test("only ready models are listed, at most forty", () => {
 test("a damaged call is refused rather than half-read", () => {
   const call = buildDesignerCall({
     command: { action: "add", text: "x" },
-    name: "",
-    revision: 0,
+    target: null,
     thread: "t",
     library: "l",
     models,
@@ -156,13 +141,10 @@ test("a damaged call is refused rather than half-read", () => {
 
 test("a designer command never starts a run, even with Orchestra on", () => {
   for (const prompt of ["/add-orch a coder", "/edit-orch quick-fix change it"])
-    assert.equal(
-      shouldStart({ enabled: true, routeKind: "draft", latestUserMessageAt: null, prompt }),
-      false,
-    );
+    assert.equal(shouldStart({ enabled: true, live: false, prompt }), false);
 });
 
-const known = new Map([["quick-fix", { name: "Quick fix", revision: 4 }]]);
+const known = new Map([["quick-fix", { id: "quick-fix", name: "Quick fix", revision: 4 }]]);
 
 function send(prompt: string) {
   return designerSend(prompt, {
@@ -180,27 +162,31 @@ test("a normal prompt is left to the composer", () => {
 });
 
 test("a designer command becomes a call the agent can read back", () => {
-  const add = send("/add-orch a coder and a reviewer");
-  assert.equal(add?.action, "send");
-  const parsedAdd = parseDesignerCall(add?.text ?? "");
+  const parsedAdd = parseDesignerCall(send("/add-orch a coder and a reviewer") ?? "");
   assert.equal(parsedAdd.ok && parsedAdd.call.action, "add");
   assert.equal(parsedAdd.ok && parsedAdd.call.id, null);
 
-  const edit = send("/edit-orch quick-fix use a cheaper reviewer");
-  assert.equal(edit?.action, "send");
-  const parsedEdit = parseDesignerCall(edit?.text ?? "");
+  const edit = send("/edit-orch quick-fix use a cheaper reviewer") ?? "";
+  assert.match(edit, /^🎼 Orchestra designer · Edit "Quick fix"\nuse a cheaper reviewer\n/);
+  const parsedEdit = parseDesignerCall(edit);
   assert.equal(parsedEdit.ok && parsedEdit.call.id, "quick-fix");
   assert.equal(parsedEdit.ok && parsedEdit.call.revision, 4);
 });
 
-test("an id that names nothing cancels with one fixed sentence", () => {
-  const sentence = "No orchestration with that id. Pick one from the list.";
-  assert.deepEqual(send("/edit-orch missing-thing change it"), {
-    action: "cancel",
-    text: sentence,
-  });
-  assert.deepEqual(send("/edit-orch Bad_Id change it"), { action: "cancel", text: sentence });
-  assert.deepEqual(send("/edit-orch"), { action: "cancel", text: sentence });
+test("an edit that names no known orchestration asks the designer to list them", () => {
+  const bare = send("/edit-orch") ?? "";
+  assert.match(bare, /^🎼 Orchestra designer · Edit an orchestration\nNo description yet\.\n/);
+  const parsedBare = parseDesignerCall(bare);
+  assert.deepEqual(
+    parsedBare.ok && [parsedBare.call.action, parsedBare.call.id, parsedBare.call.revision],
+    ["edit", null, null],
+  );
+  for (const prompt of ["/edit-orch missing-thing change it", "/edit-orch Change the reviewer"]) {
+    const call = send(prompt) ?? "";
+    const parsed = parseDesignerCall(call);
+    assert.equal(parsed.ok && parsed.call.id, null, prompt);
+    assert.equal(call.split("\n")[1], prompt.slice("/edit-orch ".length), "the whole text is kept");
+  }
 });
 
 function context(prompt: string, overrides: Partial<SendContext> = {}) {
@@ -214,8 +200,7 @@ function context(prompt: string, overrides: Partial<SendContext> = {}) {
     },
     environmentId: "env-1",
     activeThreadId: "thread-1",
-    activeThread: null,
-    routeKind: "draft",
+    live: false,
     draftId: "draft-1",
     gitCwd: null,
     snapshot: {
@@ -277,32 +262,12 @@ test("a normal prompt still goes through the run rule when the designer declines
   assert.match(plain.replaced[0] ?? "", /^🎼 Orchestra · Quick fix$/m);
 });
 
-test("a refused designer command cancels and keeps what the person typed", () => {
-  const refused = context("/edit-orch missing change it", {
-    designer: (prompt) =>
-      designerSend(prompt, {
-        orchestration: () => null,
-        thread: "thread-1",
-        library: "l",
-        models,
-        entry: "designer.md",
-      }),
-  });
-  assert.equal(orchestraBeforeSend(refused.base), "cancel");
-  assert.deepEqual(refused.replaced, []);
-  assert.equal(refused.stored.length, 0);
-});
-
 test("a command followed by a new line still counts, and a marker line in the text cannot split the call", () => {
   assert.deepEqual(parseDesignerCommand("/add-orch\na coder\nand a reviewer"), {
-    ok: true,
-    command: { action: "add", text: "a coder\nand a reviewer" },
+    action: "add",
+    text: "a coder\nand a reviewer",
   });
-  assert.deepEqual(parseDesignerCommand("/edit-orch quick-fix\nuse opus"), {
-    ok: true,
-    command: { action: "edit", id: "quick-fix", text: "use opus" },
-  });
-  const sent = send("/add-orch first part\n---\nsecond part");
-  assert.equal(sent?.action, "send");
-  assert.equal(parseDesignerCall(sent?.text ?? "").ok, true);
+  const edit = parseDesignerCall(send("/edit-orch quick-fix\nuse opus") ?? "");
+  assert.equal(edit.ok && edit.call.id, "quick-fix");
+  assert.equal(parseDesignerCall(send("/add-orch first part\n---\nsecond part") ?? "").ok, true);
 });

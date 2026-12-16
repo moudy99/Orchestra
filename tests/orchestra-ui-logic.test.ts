@@ -109,18 +109,14 @@ test("newTicket uses the documented form", () => {
   assert.equal(ticket, "orchestra-20260304-0506-8888");
 });
 
-test("shouldStart is true only for a first, plain, enabled send", () => {
-  const base = { enabled: true, routeKind: "draft", latestUserMessageAt: null, prompt: "Do it." };
+test("a plain message starts a run when Orchestra is on and no run is live in the thread", () => {
+  const base = { enabled: true, live: false, prompt: "Do it." };
   assert.equal(shouldStart(base), true);
   assert.equal(shouldStart({ ...base, enabled: false }), false);
-  assert.equal(
-    shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: "2026-01-01T00:00:00Z" }),
-    false,
-  );
+  assert.equal(shouldStart({ ...base, live: true }), false);
   assert.equal(shouldStart({ ...base, prompt: "   " }), false);
   assert.equal(shouldStart({ ...base, prompt: "/orchestra status" }), false);
   assert.equal(shouldStart({ ...base, prompt: call() }), false);
-  assert.equal(shouldStart({ ...base, routeKind: "thread", latestUserMessageAt: null }), true);
 });
 
 test("snapshotSchema accepts a good snapshot and rejects bad ones", () => {

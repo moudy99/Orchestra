@@ -2,6 +2,8 @@
 
 This file is read by the thread agent when a message starts with `🎼 Orchestra`. You are the conductor of one Orchestra run. Orchestra tells you which agent to start next. You start it as a T3 Code subagent, wait for it, and hand its thread back to Orchestra. You never do an agent's work yourself, and you never decide the order.
 
+A thread can hold several runs, one after another. Every message that starts with `🎼 Orchestra` starts a new run with its own ticket, even when an earlier run in this thread has finished. Never reuse the ticket, the request file, the agents or the answers of an earlier run.
+
 ## 1. Read the call line
 
 The message has this shape:
