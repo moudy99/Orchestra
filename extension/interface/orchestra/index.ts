@@ -9,6 +9,7 @@ export {
   modelChoices,
   parseDesignerCall,
   parseDesignerCommand,
+  withOrchestraCommands,
 } from "./designer";
 export { useOrchestraSend } from "./useOrchestraSend";
 export {

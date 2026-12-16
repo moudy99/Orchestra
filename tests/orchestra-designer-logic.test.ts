@@ -6,6 +6,7 @@ import {
   modelChoices,
   parseDesignerCall,
   parseDesignerCommand,
+  withOrchestraCommands,
 } from "../extension/interface/orchestra/designer.ts";
 import {
   orchestraBeforeSend,
@@ -14,6 +15,24 @@ import {
 } from "../extension/interface/orchestra/logic.ts";
 
 const models = ["codex/gpt-6.3", "claude/sonnet-5.5", "claude/opus-5.5"];
+
+test("the slash menu lists both designer commands first, once, and keeps the provider's own", () => {
+  const provider = [{ name: "compact", description: "Compact" }, { name: "edit-orch" }];
+  const all = withOrchestraCommands(provider);
+  assert.deepEqual(
+    all.map((command) => command.name),
+    ["add-orch", "compact", "edit-orch"],
+  );
+  assert.equal(all[2], provider[1]);
+  assert.equal(withOrchestraCommands(provider), all);
+  const none: readonly { name: string }[] = [];
+  assert.deepEqual(
+    withOrchestraCommands(none).map((command) => command.name),
+    ["add-orch", "edit-orch"],
+  );
+  for (const command of withOrchestraCommands(none))
+    assert.deepEqual(parseDesignerCommand("/" + command.name + " quick-fix x")?.ok, true);
+});
 
 test("the add command takes the text after it and nothing else", () => {
   assert.deepEqual(parseDesignerCommand("/add-orch"), {

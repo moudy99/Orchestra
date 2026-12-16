@@ -8,6 +8,7 @@ const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
 const composerHooks = "const primaryEnvironmentId = usePrimaryEnvironmentId();";
 const beforeSend = "const submission = submitComposerDraft({";
+const slashCommands = "selectedProviderSlashCommands,";
 const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
 
@@ -16,7 +17,8 @@ export const patches = [
     id: "P1",
     file: composer,
     anchor: composerImport,
-    insert: 'import { OrchestraSwitch, useOrchestraSend } from "../orchestra";',
+    insert:
+      'import { OrchestraSwitch, useOrchestraSend, withOrchestraCommands } from "../orchestra";',
     before: false,
   },
   {
@@ -42,6 +44,14 @@ export const patches = [
     insert:
       'if (orchestraSend({ promptRef, applyPromptReplacementStable, routeKind, activeThread, runtimeMode }) === "cancel") { event?.preventDefault(); return false; }',
     before: true,
+  },
+  {
+    id: "P11",
+    file: composer,
+    anchor: slashCommands,
+    insert: "selectedProviderSlashCommands: withOrchestraCommands(selectedProviderSlashCommands),",
+    before: false,
+    replace: true,
   },
   {
     id: "P7a",

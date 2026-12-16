@@ -30,3 +30,11 @@ function submitComposer(event: FormEvent) {
   });
   return submission;
 }
+// Trimmed from ChatComposer.tsx v0.1.16: the anchor patch P11 replaces.
+function menuItems() {
+  return useComposerMenuItems({
+    composerTrigger,
+    selectedProviderSlashCommands,
+    showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
+  });
+}
