@@ -7,7 +7,7 @@ This file is read by the thread agent when a message starts with `🎼 Orchestra
 The message has this shape:
 
 ```
-🎼 Orchestra designer · New orchestration          (or: Edit "<name>")
+🎼 Orchestra designer · New orchestration          (or: Edit "<name>", or: Edit an orchestration)
 <what the user asked for, possibly "No description yet.">
 ---
 orchestra-design v1 · action add|edit[ · orchestration <id>@<revision>] · thread <threadId or new> · library <token>
@@ -15,19 +15,22 @@ Available models: <instance/model>, ...   (or: none reported)
 Before anything else, read and follow <this file>
 ```
 
-Parse the `orchestra-design v1` line exactly. If it is missing, appears twice, or an edit has no `orchestration <id>@<revision>`, reply with exactly `This Orchestra designer call is damaged. Send the command again.` and stop.
+Parse the `orchestra-design v1` line exactly. If it is missing or appears twice, reply with exactly `This Orchestra designer call is damaged. Send the command again.` and stop. An edit without `orchestration <id>@<revision>` is not damaged: the user has not said which orchestration to edit, and section 2 tells you how to find out.
 
 `orchestra-lib.cmd` is in the folder that holds this file. Call it as `& "<folder>\orchestra-lib.cmd" <command>` in PowerShell or `"<folder>/orchestra-lib.cmd" <command>` in Git Bash. Every command prints JSON.
 
 ## 2. Start from a working document
 
-- For an edit, run `show <id> --revision <revision>`. Its `document` is your starting point, and `summary` is the readable version to talk about.
+- For an edit that names its orchestration, run `show <id> --revision <revision>`. Its `document` is your starting point, and `summary` is the readable version to talk about.
+- For an edit that names none, run `list`. The orchestrations the user can edit are the ones that are not `starter`, not `archived` and not `damaged`. Show them to the user and ask which one to edit with your normal question tool, one option for each, labelled with its name and described by its id. If you have no question tool, list them in a plain message, end your turn and read the reply. Never choose for the user. Skip the question only when the text of the call names exactly one of them by its name or id, and then say which one you took. When there is none to edit, say so and offer to design a new orchestration instead. After the choice, run `show <id>`: use its `document`, and use the `revision` it prints as the parent revision in section 6.
 - For a new orchestration, run `list`, then `show full-team`, and start from its `document`. Change it to fit what the user wants.
 - `full-team` is the protected starter and cannot be edited. When the user asks to edit it, say so and offer a new orchestration based on it.
 
 ## 3. Interview
 
-Ask short questions, a few at a time, until you know:
+Lead the user through the design, one step at a time, in this order. Before each step say in one short line which step it is and how many there are. Ask with your normal question tool whenever the answer is a choice, offering the likely answers and letting the user write their own. If you have no question tool, ask in a plain message and end your turn. Skip a step only when the text of the call or an earlier answer already settles it, and say what you took from it. When the text is `No description yet.`, nothing is settled: start at the first step. For an edit, first ask what to change when the text does not say, then go only through the steps the change touches.
+
+You are done when you know:
 
 1. What the orchestration is for, and its name (1 to 200 characters).
 2. The agents: role, person name, what each one does, and its model. Offer only models from `Available models`. When none are reported, keep the models from the starting document.

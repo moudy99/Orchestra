@@ -82,7 +82,7 @@ function useSwitchState(ctx: SwitchContext) {
     choose,
     changeModel,
     missing: library.snapshot !== null && chosenId !== null && chosen === null,
-    locked: thread?.startedAt !== undefined,
+    locked: activityOf(run) !== null,
     working: workingRoles(run),
     options: (library.snapshot?.orchestrations ?? []).filter(
       (item) => !item.archived && !item.damaged,
@@ -138,7 +138,7 @@ function SwitchPanel(props: {
   const view = read !== null && read.orchestration === state.chosen?.id ? read : null;
   return (
     <div className="flex flex-col gap-3 py-1">
-      <SwitchHeader enabled={state.enabled} onChange={state.setEnabled} />
+      <SwitchHeader enabled={state.enabled} live={state.locked} onChange={state.setEnabled} />
       <SwitchWarnings error={state.library.error} missing={state.missing} />
       {state.run === null ? null : (
         <RunCard
@@ -222,7 +222,16 @@ function SectionLabel(props: { children: string }) {
   );
 }
 
-function SwitchHeader(props: { enabled: boolean; onChange: (value: boolean) => void }) {
+function headerWords(enabled: boolean, live: boolean) {
+  if (!enabled) return "Off · messages go to this thread's agent";
+  return live ? "A run is in progress in this thread" : "Your next message starts a team run";
+}
+
+function SwitchHeader(props: {
+  enabled: boolean;
+  live: boolean;
+  onChange: (value: boolean) => void;
+}) {
   return (
     <div className="flex items-center gap-3 px-1">
       <span
@@ -239,13 +248,11 @@ function SwitchHeader(props: { enabled: boolean; onChange: (value: boolean) => v
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <PopoverTitle className="text-sm font-semibold">Orchestra</PopoverTitle>
         <span className="text-xs text-muted-foreground">
-          {props.enabled
-            ? "Your first message starts a team run"
-            : "Off · messages go to this thread's agent"}
+          {headerWords(props.enabled, props.live)}
         </span>
       </div>
       <Switch
-        aria-label="Use Orchestra for new threads"
+        aria-label="Use Orchestra in this thread"
         checked={props.enabled}
         onCheckedChange={(value: boolean) => props.onChange(value)}
       />

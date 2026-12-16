@@ -335,15 +335,8 @@ export type ThreadEntry = Readonly<{
   models?: Readonly<Record<string, Model>>;
 }>;
 
-export function shouldStart(input: {
-  enabled: boolean;
-  routeKind: string;
-  latestUserMessageAt: string | null;
-  prompt: string;
-}) {
-  if (!input.enabled) return false;
-  const first = input.routeKind === "draft" || input.latestUserMessageAt === null;
-  if (!first) return false;
+export function shouldStart(input: { enabled: boolean; live: boolean; prompt: string }) {
+  if (!input.enabled || input.live) return false;
   const prompt = input.prompt.trim();
   if (prompt.length === 0) return false;
   if (prompt.startsWith("/")) return false;
@@ -352,12 +345,11 @@ export function shouldStart(input: {
 
 export type SendContext = Readonly<{
   enabled: boolean;
+  live: boolean;
   promptRef: { current: string };
   applyPromptReplacementStable: (start: number, end: number, text: string) => void;
   environmentId: string;
   activeThreadId: string | null;
-  activeThread: { readonly latestUserMessageAt: string | null } | null | undefined;
-  routeKind: string;
   runtimeMode?: string | undefined;
   draftId: string | null;
   gitCwd: string | null;
@@ -368,25 +360,17 @@ export type SendContext = Readonly<{
   now: Date;
   random: () => number;
   store: (entry: ThreadEntry) => void;
-  /** The designer rule, when the composer has the live model list to build a designer call. */
-  designer?: (prompt: string) => Readonly<{ action: "send" | "cancel"; text: string }> | null;
+  designer?: (prompt: string) => string | null;
 }>;
 
 export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
   const prompt = context.promptRef.current;
-  const designer = context.designer?.(prompt);
-  if (designer?.action === "cancel") return "cancel";
-  if (designer) {
-    context.applyPromptReplacementStable(0, prompt.length, designer.text);
+  const designer = context.designer?.(prompt) ?? null;
+  if (designer !== null) {
+    context.applyPromptReplacementStable(0, prompt.length, designer);
     return "send";
   }
-  const start = shouldStart({
-    enabled: context.enabled,
-    routeKind: context.routeKind,
-    latestUserMessageAt: context.activeThread?.latestUserMessageAt ?? null,
-    prompt,
-  });
-  if (!start) return "send";
+  if (!shouldStart({ enabled: context.enabled, live: context.live, prompt })) return "send";
   const id = context.threadEntry?.orchestration ?? context.defaultId;
   const orchestration = findOrchestration(context.snapshot, id);
   if (!orchestration || orchestration.damaged || orchestration.archived) return "cancel";
