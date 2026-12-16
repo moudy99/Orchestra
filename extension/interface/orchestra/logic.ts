@@ -508,6 +508,15 @@ export function agentLabel(agent: SnapshotAgent) {
   return agent.nickname ? agent.nickname + " (" + agent.name + ")" : agent.name;
 }
 
+export function initials(name: string) {
+  const person = name.replace(/\s*\(.*$/, "") || name;
+  const parts = person.split(/\s+/).filter(Boolean);
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 export function cleanNickname(text: string) {
   return text
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")

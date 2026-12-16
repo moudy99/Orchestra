@@ -78,6 +78,13 @@ test("the interface build, the readiness check and the designer call agree on co
   assert.ok(send.includes('orchestraEntry.replace(/conduct\\.md$/, "designer.md")'));
 });
 
+test("the designer is told to name every agent with its role", () => {
+  const designer = readFileSync("extension/designer.md", "utf8");
+  assert.ok(designer.includes("`<person name> (<role title>)`"));
+  assert.ok(designer.includes("Never write a person name alone."));
+  assert.ok(designer.includes("No two agents share a name"));
+});
+
 test("no payload entry is listed twice", () => {
   const paths = Object.values(sources);
   assert.equal(new Set(paths).size, paths.length);
