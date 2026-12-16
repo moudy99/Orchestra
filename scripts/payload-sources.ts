@@ -37,6 +37,7 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/OrchestraDefinitions.tsx":
     "extension/interface/orchestra/OrchestraDefinitions.tsx",
   "interface/orchestra/OrchestraFlow.tsx": "extension/interface/orchestra/OrchestraFlow.tsx",
+  "interface/orchestra/OrchestraHowTo.tsx": "extension/interface/orchestra/OrchestraHowTo.tsx",
   "interface/orchestra/OrchestraRuns.tsx": "extension/interface/orchestra/OrchestraRuns.tsx",
   "interface/orchestra/OrchestraWindow.tsx": "extension/interface/orchestra/OrchestraWindow.tsx",
   "interface/orchestra/OrchestraCallDivider.tsx":
@@ -47,6 +48,7 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/OrchestraSwitch.tsx": "extension/interface/orchestra/OrchestraSwitch.tsx",
   "interface/orchestra/designer.ts": "extension/interface/orchestra/designer.ts",
   "interface/orchestra/entry.ts": "extension/interface/orchestra/entry.ts",
+  "interface/orchestra/howto.ts": "extension/interface/orchestra/howto.ts",
   "interface/orchestra/index.ts": "extension/interface/orchestra/index.ts",
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
   "interface/orchestra/runs.ts": "extension/interface/orchestra/runs.ts",
