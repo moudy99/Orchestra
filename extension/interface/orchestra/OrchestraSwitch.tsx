@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ShieldCheckIcon, UsersIcon, WorkflowIcon } from "lucide-react";
+import { MessageSquareIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
 import { composerFloatingLayerProps } from "~/components/chat/composerEventScope";
@@ -22,13 +22,16 @@ import {
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
+import { ModelBadge } from "./ModelBadge";
+import { RouteStrip, RunCard } from "./OrchestraMenuRun";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
-import { activityOf, runWords, threadRun, workingRoles, type Activity } from "./runs";
+import { activityOf, threadRun, workingRoles, type Activity, type RunView } from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
   useRunIndex,
+  useRunView,
   useThreadOrchestration,
 } from "./state";
 
@@ -36,6 +39,7 @@ export type SwitchContext = Readonly<{
   environmentId: EnvironmentId;
   activeThreadId: string | null;
   draftId: string | null;
+  conductor?: Model | null;
 }>;
 
 function withModel(
@@ -105,12 +109,7 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
           className="w-[26rem] max-w-[calc(100vw-2rem)]"
           {...composerFloatingLayerProps}
         >
-          <div className="flex flex-col gap-3 py-1">
-            <SwitchHeader enabled={state.enabled} onChange={state.setEnabled} />
-            <SwitchWarnings error={state.library.error} missing={state.missing} />
-            <SwitchBody state={state} environmentId={props.ctx.environmentId} />
-            <SwitchFooter words={runWords(state.run)} onShow={show} />
-          </div>
+          <SwitchPanel state={state} ctx={props.ctx} onShow={show} />
         </PopoverPopup>
       </Popover>
       <OrchestraWindow
@@ -127,36 +126,90 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
   );
 }
 
-function SwitchBody(props: {
-  state: ReturnType<typeof useSwitchState>;
-  environmentId: EnvironmentId;
+type SwitchState = ReturnType<typeof useSwitchState>;
+
+function SwitchPanel(props: {
+  state: SwitchState;
+  ctx: SwitchContext;
+  onShow: (tab: WindowTab) => void;
 }) {
-  const { state } = props;
+  const { state, ctx } = props;
+  const read = useRunView(state.run?.ticket ?? null, 4000);
+  const view = read !== null && read.orchestration === state.chosen?.id ? read : null;
+  return (
+    <div className="flex flex-col gap-3 py-1">
+      <SwitchHeader enabled={state.enabled} onChange={state.setEnabled} />
+      <SwitchWarnings error={state.library.error} missing={state.missing} />
+      {state.run === null ? null : (
+        <RunCard
+          environmentId={ctx.environmentId}
+          run={state.run}
+          view={read}
+          onOpen={() => props.onShow("runs")}
+        />
+      )}
+      <SwitchBody state={state} ctx={ctx} view={view} />
+      <SwitchFooter onShow={props.onShow} />
+    </div>
+  );
+}
+
+function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunView | null }) {
+  const { state, ctx } = props;
   const editable = !state.locked && state.chosen !== null;
   const shownModels = state.thread?.models;
   return (
     <div className={cn("flex flex-col gap-3 transition-opacity", !state.enabled && "opacity-60")}>
-      <OrchestrationSelect
-        options={state.options}
-        value={state.chosen?.id ?? ""}
-        locked={state.locked}
-        onChange={state.choose}
-      />
+      <section className="flex flex-col gap-2">
+        <OrchestrationSelect
+          options={state.options}
+          value={state.chosen?.id ?? ""}
+          locked={state.locked}
+          onChange={state.choose}
+        />
+        <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
+      </section>
       <section className="flex flex-col gap-1">
         <SectionLabel>
-          {state.locked ? "Agents in this run" : "Agents · pick a model for this thread"}
+          {state.locked ? "Team in this run" : "Team · pick a model for each agent"}
         </SectionLabel>
-        <div className="max-h-72 overflow-y-auto rounded-lg border bg-muted/30 p-1">
-          <AgentLineup
-            environmentId={props.environmentId}
-            agents={state.chosen?.agents ?? []}
-            current={state.working}
-            {...(shownModels ? { chosen: shownModels } : {})}
-            {...(editable ? { onModelChange: state.changeModel } : {})}
-          />
+        <div className="rounded-lg border bg-muted/30">
+          <ConductorRow environmentId={ctx.environmentId} model={ctx.conductor ?? null} />
+          <div className="max-h-60 overflow-y-auto p-1">
+            <AgentLineup
+              environmentId={ctx.environmentId}
+              agents={state.chosen?.agents ?? []}
+              current={state.working}
+              {...(shownModels ? { chosen: shownModels } : {})}
+              {...(editable ? { onModelChange: state.changeModel } : {})}
+            />
+          </div>
         </div>
       </section>
-      <ApprovalNote />
+    </div>
+  );
+}
+
+function ConductorRow(props: { environmentId: EnvironmentId; model: Model | null }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b px-3 py-2">
+      <span
+        aria-hidden
+        className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground"
+      >
+        <MessageSquareIcon className="size-3" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-xs font-medium">This thread</span>
+        <span className="truncate text-[11px] text-muted-foreground">
+          conducts the run on the composer's model
+        </span>
+      </span>
+      {props.model === null ? null : (
+        <span className="flex min-w-0 shrink-0 justify-end">
+          <ModelBadge environmentId={props.environmentId} model={props.model} />
+        </span>
+      )}
     </div>
   );
 }
@@ -232,27 +285,17 @@ function OrchestrationSelect(props: {
   );
 }
 
-function ApprovalNote() {
+function SwitchFooter(props: { onShow: (tab: WindowTab) => void }) {
   return (
-    <p className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-      <ShieldCheckIcon className="size-3.5 shrink-0" />
-      You are asked only when the analyst has open questions
-    </p>
-  );
-}
-
-function SwitchFooter(props: { words: string; onShow: (tab: WindowTab) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-2 border-t px-1 pt-3">
-      <span aria-live="polite" className="truncate text-xs text-muted-foreground">
-        {props.words}
+    <div className="flex items-center justify-between gap-3 border-t px-1 pt-3">
+      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+        <ShieldCheckIcon aria-hidden className="size-3.5 shrink-0" />
+        You are asked only about open questions
       </span>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="xs" variant="outline" onClick={() => props.onShow("runs")}>
-          <WorkflowIcon />
-          Open Orchestra
-        </Button>
-      </div>
+      <Button size="xs" variant="outline" className="shrink-0" onClick={() => props.onShow("runs")}>
+        <WorkflowIcon />
+        Open Orchestra
+      </Button>
     </div>
   );
 }

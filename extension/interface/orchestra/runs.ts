@@ -19,6 +19,7 @@ export type RunStep = Readonly<{
   startedAt: number;
   endedAt?: number;
   role?: string;
+  node?: string;
   model?: Model;
   thread?: string;
   note?: string;
@@ -155,4 +156,53 @@ export function usedModels(steps: readonly RunStep[]): Readonly<Record<string, M
   for (const item of steps)
     if (item.role !== undefined && item.model !== undefined) models[item.role] = item.model;
   return models;
+}
+
+export type RouteMark = "done" | "running" | "waiting" | "failed" | "passed" | "ahead";
+
+function stepNode(step: RunStep, nodes: readonly string[]) {
+  if (step.node !== undefined) return step.node;
+  return nodes
+    .filter((node) => step.step.startsWith("n-" + node + "-"))
+    .toSorted((left, right) => right.length - left.length)[0];
+}
+
+function markOf(states: readonly string[]): RouteMark {
+  if (states.includes("running")) return "running";
+  if (states.includes("waiting")) return "waiting";
+  const last = states.at(-1);
+  return last === "failed" || last === "stopped" ? "failed" : "done";
+}
+
+export function routeMarks(nodes: readonly string[], view: RunView): RouteMark[] {
+  const seen = new Map<string, string[]>();
+  let reached = -1;
+  for (const step of view.steps) {
+    const node = stepNode(step, nodes);
+    const index = node === undefined ? -1 : nodes.indexOf(node);
+    if (node === undefined || index < 0) continue;
+    seen.set(node, [...(seen.get(node) ?? []), step.state]);
+    reached = index;
+  }
+  const finished = view.state === "completed";
+  return nodes.map((node, index) => {
+    if (!finished && index > reached) return "ahead";
+    const states = seen.get(node);
+    return states === undefined ? "passed" : markOf(states);
+  });
+}
+
+function stepTask(title: string) {
+  return title.split(" · ").slice(1).join(" · ") || title;
+}
+
+export function runDetail(view: RunView | null) {
+  if (view === null) return "";
+  if (view.state === "stopped") return view.reason ?? "The run stopped.";
+  if (view.state === "completed") {
+    const agents = view.steps.filter((step) => step.kind === "agent").length;
+    return agents + (agents === 1 ? " agent step" : " agent steps");
+  }
+  const now = view.steps.filter((step) => step.state === view.state);
+  return now.map((step) => (step.kind === "ask" ? step.title : stepTask(step.title))).join(", ");
 }
