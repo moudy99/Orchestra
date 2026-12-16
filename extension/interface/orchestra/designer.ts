@@ -27,6 +27,28 @@ const callLine =
 const addCommand = /^\/add-orch(?:\s+([\s\S]*))?$/;
 const editCommand = /^\/edit-orch(?:\s+(\S+)(?:\s+([\s\S]*))?)?$/;
 
+export const designerCommands: readonly Readonly<{ name: string; description: string }>[] = [
+  { name: "add-orch", description: "Orchestra: design a new orchestration from your description" },
+  {
+    name: "edit-orch",
+    description: "Orchestra: change an orchestration, by its id and what to change",
+  },
+];
+
+const listed = new WeakMap<object, readonly unknown[]>();
+
+export function withOrchestraCommands<Command extends Readonly<{ name: string }>>(
+  commands: readonly Command[],
+): readonly Command[] {
+  const known = listed.get(commands);
+  if (known !== undefined) return known as readonly Command[];
+  const taken = new Set(commands.map((command) => command.name));
+  const added = designerCommands.filter((command) => !taken.has(command.name));
+  const all = [...(added as unknown as readonly Command[]), ...commands];
+  listed.set(commands, all);
+  return all;
+}
+
 export function parseDesignerCommand(prompt: string): DesignerParsed | null {
   const trimmed = prompt.trim();
   const add = addCommand.exec(trimmed);

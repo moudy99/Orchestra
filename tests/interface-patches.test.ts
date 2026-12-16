@@ -61,7 +61,10 @@ test("the patched fixture differs from the unpatched one only by the inserts", (
   }
   const strip = (text: string) => {
     let out = text;
-    for (const patch of inComposer) out = out.split(patch.insert + "\n").join("");
+    for (const patch of inComposer)
+      out = patch.replace
+        ? out.split(patch.insert).join(patch.anchor)
+        : out.split(patch.insert + "\n").join("");
     return out;
   };
   assert.equal(strip(after), strip(before));
