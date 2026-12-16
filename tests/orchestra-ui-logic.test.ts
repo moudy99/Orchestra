@@ -456,12 +456,38 @@ test("a correction round puts the later steps ahead again, and a finished run ma
   assert.deepEqual(routeMarks(["test", "test-2"], longer), ["passed", "waiting"]);
 });
 
+test("a failed step stays failed after its pause question, until a retry passes", () => {
+  const failed = stepOf("n-implement-1", "failed", { node: "implement", role: "implementer" });
+  const paused = stepOf("n-implement-1-paused", "waiting", { kind: "ask" });
+  const answered = { ...paused, state: "answered" };
+  const retry = stepOf("n-implement-1-try2", "done", { node: "implement", role: "implementer" });
+  const marks = (state: RunView["state"], steps: readonly RunStep[]) =>
+    routeMarks(route, viewOf(state, steps))[2];
+  assert.equal(marks("waiting", [failed, paused]), "waiting");
+  assert.equal(marks("stopped", [failed, answered]), "failed");
+  assert.equal(marks("running", [failed, answered, retry]), "done");
+  const testers = viewOf("stopped", [
+    stepOf("n-test-1-a", "done", { node: "test", role: "functional" }),
+    stepOf("n-test-1-b", "failed", { node: "test", role: "ux" }),
+    stepOf("n-test-1-c", "done", { node: "test", role: "regression" }),
+    stepOf("n-test-1-paused", "answered", { kind: "ask" }),
+  ]);
+  assert.deepEqual(routeMarks(["test", "report"], testers), ["failed", "ahead"]);
+  const second = viewOf("waiting", [stepOf("n-review-2-paused", "waiting", { kind: "ask" })]);
+  assert.deepEqual(routeMarks(["review", "review-2"], second), ["waiting", "ahead"]);
+});
+
 test("the run card says what happens now under the run's state", () => {
   const working = viewOf("running", [
     stepOf("n-interview-1", "done"),
     stepOf("n-implement-1", "running", { title: "Sam · implement" }),
   ]);
   assert.equal(runDetail(working), "implement");
+  const three = viewOf("running", [
+    stepOf("n-test-1-a", "running", { title: "Omar · test" }),
+    stepOf("n-test-1-b", "running", { title: "Lina · test" }),
+  ]);
+  assert.equal(runDetail(three), "test");
   const asked = viewOf("waiting", [
     stepOf("n-confirm-1-ab", "waiting", { kind: "ask", title: "Which name?" }),
   ]);
