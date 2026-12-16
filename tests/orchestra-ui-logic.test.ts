@@ -21,6 +21,7 @@ import {
 import {
   agentLabel,
   buildCall,
+  initials,
   renamed,
   findOrchestration,
   flowOf,
@@ -286,6 +287,10 @@ test("agents carry a person's name beside their role, starter defaults and edits
   assert.equal(agentLabel(edited!.orchestrations[0]!.agents[1]!), "Planner");
   assert.equal(renamed({}, "x", "y", "z".repeat(90)).x?.y?.length, 40);
   assert.equal(withNames(null, {}), null);
+  assert.equal(initials("Moudy (SWE, Planner)"), "M");
+  assert.equal(initials("Ada Lovelace(Planner)"), "AL");
+  assert.equal(initials("Requirements Analyst"), "RA");
+  assert.equal(initials("(odd)"), "(");
   const odd = snapshotSchema({
     schema: 1,
     orchestrations: [
