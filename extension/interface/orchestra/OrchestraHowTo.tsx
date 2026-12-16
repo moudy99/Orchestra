@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { CheckIcon, CopyIcon, UsersIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { AgentLineup } from "./AgentLineup";
 import {
@@ -109,7 +109,10 @@ function EditExample(props: { environmentId: EnvironmentId }) {
       <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
         {editChanges.map((change) => (
           <li key={change} className="flex gap-2">
-            <CheckIcon aria-hidden className="mt-0.5 size-3 shrink-0 text-emerald-600" />
+            <CheckIcon
+              aria-hidden
+              className="mt-0.5 size-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
             {change}
           </li>
         ))}
@@ -134,33 +137,38 @@ function Example(props: { title: string; lead: string; prompt: string; children:
   return (
     <section className="flex flex-col gap-3">
       <span className="flex flex-col gap-0.5">
-        <span className="text-sm font-semibold">{props.title}</span>
+        <h3 className="text-sm font-semibold">{props.title}</h3>
         <span className="text-xs text-muted-foreground">{props.lead}</span>
       </span>
-      <CopyBlock text={props.prompt} />
+      <CopyBlock text={props.prompt} label={"Copy the example: " + props.title} />
       {props.children}
     </section>
   );
 }
 
-function CopyBlock(props: { text: string }) {
+function CopyBlock(props: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () =>
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = () => {
+    if (!navigator.clipboard) return;
     void navigator.clipboard.writeText(props.text).then(
       () => {
         setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setCopied(false), 1600);
       },
       () => setCopied(false),
     );
+  };
   return (
     <div className="flex items-start gap-2 rounded-xl border bg-muted/40 p-3">
       <code className="min-w-0 flex-1 whitespace-pre-wrap text-xs leading-relaxed">
         {props.text}
       </code>
-      <Button size="xs" variant="outline" onClick={copy}>
+      <Button size="xs" variant="outline" aria-label={props.label} onClick={copy}>
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied ? "Copied" : "Copy"}
+        <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
       </Button>
     </div>
   );
@@ -175,10 +183,7 @@ function Result(props: {
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="text-xs font-medium text-muted-foreground">{props.caption}</figcaption>
-      <div
-        aria-label={"Example: " + props.name}
-        className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-xs"
-      >
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-xs">
         <span className="flex items-center gap-2">
           <span className="flex size-7 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
             <UsersIcon className="size-3.5" />
@@ -188,7 +193,7 @@ function Result(props: {
             Example
           </span>
         </span>
-        <RouteStrip route={exampleRoute} view={null} />
+        <RouteStrip route={exampleRoute} view={null} label={"Steps of the example " + props.name} />
         <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           Team
         </span>
