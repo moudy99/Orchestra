@@ -324,7 +324,8 @@ function AgentDetails(props: {
         >
           <NicknameField orchestrationId={props.orchestrationId} agent={agent} />
           <span className="text-xs text-muted-foreground">
-            {agent.name + " · " + (permissionWords[agent.permission] ?? agent.permission)}
+            {(agent.nickname ? agent.name + " · " : "") +
+              (permissionWords[agent.permission] ?? agent.permission)}
           </span>
           <AgentModelField
             environmentId={props.environmentId}

@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { cn } from "~/lib/utils";
 import { AgentModelPicker } from "./AgentModelPicker";
-import { agentLabel, type Model, type SnapshotAgent } from "./logic";
+import { agentLabel, initials, type Model, type SnapshotAgent } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 
 const words: Readonly<Record<string, string>> = {
@@ -9,14 +9,6 @@ const words: Readonly<Record<string, string>> = {
   "isolated-test": "tests",
   "read-only": "reads",
 };
-
-function initials(name: string) {
-  const parts = name.split(/\s+/).filter(Boolean);
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function AgentAvatar(props: { name: string; working?: boolean }) {
   return (
