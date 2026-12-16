@@ -46,6 +46,12 @@ test("every patch is applied once and a second run changes nothing", () => {
   const first = readFileSync(join(root, composer), "utf8");
   for (const patch of inComposer) assert.ok(first.includes(patch.insert), patch.id + " is missing");
   assert.equal(first.split('from "../orchestra"').length - 1, 1);
+  assert.match(first, /import \{[^}]*\bwithOrchestraCommands\b[^}]*\} from "\.\.\/orchestra";/);
+  assert.ok(
+    first.includes(
+      "selectedProviderSlashCommands: withOrchestraCommands(selectedProviderSlashCommands),",
+    ),
+  );
   applyPatches(root);
   assert.equal(readFileSync(join(root, composer), "utf8"), first);
 });
