@@ -205,7 +205,7 @@ function ConductorRow(props: { environmentId: EnvironmentId; model: Model | null
           conducts the run on the composer's model
         </span>
       </span>
-      {props.model === null ? null : (
+      {props.model === null || props.model.model === "" ? null : (
         <span className="flex min-w-0 shrink-0 justify-end">
           <ModelBadge environmentId={props.environmentId} model={props.model} />
         </span>

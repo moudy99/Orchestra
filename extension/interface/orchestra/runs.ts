@@ -160,35 +160,43 @@ export function usedModels(steps: readonly RunStep[]): Readonly<Record<string, M
 
 export type RouteMark = "done" | "running" | "waiting" | "failed" | "passed" | "ahead";
 
+function named(step: string, node: string) {
+  const prefix = "n-" + node + "-";
+  return step.startsWith(prefix) && /^\d+(-|$)/.test(step.slice(prefix.length));
+}
+
 function stepNode(step: RunStep, nodes: readonly string[]) {
   if (step.node !== undefined) return step.node;
   return nodes
-    .filter((node) => step.step.startsWith("n-" + node + "-"))
+    .filter((node) => named(step.step, node))
     .toSorted((left, right) => right.length - left.length)[0];
 }
 
-function markOf(states: readonly string[]): RouteMark {
+function markOf(steps: readonly RunStep[]): RouteMark {
+  const states = steps.map((step) => step.state);
   if (states.includes("running")) return "running";
   if (states.includes("waiting")) return "waiting";
-  const last = states.at(-1);
-  return last === "failed" || last === "stopped" ? "failed" : "done";
+  const latest = new Map<string, string>();
+  for (const step of steps) if (step.kind === "agent") latest.set(step.role ?? "", step.state);
+  const failed = [...latest.values()].some((state) => state === "failed" || state === "stopped");
+  return failed ? "failed" : "done";
 }
 
 export function routeMarks(nodes: readonly string[], view: RunView): RouteMark[] {
-  const seen = new Map<string, string[]>();
+  const seen = new Map<string, RunStep[]>();
   let reached = -1;
   for (const step of view.steps) {
     const node = stepNode(step, nodes);
     const index = node === undefined ? -1 : nodes.indexOf(node);
     if (node === undefined || index < 0) continue;
-    seen.set(node, [...(seen.get(node) ?? []), step.state]);
+    seen.set(node, [...(seen.get(node) ?? []), step]);
     reached = index;
   }
   const finished = view.state === "completed";
   return nodes.map((node, index) => {
     if (!finished && index > reached) return "ahead";
-    const states = seen.get(node);
-    return states === undefined ? "passed" : markOf(states);
+    const steps = seen.get(node);
+    return steps === undefined ? "passed" : markOf(steps);
   });
 }
 
@@ -204,5 +212,6 @@ export function runDetail(view: RunView | null) {
     return agents + (agents === 1 ? " agent step" : " agent steps");
   }
   const now = view.steps.filter((step) => step.state === view.state);
-  return now.map((step) => (step.kind === "ask" ? step.title : stepTask(step.title))).join(", ");
+  const words = now.map((step) => (step.kind === "ask" ? step.title : stepTask(step.title)));
+  return [...new Set(words)].join(", ");
 }

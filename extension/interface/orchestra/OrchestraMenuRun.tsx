@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, ChevronRightIcon, PauseIcon, XIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import type { SnapshotNode } from "./logic";
 import { ModelBadge } from "./ModelBadge";
@@ -37,14 +37,16 @@ export function RunCard(props: {
   const { run, view } = props;
   const live = run.state === "running" || run.state === "waiting";
   const now = useNow(live);
-  const detail = runDetail(view);
-  const model = view?.steps.find((step) => step.state === "running")?.model;
+  const fresh = view !== null && view.state === run.state ? view : null;
+  const detail = runDetail(fresh);
+  const working = fresh?.steps.filter((step) => step.state === "running") ?? [];
+  const model = working.length === 1 ? working[0]?.model : undefined;
   return (
     <button
       type="button"
       onClick={props.onOpen}
       className={cn(
-        "flex w-full flex-col gap-1 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
+        "flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2 text-start outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
         cardTones[run.state],
       )}
     >
@@ -151,7 +153,6 @@ function MarkIcon(props: { mark: RouteMark }) {
         className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none"
       />
     );
-  if (props.mark === "waiting")
-    return <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />;
+  if (props.mark === "waiting") return <PauseIcon aria-hidden className="size-3" />;
   return null;
 }

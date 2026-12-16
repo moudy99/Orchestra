@@ -6,7 +6,7 @@
 
 `extension/interface/orchestra/runs.ts` gains two pure functions, tested without React.
 
-- `routeMarks(nodes, view)` gives one mark per route step. It reads the steps of the published run view in order, keeps the states seen for each route step and remembers the step reached last. A step after that one is `ahead` unless the run completed. A step with no state of its own is `passed`. Otherwise `running` wins over `waiting`, and the newest state decides between `failed` and `done`. An agent step names its route step in `node`. A question step does not, so it is matched by its name `n-<node>-…`, longest node first.
+- `routeMarks(nodes, view)` gives one mark per route step. It reads the steps of the published run view in order, keeps the states seen for each route step and remembers the step reached last. A step after that one is `ahead` unless the run completed. A step with no state of its own is `passed`. Otherwise `running` wins over `waiting`, and then the newest state of each agent role decides: one failure makes the step `failed`, so an answered pause question does not hide it and a passed retry clears it. An agent step names its route step in `node`. A question step does not, so it is matched by its name `n-<node>-<visit>`, longest node first.
 - `runDetail(view)` gives the second line of the run card.
 
 `RunStep` gains the optional `node`, which the published view already carries.
