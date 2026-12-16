@@ -509,7 +509,7 @@ export function agentLabel(agent: SnapshotAgent) {
 }
 
 const libraryId = /^[a-z][a-z0-9-]{0,63}$/;
-const plainPath = /^[A-Za-z0-9 _.:()\\/-]+$/;
+const plainPath = /^[\p{L}\p{N} _.:()'\\/-]+$/u;
 
 export type ArchivePlan = Readonly<{
   command: string;
@@ -524,13 +524,42 @@ export function archivePlan(entry: string, id: string): ArchivePlan | null {
   return {
     command: 'node "' + root + '/bin/orchestra-lib.cjs" archive ' + id,
     cwd: folder,
-    env: { ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json" },
+    env: {
+      ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json",
+      COLORTERM: "",
+      T3CODE_TERMINAL_SHELL: "",
+    },
   };
 }
 
 export function gone(snapshot: Snapshot | null, id: string) {
   if (snapshot === null) return false;
   return snapshot.orchestrations.every((item) => item.id !== id || item.archived);
+}
+
+export type DeleteOutcome = "deleted" | "unavailable" | "failed";
+
+export type ArchivePorts = Readonly<{
+  open: () => Promise<boolean>;
+  write: () => Promise<boolean>;
+  close: () => Promise<unknown>;
+  archived: () => Promise<boolean>;
+  pause: () => Promise<unknown>;
+}>;
+
+export async function runArchive(ports: ArchivePorts, checks = 30): Promise<DeleteOutcome> {
+  try {
+    if (!(await ports.open()) || !(await ports.write())) return "unavailable";
+    for (let attempt = 0; attempt < checks; attempt += 1) {
+      await ports.pause();
+      if (!(await ports.archived())) continue;
+      await ports.pause();
+      return "deleted";
+    }
+    return "failed";
+  } finally {
+    await ports.close();
+  }
 }
 
 export function initials(name: string) {
