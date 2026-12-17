@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { MessageSquareIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from "lucide-react";
+import { UsersIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
 import { composerFloatingLayerProps } from "~/components/chat/composerEventScope";
@@ -22,7 +22,6 @@ import {
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
-import { ModelBadge } from "./ModelBadge";
 import { RouteStrip, RunCard } from "./OrchestraMenuRun";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
 import {
@@ -47,7 +46,6 @@ export type SwitchContext = Readonly<{
   activeThreadId: string | null;
   draftId: string | null;
   phase?: string;
-  conductor?: Model | null;
 }>;
 
 function withModel(
@@ -176,15 +174,14 @@ function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunVi
           locked={state.locked}
           onChange={state.choose}
         />
-        <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
+        <div className="h-14 overflow-y-auto">
+          <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
+        </div>
       </section>
       <section className="flex flex-col gap-1">
-        <SectionLabel>
-          {state.locked ? "Team in this run" : "Team · pick a model for each agent"}
-        </SectionLabel>
-        <div className="rounded-lg border bg-muted/30">
-          <ConductorRow environmentId={ctx.environmentId} model={ctx.conductor ?? null} />
-          <div className="max-h-60 overflow-y-auto p-1">
+        <SectionLabel>{state.locked ? "Team in this run" : "Team"}</SectionLabel>
+        <div className="rounded-lg border">
+          <div className="h-60 overflow-y-auto p-1">
             <AgentLineup
               environmentId={ctx.environmentId}
               agents={state.chosen?.agents ?? []}
@@ -194,41 +191,16 @@ function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunVi
             />
           </div>
         </div>
+        <p className="px-1 text-xs text-muted-foreground">
+          The model you select in the composer runs the orchestration.
+        </p>
       </section>
     </div>
   );
 }
 
-function ConductorRow(props: { environmentId: EnvironmentId; model: Model | null }) {
-  return (
-    <div className="flex items-center gap-2.5 border-b px-3 py-2">
-      <span
-        aria-hidden
-        className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground"
-      >
-        <MessageSquareIcon className="size-3" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-xs font-medium">This thread</span>
-        <span className="truncate text-[11px] text-muted-foreground">
-          conducts the run on the composer's model
-        </span>
-      </span>
-      {props.model === null || props.model.model === "" ? null : (
-        <span className="flex min-w-0 shrink-0 justify-end">
-          <ModelBadge environmentId={props.environmentId} model={props.model} />
-        </span>
-      )}
-    </div>
-  );
-}
-
 function SectionLabel(props: { children: string }) {
-  return (
-    <span className="px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-      {props.children}
-    </span>
-  );
+  return <span className="px-1 text-xs font-medium text-muted-foreground">{props.children}</span>;
 }
 
 function headerWords(enabled: boolean, live: boolean) {
@@ -243,19 +215,8 @@ function SwitchHeader(props: {
 }) {
   return (
     <div className="flex items-center gap-3 px-1">
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-lg border",
-          props.enabled
-            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-            : "bg-muted",
-        )}
-      >
-        <UsersIcon className="size-4" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <PopoverTitle className="text-sm font-semibold">Orchestra</PopoverTitle>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <PopoverTitle>Orchestra</PopoverTitle>
         <span className="text-xs text-muted-foreground">
           {headerWords(props.enabled, props.live)}
         </span>
@@ -275,7 +236,7 @@ function OrchestrationSelect(props: {
   locked: boolean;
   onChange: (id: string) => void;
 }) {
-  const name = props.options.find((item) => item.id === props.value)?.name;
+  const chosen = props.options.find((item) => item.id === props.value);
   return (
     <section className="flex flex-col gap-1">
       <SectionLabel>{props.locked ? "Orchestration in use" : "Orchestration"}</SectionLabel>
@@ -287,12 +248,17 @@ function OrchestrationSelect(props: {
         }}
       >
         <SelectTrigger size="sm" className="w-full" aria-label="Orchestration for this thread">
-          <SelectValue>{name ?? "Choose an orchestration"}</SelectValue>
+          <SelectValue>
+            {chosen ? <OptionLabel item={chosen} /> : "Choose an orchestration"}
+          </SelectValue>
         </SelectTrigger>
-        <SelectPopup alignItemWithTrigger={false}>
+        <SelectPopup
+          alignItemWithTrigger={false}
+          className="max-h-[min(16rem,var(--available-height))]"
+        >
           {props.options.map((item) => (
             <SelectItem key={item.id} value={item.id}>
-              {item.name}
+              <OptionLabel item={item} />
             </SelectItem>
           ))}
         </SelectPopup>
@@ -301,14 +267,22 @@ function OrchestrationSelect(props: {
   );
 }
 
+function OptionLabel(props: { item: SnapshotOrchestration }) {
+  const count = props.item.agents.length;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate">{props.item.name}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {count + (count === 1 ? " agent" : " agents")}
+      </span>
+    </span>
+  );
+}
+
 function SwitchFooter(props: { onShow: (tab: WindowTab) => void }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t px-1 pt-3">
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-        <ShieldCheckIcon aria-hidden className="size-3.5 shrink-0" />
-        You are asked only about open questions
-      </span>
-      <Button size="xs" variant="outline" className="shrink-0" onClick={() => props.onShow("runs")}>
+    <div className="flex justify-end border-t px-1 pt-3">
+      <Button size="xs" variant="outline" onClick={() => props.onShow("runs")}>
         <WorkflowIcon />
         Open Orchestra
       </Button>
@@ -328,7 +302,7 @@ function ActivityDot(props: { activity: Activity }) {
       aria-hidden
       className={cn(
         "size-1.5 shrink-0 rounded-full",
-        props.activity === "working" ? "animate-pulse bg-emerald-500" : "bg-amber-500",
+        props.activity === "working" ? "motion-safe:animate-status-pulse bg-success" : "bg-warning",
       )}
     />
   );
@@ -348,11 +322,6 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
             size="xs"
             aria-pressed={enabled}
             aria-label={enabled ? "Orchestra is on: " + label : "Orchestra is off"}
-            className={
-              enabled
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 hover:text-emerald-800 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-700 aria-pressed:hover:bg-emerald-500/25 dark:text-emerald-300 dark:hover:text-emerald-200 dark:aria-pressed:text-emerald-300"
-                : undefined
-            }
           />
         }
       >

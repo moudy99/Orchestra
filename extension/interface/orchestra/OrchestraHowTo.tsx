@@ -127,7 +127,7 @@ function EditExample(props: { environmentId: EnvironmentId }) {
             <li
               key={item}
               className={
-                "rounded-full border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-0.5 text-[11px] " +
+                "rounded-full border border-primary/25 bg-primary/5 px-2.5 py-0.5 text-[11px] " +
                 rise
               }
               style={riseDelay(5 + index)}
@@ -155,7 +155,7 @@ function EditExample(props: { environmentId: EnvironmentId }) {
             <li key={change} className={"flex gap-2 " + rise} style={riseDelay(8 + index)}>
               <CheckIcon
                 aria-hidden
-                className="mt-0.5 size-3.5 shrink-0 rounded-full bg-emerald-500/15 p-0.5 text-emerald-600 dark:text-emerald-400"
+                className="mt-0.5 size-3.5 shrink-0 rounded-full bg-primary/10 p-0.5 text-primary"
               />
               {change}
             </li>
@@ -169,15 +169,12 @@ function EditExample(props: { environmentId: EnvironmentId }) {
 function StepList(props: { steps: readonly Step[] }) {
   return (
     <ol className="relative flex flex-col gap-2">
-      <span
-        aria-hidden
-        className="absolute inset-y-4 start-[1.375rem] w-px bg-linear-to-b from-emerald-500/40 to-emerald-500/0"
-      />
+      <span aria-hidden className="absolute inset-y-4 start-[1.375rem] w-px bg-border" />
       {props.steps.map((step, index) => (
         <li
           key={step.title}
           className={
-            "group relative flex gap-3 rounded-xl border bg-card/60 p-3 hover:border-emerald-500/30 hover:bg-card " +
+            "group relative flex gap-3 rounded-xl border bg-card/60 p-3 hover:border-primary/30 hover:bg-card " +
             rise
           }
           style={riseDelay(index)}
@@ -195,7 +192,7 @@ function StepList(props: { steps: readonly Step[] }) {
 
 function StepNumber(props: { value: number }) {
   return (
-    <span className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-emerald-700 to-teal-700 text-xs font-semibold text-white shadow-sm shadow-emerald-500/30 transition-transform duration-300 ease-drawer group-hover:scale-110 motion-reduce:transition-none">
+    <span className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/25 transition-transform duration-300 ease-drawer group-hover:scale-110 motion-reduce:transition-none">
       {props.value}
     </span>
   );
@@ -245,7 +242,7 @@ function PromptLine(props: { line: string }) {
   if (numbered) {
     return (
       <span className="flex gap-2 ps-1">
-        <span className="font-semibold text-emerald-700 dark:text-emerald-300">{numbered[1]}.</span>
+        <span className="font-semibold text-primary">{numbered[1]}.</span>
         <span>{numbered[2]}</span>
       </span>
     );
@@ -254,7 +251,7 @@ function PromptLine(props: { line: string }) {
   if (!lead) return <>{props.line}</>;
   return (
     <>
-      <span className="font-semibold text-emerald-700 dark:text-emerald-300">{lead[1]}</span>
+      <span className="font-semibold text-primary">{lead[1]}</span>
       {lead[2]}
     </>
   );
@@ -277,7 +274,7 @@ function CopyButton(props: { text: string; label: string }) {
   };
   return (
     <Button size="xs" variant="ghost" className="ms-auto" aria-label={props.label} onClick={copy}>
-      {copied ? <CheckIcon className="text-emerald-600 dark:text-emerald-400" /> : <CopyIcon />}
+      {copied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
     </Button>
   );
@@ -293,23 +290,19 @@ function Result(props: {
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <span aria-hidden className="h-px w-4 bg-emerald-500/50" />
+        <span aria-hidden className="h-px w-4 bg-primary/50" />
         {props.caption}
       </figcaption>
       <div className="relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card p-3 shadow-sm transition-shadow duration-300 hover:shadow-md">
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-emerald-500/60 to-transparent"
-        />
         <span className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg bg-linear-to-br from-emerald-400 to-teal-600 text-white shadow-sm">
+          <span className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
             <UsersIcon className="size-3.5" />
           </span>
           <span className="text-sm font-medium">{props.name}</span>
           <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
             rev {props.revision}
           </span>
-          <span className="ms-auto rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+          <span className="ms-auto rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
             Example
           </span>
         </span>

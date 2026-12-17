@@ -29,10 +29,10 @@ const stateWords: Readonly<Record<string, string>> = {
 };
 
 const stateTones: Readonly<Record<string, string>> = {
-  running: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  waiting: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  completed: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  done: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  running: "border-success/40 bg-success/10 text-success-foreground",
+  waiting: "border-warning/40 bg-warning/10 text-warning-foreground",
+  completed: "border-info/40 bg-info/10 text-info-foreground",
+  done: "border-info/40 bg-info/10 text-info-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
@@ -55,7 +55,10 @@ function StateWord(props: { state: string }) {
       )}
     >
       {props.state === "running" ? (
-        <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+        <span
+          aria-hidden
+          className="size-1.5 motion-safe:animate-status-pulse rounded-full bg-success"
+        />
       ) : null}
       {stateWords[props.state] ?? props.state}
     </span>
@@ -185,8 +188,8 @@ function StepRow(props: {
     <li
       className={cn(
         "flex gap-3 rounded-xl border bg-card p-3",
-        step.state === "running" && "border-emerald-500/40",
-        step.state === "waiting" && "border-amber-500/40",
+        step.state === "running" && "border-success/40",
+        step.state === "waiting" && "border-warning/40",
       )}
     >
       {asked ? (

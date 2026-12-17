@@ -56,8 +56,7 @@ export function OrchestraTabs<T extends string>(props: {
           onClick={() => props.onChange(item.id)}
           className={cn(
             "relative flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground outline-none transition-colors duration-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:transition-colors",
-            props.value === item.id &&
-              "text-foreground [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400",
+            props.value === item.id && "text-foreground [&_svg]:text-primary",
           )}
         >
           {item.icon}

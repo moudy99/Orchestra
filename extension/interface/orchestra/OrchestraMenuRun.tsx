@@ -15,16 +15,16 @@ import {
 } from "./runs";
 
 const cardTones: Readonly<Record<string, string>> = {
-  running: "border-emerald-500/40 bg-emerald-500/8",
-  waiting: "border-amber-500/40 bg-amber-500/8",
+  running: "border-success/40 bg-success/8",
+  waiting: "border-warning/40 bg-warning/8",
   completed: "bg-muted/30",
   stopped: "border-destructive/30 bg-destructive/5",
 };
 
 const dotTones: Readonly<Record<string, string>> = {
-  running: "animate-pulse bg-emerald-500 motion-reduce:animate-none",
-  waiting: "bg-amber-500",
-  completed: "bg-sky-500",
+  running: "motion-safe:animate-status-pulse bg-success",
+  waiting: "bg-warning",
+  completed: "bg-info",
   stopped: "bg-destructive",
 };
 
@@ -95,9 +95,9 @@ const markWords: Readonly<Record<RouteMark, string>> = {
 };
 
 const markTones: Readonly<Record<RouteMark, string>> = {
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  running: "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  waiting: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  done: "border-success/30 bg-success/10 text-success-foreground",
+  running: "border-success/50 bg-success/15 text-success-foreground",
+  waiting: "border-warning/50 bg-warning/15 text-warning-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
   passed: "bg-muted text-muted-foreground",
   ahead: "border-dashed text-muted-foreground",
@@ -157,7 +157,7 @@ function MarkIcon(props: { mark: RouteMark }) {
     return (
       <span
         aria-hidden
-        className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none"
+        className="size-1.5 motion-safe:animate-status-pulse rounded-full bg-success"
       />
     );
   if (props.mark === "waiting") return <PauseIcon aria-hidden className="size-3" />;

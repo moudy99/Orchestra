@@ -25,8 +25,7 @@ export const patches = [
     id: "P2",
     file: composer,
     anchor: composerSlot,
-    insert:
-      "<OrchestraSwitch ctx={{ environmentId, activeThreadId, draftId, phase, conductor: { instanceId: selectedInstanceId, model: selectedModel } }} />",
+    insert: "<OrchestraSwitch ctx={{ environmentId, activeThreadId, draftId, phase }} />",
     before: true,
   },
   {
