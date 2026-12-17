@@ -217,10 +217,10 @@ function headerWords(enabled: boolean, live: boolean) {
 function SwitchHeader(props: { enabled: boolean; live: boolean }) {
   return (
     <div className="flex items-center gap-3 px-3 py-3 pe-12">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-card">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-card">
         <OrchestraLogo
           className={cn(
-            "size-6 transition-[filter,opacity] duration-500",
+            "size-8 transition-[filter,opacity] duration-500",
             !props.enabled && "opacity-60 grayscale",
           )}
         />
@@ -292,7 +292,7 @@ function SwitchFooter(props: {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <SingingLogo enabled={props.enabled} className="size-5" />
+        <SingingLogo enabled={props.enabled} className="size-7" />
         <Switch
           aria-label="Use Orchestra in this thread"
           checked={props.enabled}
@@ -355,7 +355,7 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
         }
       >
         {enabled ? <OrchestraRing /> : null}
-        <SingingLogo enabled={enabled} />
+        <SingingLogo enabled={enabled} className="size-5" />
         <span data-composer-control-label>
           {label}
           {enabled ? null : <span className="text-muted-foreground"> (off)</span>}

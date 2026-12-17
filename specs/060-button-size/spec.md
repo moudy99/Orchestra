@@ -2,7 +2,7 @@
 
 [Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md)
 
-After [the stopped run](../059-stop-run/spec.md), released in 3.2.1. For 3.2.2.
+After [the stopped run](../059-stop-run/spec.md), released in 3.2.1. Released as 3.2.2.
 
 ## User story
 

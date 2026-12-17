@@ -4,4 +4,4 @@
 
 - [x] T001 The colour ring and bold label follow the switch (`OrchestraSwitch.tsx`).
 - [x] T002 Set the version to 3.2.2 and describe the button in the README.
-- [ ] T003 Review, PR, merge and release 3.2.2.
+- [x] T003 Review, PR, merge and release 3.2.2.

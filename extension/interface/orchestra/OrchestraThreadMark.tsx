@@ -20,7 +20,7 @@ export function OrchestraThreadMark(props: { environmentId: string; threadId: st
       }
       label="Uses Orchestra"
     >
-      <OrchestraLogo className="size-4" />
+      <OrchestraLogo className="size-5" />
     </SharedTooltipTrigger>
   );
 }

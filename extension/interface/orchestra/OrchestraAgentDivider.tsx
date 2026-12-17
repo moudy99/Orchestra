@@ -24,7 +24,7 @@ function AgentDivider(props: { title: string }) {
     <div className="flex min-w-0 items-center gap-2 py-2 text-2xs text-muted-foreground">
       <span aria-hidden="true" className="h-px flex-1 bg-border/70" />
       <span className="flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 font-medium">
-        <OrchestraLogo className="size-3.5 shrink-0" />
+        <OrchestraLogo className="size-5 shrink-0" />
         <AgentAvatar name={agent} className="size-4 text-[8px]" />
         <span className="truncate">{props.title}</span>
       </span>

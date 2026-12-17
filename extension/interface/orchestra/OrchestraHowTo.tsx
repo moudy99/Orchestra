@@ -296,8 +296,8 @@ function Result(props: {
       </figcaption>
       <div className="relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card p-3 shadow-sm transition-shadow duration-300 hover:shadow-md">
         <span className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg border bg-card">
-            <OrchestraLogo className="size-5" />
+          <span className="flex size-9 items-center justify-center rounded-lg border bg-card">
+            <OrchestraLogo className="size-7" />
           </span>
           <span className="text-sm font-medium">{props.name}</span>
           <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">

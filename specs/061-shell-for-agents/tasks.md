@@ -1,0 +1,10 @@
+# Tasks · Any composer model can lead a run
+
+[Spec](spec.md) · [Design](plan.md) · [Tasks](tasks.md) · [Evidence](progress.md)
+
+- [x] T001 Find, add and remove Git's `bin` folder on the user PATH, with tests (`setup-shell.ts`, `setup.ts`, `tests/setup-shell.test.ts`).
+- [x] T002 The call's line for a model that cannot run commands (`logic.ts`).
+- [x] T003 A bigger logo everywhere it is shown.
+- [x] T004 Set the version to 3.2.3 and describe it in the README.
+- [ ] T005 Review, PR, merge and release 3.2.3.
+- [ ] T006 A real run led by GLM after T3 Code restarts.

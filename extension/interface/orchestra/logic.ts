@@ -70,7 +70,7 @@ export function buildCall(input: {
 }
 
 export const cannotConduct =
-  "If you cannot read that file or cannot run commands, do not do the request yourself. Reply only: This model cannot conduct Orchestra runs here. Choose another model in the composer and send again.";
+  "If you cannot read that file or cannot run commands, do not do the request yourself. Reply only: This model could not read Orchestra's instructions or run commands here, so it cannot lead this Orchestra run. If its shell needs sh on Windows, run npx @moudy99/orchestra install to put Git's bin folder on PATH, restart T3 Code and send again.";
 
 const runtimeModes = ["full-access", "auto", "auto-accept-edits", "approval-required"];
 
