@@ -10,6 +10,8 @@
 [![npm](https://img.shields.io/npm/v/@moudy99/orchestra)](https://www.npmjs.com/package/@moudy99/orchestra)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 
+<img src="docs/assets/orchestra-intro.gif" alt="Claude conducts the run and passes the work to GLM as planner, Codex as coder, DeepSeek as reviewer and Gemini as tester, each sending its result back" width="100%">
+
 </div>
 
 Describe a change once. An analyst clarifies it with you, then a planner, an implementer, reviewers and testers work it through a fixed route with bounded corrections. Each agent is a T3 Code subagent on the model you pick.
