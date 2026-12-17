@@ -17,6 +17,7 @@ import {
   insertOnce,
   patches,
   sidebarRow,
+  timelineLogic,
 } from "../extension/interface/patches.mjs";
 
 const inComposer = patches.filter((patch) => patch.file === composer);
@@ -153,6 +154,17 @@ test("the sidebar row shows the Orchestra mark in both of its layouts, once each
   const row = readFileSync(join(root, sidebarRow), "utf8");
   assert.equal(row.split("<OrchestraThreadMark ").length - 1, 2);
   assert.equal(row.split("import { OrchestraThreadMark }").length - 1, 1);
+});
+
+test("the thread keeps every Orchestra agent's card out of the turn fold, once", (t) => {
+  const root = staged();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  applyPatches(root);
+  applyPatches(root);
+  const logic = readFileSync(join(root, timelineLogic), "utf8");
+  assert.equal(logic.split('from "../orchestra/logic"').length - 1, 1);
+  assert.equal(logic.split("isOrchestraAgentCard(item)").length - 1, 1);
+  assert.ok(!logic.includes("isLiveSubagentTurnItem(entry.projectedItem.item)"));
 });
 
 test("the patch table names every patch it applies", () => {

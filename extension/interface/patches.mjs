@@ -5,6 +5,7 @@ export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
 export const sidebarRow = "apps/web/src/components/sidebar/SidebarThreadRow.tsx";
 export const timeline = "apps/web/src/components/chat/MessagesTimeline.tsx";
+export const timelineLogic = "apps/web/src/components/chat/MessagesTimeline.logic.ts";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -83,6 +84,22 @@ export const patches = [
     anchor: '{row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}',
     insert: "<OrchestraAgentDivider row={row} />",
     before: true,
+  },
+  {
+    id: "P14a",
+    file: timelineLogic,
+    anchor: 'import * as DateTime from "effect/DateTime";',
+    insert: 'import { isOrchestraAgentCard } from "../orchestra/logic";',
+    before: false,
+  },
+  {
+    id: "P14",
+    file: timelineLogic,
+    anchor: "if (batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))) {",
+    insert:
+      'if (batch.some(({ projectedItem: { item } }) => isLiveSubagentTurnItem(item) || (item.type === "subagent" && isOrchestraAgentCard(item)))) {',
+    before: false,
+    replace: true,
   },
   {
     id: "P12a",
