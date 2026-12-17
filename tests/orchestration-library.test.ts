@@ -386,6 +386,7 @@ test("a bad invocation is a usage error and a refused check names every diagnost
   assert.equal((await run(space, "invent")).code, 2);
   assert.equal((await run(space, "show")).code, 2);
   assert.equal((await run(space, "rename", "x", "--name", "")).code, 2);
+  assert.equal((await run(space, "rename", "x", "--name", "n".repeat(51))).code, 2);
   const broken = documentFile(base, { schemaVersion: 2, entry: "a" });
   const refused = await run(space, "check", broken);
   assert.equal(refused.code, 1);

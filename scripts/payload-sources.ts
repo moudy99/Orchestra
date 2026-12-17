@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.2.0";
+export const version = "3.2.1";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
@@ -44,6 +44,8 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/OrchestraThreadMark.tsx":
     "extension/interface/orchestra/OrchestraThreadMark.tsx",
   "interface/orchestra/OrchestraWindow.tsx": "extension/interface/orchestra/OrchestraWindow.tsx",
+  "interface/orchestra/OrchestraAgentDivider.tsx":
+    "extension/interface/orchestra/OrchestraAgentDivider.tsx",
   "interface/orchestra/OrchestraCallDivider.tsx":
     "extension/interface/orchestra/OrchestraCallDivider.tsx",
   "interface/orchestra/OrchestraMenuRun.tsx": "extension/interface/orchestra/OrchestraMenuRun.tsx",
@@ -57,6 +59,8 @@ export const sources: Readonly<Record<string, string>> = {
   "interface/orchestra/logic.ts": "extension/interface/orchestra/logic.ts",
   "interface/orchestra/runs.ts": "extension/interface/orchestra/runs.ts",
   "interface/orchestra/state.ts": "extension/interface/orchestra/state.ts",
+  "interface/orchestra/useOrphanedRun.ts": "extension/interface/orchestra/useOrphanedRun.ts",
+  "interface/orchestra/SingingLogo.tsx": "extension/interface/orchestra/SingingLogo.tsx",
   "interface/orchestra/useOrchestraDelete.ts":
     "extension/interface/orchestra/useOrchestraDelete.ts",
   "interface/orchestra/useOrchestraSend.ts": "extension/interface/orchestra/useOrchestraSend.ts",

@@ -6,4 +6,4 @@
 - [x] T002 The thread mark, the shared run list and patches P12a, P12 and P12b, with tests (`OrchestraThreadMark.tsx`, `state.ts`, `patches.mjs`, `tests/interface-patches.test.ts`).
 - [x] T003 Type check inside the T3 Code 0.1.16 source and a button build.
 - [x] T004 Set the version to 3.2.0 (`scripts/payload-sources.ts`).
-- [ ] T005 Review, PR, merge and release 3.2.0.
+- [x] T005 Review, PR, merge and release 3.2.0.

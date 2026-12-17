@@ -32,7 +32,7 @@ Lead the user through the design, one step at a time, in this order. Before each
 
 You are done when you know:
 
-1. What the orchestration is for, and its name (1 to 200 characters).
+1. What the orchestration is for, and its name (1 to 50 characters).
 2. The agents: for each one its role title, such as Planner or Code Reviewer, its person name when the user wants one, what it does, and its model. Offer only models from `Available models`. When none are reported, keep the models from the starting document.
 3. Which agents may change code. Give `edit-and-commit` only when the user says so in plain words, and quote what they said when you propose.
 4. The route: which steps run in which order, where feedback loops go back, and how many times each loop may repeat.
@@ -51,7 +51,9 @@ When `check` refuses, fix every diagnostic it lists, at the `path` it names, and
 
 ## 5. Propose in plain words
 
-Show the user the `summary` from the last `check`: the agents with their names, permissions and models, and the route with its loops and limits. The summary does not show prompts, skills or a score step's `settings.fixAbove`, so also name each one you changed. Then go on to section 6 in the same turn. Do not ask here whether to save: section 6 asks.
+Show the user the `summary` from the last `check`: the agents with their names, permissions and models, and the route with its loops and limits. The summary does not show prompts, skills or a score step's `settings.fixAbove`, so also name each one you changed. Then go on to section 6 in the same turn. Do not ask here whether to save or whether the design is right: section 6 asks once.
+
+The user confirms a design once. Never ask them to approve, confirm or review the design anywhere else, in the interview or after the summary. When the user has already said in this thread, after seeing the design, that they want it created or saved, that is their confirmation: in section 6 run `propose` and then `save` straight away, without asking the save question.
 
 ## 6. File the proposal and ask to save
 
@@ -63,7 +65,7 @@ propose <absolute path to the draft> --id <id> --name "<name>" --thread <thread 
 
 Give `--parent <revision>` only for an edit, using the revision from the call line, or the one `show` printed when the call names no orchestration, and keep the orchestration's current name from `show`: an edit cannot rename it. When `propose` refuses, report its `reason` with its `message` or `diagnostics` and stop.
 
-When it prints `ok: true`, keep its `attempt` and `proposal`. Ask the user with your normal question tool:
+When it prints `ok: true`, keep its `attempt` and `proposal`. If the user already confirmed this design, as section 5 says, run `save` now as for `save` below and do not ask. Otherwise ask the user with your normal question tool:
 
 - Question: `Save the orchestration "<name>"?`
 - `save`: Save it to the Orchestra library

@@ -28,6 +28,7 @@ export type Journal = {
   entries: Entry[];
   issued: Record<string, Issued>;
   parent?: string;
+  stopped?: Readonly<{ at: number; reason: string }>;
 };
 
 export type ThreadView = Readonly<{
@@ -52,7 +53,7 @@ export type ConductPorts = Readonly<{
 export type Target = Readonly<{
   providerInstanceId: string;
   model: string;
-  options?: Readonly<Record<string, string>>;
+  options?: Readonly<Record<string, string | boolean>>;
 }>;
 export type Choice = Readonly<{ value: string; description: string; requireReason?: boolean }>;
 export type Delegate = Readonly<{
@@ -116,6 +117,8 @@ export function settle(journal: Journal, host: OrchestraHost): Settled {
     const result = drain(run as unknown as Op<unknown>);
     return { outcome: { state: "completed", result }, labels };
   } catch (error) {
+    if (error instanceof Suspended && journal.stopped)
+      return { outcome: { state: "stopped", reason: journal.stopped.reason }, labels };
     if (error instanceof Suspended)
       return { outcome: { state: "waiting", pending: error.pending }, labels };
     if (error instanceof Stopped)

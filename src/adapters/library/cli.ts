@@ -23,7 +23,9 @@ import { libraryLock, lockAddress } from "./lock.ts";
 import { publishSnapshot } from "./publish.ts";
 
 const idPattern = /^[a-z][a-z0-9-]{0,63}$/;
-const namePattern = /^.{1,200}$/;
+const newName = /^.{1,50}$/;
+const storedName = /^.{1,200}$/;
+const nameRequired = "A name of 1 to 50 characters is required";
 const threadPattern = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export type CliEnv = Readonly<{
@@ -84,8 +86,8 @@ function positive(value: string | undefined) {
   return Number.isSafeInteger(number) && number >= 1 ? number : undefined;
 }
 
-function checkedName(value: string | undefined) {
-  return value !== undefined && namePattern.test(value.trim()) ? value.trim() : undefined;
+function checkedName(value: string | undefined, pattern = newName) {
+  return value !== undefined && pattern.test(value.trim()) ? value.trim() : undefined;
 }
 
 function resultBody(result: LibraryResult): CliOutcome {
@@ -306,14 +308,14 @@ async function checkCommand(env: CliEnv, args: Args) {
   return done({ summary: summary(checked.document) });
 }
 
-function proposalOf(env: CliEnv, args: Args, document: WorkflowDocument) {
+function proposalOf(env: CliEnv, args: Args, document: WorkflowDocument, name: string) {
   const text = JSON.stringify(document);
   const digest = env.hash(text);
   const file = unlinkedPath(env.proposals, join(env.proposals, digest.slice(7) + ".json"), env.io);
   const proposal = {
     attempt: randomUUID(),
     id: args.flags.id,
-    name: checkedName(args.flags.name),
+    name,
     parent: positive(args.flags.parent) ?? null,
     thread: args.flags.thread,
     digest,
@@ -327,8 +329,8 @@ async function proposeCommand(env: CliEnv, args: Args) {
   if (path === undefined) return usage("A file is required");
   const id = requireId(args.flags.id);
   if (typeof id !== "string") return id;
-  const name = checkedName(args.flags.name);
-  if (!name) return usage("A name of 1 to 200 characters is required");
+  const name = checkedName(args.flags.name, args.flags.parent === undefined ? newName : storedName);
+  if (!name) return usage(nameRequired);
   if (!threadPattern.test(args.flags.thread ?? "")) return usage("A thread id is required");
   if (args.flags.parent !== undefined && positive(args.flags.parent) === undefined)
     return usage("A parent is 1 or more");
@@ -342,7 +344,7 @@ async function proposeCommand(env: CliEnv, args: Args) {
         diagnostics: diagnosticsBody(checked.diagnostics),
       },
     };
-  const body = proposalOf(env, args, checked.document);
+  const body = proposalOf(env, args, checked.document, name);
   await body.write();
   return done({ attempt: body.proposal.attempt, proposal: body.file });
 }
@@ -378,7 +380,7 @@ async function lifecycleCommand(env: CliEnv, args: Args) {
     const name = args.flags.name;
     if (args.command === "duplicate") {
       const claimed = checkedName(name);
-      if (!claimed) return usage("A name of 1 to 200 characters is required");
+      if (!claimed) return usage(nameRequired);
       return changed(env, library, await duplicateWorkflow(library, context, id, claimed));
     }
     if (args.command === "archive")
@@ -386,7 +388,7 @@ async function lifecycleCommand(env: CliEnv, args: Args) {
     if (args.command === "restore")
       return changed(env, library, await restoreWorkflow(library, context, id, checkedName(name)));
     const claimed = checkedName(name);
-    if (!claimed) return usage("A name of 1 to 200 characters is required");
+    if (!claimed) return usage(nameRequired);
     return changed(env, library, await renameWorkflow(library, context, id, claimed));
   });
 }

@@ -4,6 +4,14 @@ import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { styleText } from "node:util";
 import * as ui from "@clack/prompts";
+import {
+  lastStage,
+  logoPixels,
+  renderLogo,
+  renderWordmark,
+  wordmarkRows,
+  type ColorMode,
+} from "./setup-art.ts";
 
 export type Check = Readonly<{ label: string; ok: boolean; detail: string; needed: boolean }>;
 
@@ -16,24 +24,105 @@ export const say = (text: string) => ui.log.message(text);
 export const warn = (text: string) => ui.log.warn(text);
 export const fail = (text: string) => ui.log.error(text);
 
-const title = "ORCHESTRA";
 const tagline = "Your AI engineering team for T3 Code";
+const logoSize = 40;
+const wordWidth = wordmarkRows()[0]?.length ?? 0;
+const indent = "  ";
 
-async function reveal() {
-  for (let shown = 1; shown <= title.length; shown++) {
-    const lit = styleText(["bold", "cyan"], title.slice(0, shown));
-    const rest = styleText("dim", title.slice(shown).replace(/./g, "·"));
-    process.stdout.write("\r  ◆  " + lit + rest);
-    await sleep(45);
+function colorMode(): ColorMode {
+  if (!process.stdout.isTTY || process.env.NO_COLOR) return "none";
+  if (process.stdout.hasColors(2 ** 24)) return "truecolor";
+  return process.stdout.hasColors(256) ? "256" : "none";
+}
+
+function centered(lines: readonly string[], width: number) {
+  const pad = " ".repeat(Math.max(Math.floor((wordWidth - width) / 2), 0));
+  return lines.map((line) => indent + pad + line);
+}
+
+function creditLine(version: string) {
+  const text = tagline + "  ·  v" + version;
+  return centered([styleText("dim", text)], text.length);
+}
+
+function redraw(lines: readonly string[], drawn: number) {
+  const up = drawn > 0 ? "\x1b[" + drawn + "A" : "";
+  process.stdout.write(up + lines.map((line) => "\x1b[2K" + line).join("\n") + "\n");
+}
+
+async function perform(mode: ColorMode, version: string) {
+  const logo = (stage: number) => centered(renderLogo(logoPixels(logoSize, stage), mode), logoSize);
+  const credit = creditLine(version);
+  const showCursor = () => process.stdout.write("\x1b[?25h");
+  const interrupted = () => {
+    showCursor();
+    process.exit(130);
+  };
+  process.stdout.write("\x1b[?25l");
+  process.once("exit", showCursor);
+  process.once("SIGINT", interrupted);
+  console.log();
+  let drawn = 0;
+  for (let stage = 0; stage <= lastStage; stage++) {
+    redraw(logo(stage), drawn);
+    drawn = logoSize / 2;
+    await sleep(stage === 0 ? 260 : 170);
   }
-  process.stdout.write("\n");
+  console.log();
+  drawn = 0;
+  for (let shown = 0; shown <= wordWidth + 6; shown += 6) {
+    redraw(
+      renderWordmark(mode, shown).map((line) => indent + line),
+      drawn,
+    );
+    drawn = 6;
+    await sleep(28);
+  }
+  console.log();
+  redraw(credit, 0);
+  console.log();
+  process.off("SIGINT", interrupted);
+  process.off("exit", showCursor);
+  showCursor();
+}
+
+function still(mode: ColorMode, version: string) {
+  const columns = process.stdout.columns ?? 80;
+  const wide = columns >= wordWidth + indent.length;
+  const logo = renderLogo(logoPixels(logoSize), mode);
+  console.log();
+  if (wide) for (const line of centered(logo, logoSize)) console.log(line);
+  else if (columns >= logoSize + indent.length) for (const line of logo) console.log(indent + line);
+  console.log();
+  if (wide) for (const line of renderWordmark(mode)) console.log(indent + line);
+  else console.log(indent + styleText("bold", "ORCHESTRA"));
+  console.log();
+  const credit = wide
+    ? creditLine(version)
+    : [indent + styleText("dim", tagline + "  v" + version)];
+  for (const line of credit) console.log(line);
+  console.log();
 }
 
 export async function banner(version: string) {
-  if (interactive) await reveal();
-  else console.log("  ◆  " + title);
-  console.log("  " + styleText("dim", tagline + "  v" + version) + "\n");
-  ui.intro(styleText(["bgCyan", "black"], " Orchestra setup "));
+  const mode = colorMode();
+  const roomy =
+    (process.stdout.columns ?? 80) >= wordWidth + indent.length &&
+    (process.stdout.rows ?? 0) >= logoSize / 2 + 14;
+  if (!process.stdout.isTTY)
+    console.log(indent + "♪ ORCHESTRA  " + tagline + "  v" + version + "\n");
+  else if (interactive && roomy && mode !== "none") await perform(mode, version);
+  else still(mode, version);
+  ui.intro(styleText(["bgMagenta", "white", "bold"], " ♪ Orchestra setup "));
+}
+
+const notes = ["♩", "♪", "♫", "♬"];
+const noteColors = ["red", "yellow", "green", "magenta"] as const;
+let beat = 0;
+
+function noteFrame(frame: string) {
+  beat = (beat + 1) % noteColors.length;
+  return styleText(noteColors[beat] ?? "magenta", frame);
 }
 
 export function report(checks: readonly Check[]) {
@@ -51,7 +140,7 @@ export async function step<T>(label: string, work: () => Promise<T>, done: (valu
     ui.log.step(label);
     return work();
   }
-  const spin = ui.spinner({ indicator: "timer" });
+  const spin = ui.spinner({ indicator: "timer", frames: notes, delay: 140, styleFrame: noteFrame });
   spin.start(label);
   try {
     const value = await work();
@@ -123,6 +212,6 @@ export function note(lines: readonly string[], heading: string) {
 }
 
 export function finish(text: string, ok: boolean) {
-  if (ok) ui.outro(styleText("green", text));
+  if (ok) ui.outro(styleText("magenta", "♫ ") + styleText("green", text));
   else ui.cancel(text);
 }

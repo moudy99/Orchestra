@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   answer,
   start,
+  stop,
   submit,
   type ConductPorts,
   type Instruction,
@@ -168,6 +169,21 @@ test("a delegate instruction names the model, the mode and a task file with the 
   assert.match(text, /never require the change to stay uncommitted/);
   assert.match(text, /"requirements": "<text>",/);
   assert.match(text, /"openQuestions": \[ "<text>", \.\.\. \],/);
+});
+
+test("an agent's effort reaches its delegate target with booleans restored", () => {
+  const options = [
+    { id: "reasoningEffort", value: "high" },
+    { id: "fastMode", value: "true" },
+  ];
+  const models = { "role:analyst": { instanceId: "codex", model: "gpt-6.2-sol", options } };
+  const [first] = waiting(start(bench({ payload: { models } }).ports, "t1"));
+  assert.ok(first.do === "delegate");
+  assert.deepEqual(first.target, {
+    providerInstanceId: "codex",
+    model: "gpt-6.2-sol",
+    options: { reasoningEffort: "high", fastMode: true },
+  });
 });
 
 test("parallel testers are issued together and the run waits for all of them", () => {
@@ -507,4 +523,34 @@ test("a stopped run carries its reason, and the list keeps the newest runs", () 
   );
   assert.deepEqual(index.runs[0].working, []);
   assert.equal(isRunView({ schema: 2 }), false);
+});
+
+test("the user can stop a running run: its working agent shows stopped and later commands are refused", () => {
+  const made = bench();
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  const stopped = stop(made.ports, "t1");
+  assert.ok(stopped.ok && stopped.state === "stopped", JSON.stringify(stopped));
+  assert.equal(stopped.reason, "Stopped by the user");
+  const view = made.views.at(-1) as RunView;
+  assert.deepEqual([view.state, view.reason], ["stopped", "Stopped by the user"]);
+  assert.deepEqual(
+    view.steps.map((item) => item.state),
+    ["stopped"],
+  );
+  assert.deepEqual(indexOf([view], 5).runs[0].working, []);
+  const again = stop(made.ports, "t1");
+  assert.ok(!again.ok && again.reason === "not-running");
+  made.agent("a1", first, JSON.stringify(fullRun["n-interview-1"]));
+  const late = submit(made.ports, "t1", "n-interview-1", { thread: "a1" });
+  assert.ok(!late.ok && late.reason === "not-pending");
+  const restarted = start(made.ports, "t1");
+  assert.ok(restarted.ok && restarted.state === "stopped");
+  assert.ok(!stop(made.ports, "missing").ok);
+  const idle = bench();
+  waiting(start(idle.ports, "t1"));
+  const quiet = stop(idle.ports, "t1", "Stopped after its thread stopped");
+  assert.ok(
+    quiet.ok && quiet.state === "stopped" && quiet.reason === "Stopped after its thread stopped",
+  );
 });

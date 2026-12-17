@@ -10,7 +10,7 @@ const words: Readonly<Record<string, string>> = {
   "read-only": "reads",
 };
 
-export function AgentAvatar(props: { name: string; working?: boolean }) {
+export function AgentAvatar(props: { name: string; working?: boolean; className?: string }) {
   return (
     <span
       aria-hidden
@@ -19,6 +19,7 @@ export function AgentAvatar(props: { name: string; working?: boolean }) {
         props.working
           ? "border-success/50 bg-success/15 text-success-foreground"
           : "border-border bg-muted text-muted-foreground",
+        props.className,
       )}
     >
       {initials(props.name)}
@@ -81,7 +82,7 @@ function AgentRow(props: {
           {working ? "working now" : (words[agent.permission] ?? agent.permission)}
         </span>
       </span>
-      <span className="flex min-w-0 shrink-0 justify-end">
+      <span className="flex min-w-0 max-w-[60%] justify-end">
         {props.onModelChange ? (
           <AgentModelPicker
             environmentId={props.environmentId}

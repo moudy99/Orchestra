@@ -23,10 +23,17 @@ export function fieldsOf(pending: Pending): Fields {
   return token === undefined ? pending.options : { ...token, ...pending.options };
 }
 
+function optionValue(value: string) {
+  if (value === "true") return true;
+  return value === "false" ? false : value;
+}
+
 export function targetOf(pending: Pending): Target | undefined {
   const model = fieldsOf(pending).model as AgentModel | undefined;
   if (!model) return undefined;
-  const options = Object.fromEntries((model.options ?? []).map((item) => [item.id, item.value]));
+  const options = Object.fromEntries(
+    (model.options ?? []).map((item) => [item.id, optionValue(item.value)]),
+  );
   return {
     providerInstanceId: model.instanceId,
     model: model.model,
