@@ -6,6 +6,8 @@
 
 **A full AI engineering team for one change, inside T3 Code.**
 
+<img src="https://cdn.jsdelivr.net/gh/moudy99/Orchestra@main/docs/assets/orchestra-intro.gif" alt="The Orchestra logo folds into Claude at the centre of its staff; arms from Claude become GLM as planner, Codex as coder, DeepSeek as reviewer and Gemini as tester, and Claude collects their results as notes on the staff" width="100%">
+
 </div>
 
 Describe a change once. An analyst clarifies it with you, then a planner, an implementer, reviewers and testers work it through a fixed route with bounded corrections. Each agent is a T3 Code subagent on the model you pick.
