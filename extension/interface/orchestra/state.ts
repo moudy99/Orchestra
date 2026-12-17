@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import {
   snapshotSchema,
@@ -181,6 +181,55 @@ const noRuns: readonly RunEntry[] = [];
 
 export function useRunIndex(refreshMs: number): readonly RunEntry[] {
   return usePublished("/orchestra/runs.json", parseRunIndex, refreshMs) ?? noRuns;
+}
+
+const sharedRuns = {
+  runs: noRuns,
+  seen: null as string | null,
+  listeners: new Set<() => void>(),
+  stop: null as (() => void) | null,
+  latest: 0,
+};
+
+async function loadSharedRuns() {
+  const request = ++sharedRuns.latest;
+  const text = await fetch("/orchestra/runs.json", { cache: "no-store" })
+    .then((response) => (response.ok ? response.text() : null))
+    .catch(() => null);
+  if (request !== sharedRuns.latest || text === null || text === sharedRuns.seen) return;
+  const runs = parsed(text, parseRunIndex);
+  if (runs === null) return;
+  sharedRuns.seen = text;
+  sharedRuns.runs = runs;
+  for (const listener of sharedRuns.listeners) listener();
+}
+
+function subscribeSharedRuns(listener: () => void) {
+  sharedRuns.listeners.add(listener);
+  if (sharedRuns.stop === null) {
+    const load = () => void loadSharedRuns();
+    load();
+    const timer = window.setInterval(load, 15_000);
+    window.addEventListener("focus", load);
+    sharedRuns.stop = () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }
+  return () => {
+    sharedRuns.listeners.delete(listener);
+    if (sharedRuns.listeners.size > 0 || sharedRuns.stop === null) return;
+    sharedRuns.stop();
+    sharedRuns.stop = null;
+  };
+}
+
+export function useSharedRunIndex(): readonly RunEntry[] {
+  return useSyncExternalStore(
+    subscribeSharedRuns,
+    () => sharedRuns.runs,
+    () => noRuns,
+  );
 }
 
 export function useRunView(ticket: string | null, refreshMs: number): RunView | null {
