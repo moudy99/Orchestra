@@ -24,7 +24,7 @@ import {
 import { RouteStrip, RunRow } from "./OrchestraMenuRun";
 import { OrchestraLogo } from "./OrchestraLogo";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
-import { SingingLogo } from "./SingingLogo";
+import { OrchestraRing, SingingLogo } from "./SingingLogo";
 import { useStopOrphanedRun } from "./useOrphanedRun";
 import {
   activityOf,
@@ -348,13 +348,13 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
             aria-pressed={enabled}
             aria-label={enabled ? "Orchestra is on: " + label : "Orchestra is off"}
             className={cn(
-              "transition-[background-color,border-color,color,box-shadow] duration-300",
               enabled &&
-                "border-primary/50 font-medium text-foreground shadow-[0_0_0_3px] shadow-primary/12 aria-pressed:bg-primary/12 aria-pressed:text-foreground aria-pressed:hover:bg-primary/20 dark:text-foreground",
+                "font-semibold aria-pressed:bg-transparent aria-pressed:text-foreground aria-pressed:hover:bg-accent",
             )}
           />
         }
       >
+        {enabled ? <OrchestraRing /> : null}
         <SingingLogo enabled={enabled} />
         <span data-composer-control-label>
           {label}

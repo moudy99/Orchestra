@@ -12,6 +12,29 @@ function prefersStill() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+export function OrchestraRing() {
+  const ring = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (ring.current === null || prefersStill()) return;
+    const flow = ring.current.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(-50%)" }],
+      { duration: 6000, iterations: Infinity },
+    );
+    return () => flow.cancel();
+  }, []);
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute -inset-px overflow-hidden rounded-[inherit] p-px [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)]"
+    >
+      <span
+        ref={ring}
+        className="absolute inset-y-0 left-0 w-[200%] will-change-transform [background-image:linear-gradient(90deg,#F43F5E,#F59E0B,#10B981,#7C3AED,#F43F5E,#F59E0B,#10B981,#7C3AED,#F43F5E)]"
+      />
+    </span>
+  );
+}
+
 function play(logo: HTMLElement | null, burst: HTMLElement | null) {
   if (logo === null || logo.getAnimations().length > 0) return;
   logo.animate(
