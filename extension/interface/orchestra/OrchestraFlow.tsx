@@ -47,7 +47,7 @@ export function OrchestraFlow(props: {
       ))}
       <li
         style={entrance(steps.length)}
-        className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 transition duration-500 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none dark:text-emerald-300"
+        className="flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-xs font-medium text-success-foreground transition duration-500 starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none"
       >
         <CircleCheckIcon className="size-3.5" />
         Done
@@ -72,7 +72,7 @@ function FlowItem(props: {
       <div
         className={cn(
           "w-full max-w-xl rounded-xl border bg-card p-3 shadow-xs transition-colors hover:border-primary/40",
-          human && "border-amber-500/40 bg-amber-500/5",
+          human && "border-warning/40 bg-warning/5",
         )}
       >
         <div className="flex items-center gap-2.5">
@@ -82,7 +82,7 @@ function FlowItem(props: {
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
             {titleOf(step.kind, step.label, step.node)}
           </span>
-          {human ? <ShieldCheckIcon className="size-4 text-amber-600 dark:text-amber-400" /> : null}
+          {human ? <ShieldCheckIcon className="size-4 text-warning-foreground" /> : null}
         </div>
         <StepAgents {...props} />
         <StepLoops step={step} />
@@ -133,7 +133,7 @@ function StepLoops(props: { step: FlowStep }) {
       {props.step.loops.map((loop) => (
         <li
           key={loop.outcome}
-          className="flex w-fit items-center gap-1.5 rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300"
+          className="flex w-fit items-center gap-1.5 rounded-md bg-info/10 px-2 py-0.5 text-[11px] text-info-foreground"
         >
           <RotateCcwIcon className="size-3" />
           On {loop.outcome}, {loop.back ? "back" : "go"} to{" "}

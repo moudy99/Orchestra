@@ -17,13 +17,13 @@ export function AgentAvatar(props: { name: string; working?: boolean }) {
       className={cn(
         "relative flex size-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold",
         props.working
-          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+          ? "border-success/50 bg-success/15 text-success-foreground"
           : "border-border bg-muted text-muted-foreground",
       )}
     >
       {initials(props.name)}
       {props.working ? (
-        <span className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-emerald-500" />
+        <span className="absolute -right-0.5 -top-0.5 size-2 motion-safe:animate-status-pulse rounded-full bg-success" />
       ) : null}
     </span>
   );
@@ -71,7 +71,7 @@ function AgentRow(props: {
     <li
       className={cn(
         "flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors",
-        working ? "bg-emerald-500/8" : "hover:bg-accent/50",
+        working ? "bg-success/8" : "hover:bg-accent/50",
       )}
     >
       <AgentAvatar name={agent.nickname ?? agent.name} working={working} />
