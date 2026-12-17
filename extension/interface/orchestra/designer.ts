@@ -15,7 +15,7 @@ export type DesignerCall = Readonly<{
 export type DesignerCallParsed =
   Readonly<{ ok: true; call: DesignerCall }> | Readonly<{ ok: false; reason: string }>;
 
-export const modelLimit = 40;
+export const modelLimit = 500;
 const idRule = /^[a-z][a-z0-9-]{0,63}$/;
 const callLine =
   /^orchestra-design v1 · action (add|edit)(?: · orchestration (\S+)@(\d+))? · thread (\S+) · library (\S+)$/;

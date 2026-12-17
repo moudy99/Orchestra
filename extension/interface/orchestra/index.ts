@@ -1,5 +1,6 @@
 export { AgentLineup } from "./AgentLineup";
 export { ModelBadge } from "./ModelBadge";
+export { OrchestraAgentDivider } from "./OrchestraAgentDivider";
 export { OrchestraCallDivider } from "./OrchestraCallDivider";
 export { OrchestraLogo } from "./OrchestraLogo";
 export { OrchestraThreadMark } from "./OrchestraThreadMark";

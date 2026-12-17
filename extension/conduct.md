@@ -16,6 +16,7 @@ orchestra-call v1 · ticket <ticket> · orchestration <id>@<revision> · thread 
 orchestra-models v1 · <JSON object>    (only when the user picked models)
 orchestra-mode v1 · <thread mode>       (only when the composer knows the thread's mode)
 Before anything else, read and follow <path of this file>
+If you cannot read that file or cannot run commands, ...
 ```
 
 Parse the `orchestra-call v1` line exactly as written. Every field is separated by `·` and the values are in the order shown. If the line is missing, has a second copy anywhere in the message, or any field does not match the marker ticket, reply with exactly:

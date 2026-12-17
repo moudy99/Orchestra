@@ -186,3 +186,22 @@ test("an edit is refused when its name differs from the orchestration it changes
   writeFileSync(file, JSON.stringify(stored));
   assert.equal(reviewProposal(env, attempt, hex).ok, false);
 });
+
+test("a new name is at most 50 characters, and an edit keeps a longer stored name", async () => {
+  const env = space();
+  const path = join(env.root, "..", "draft.json");
+  mkdirSync(join(env.root, ".."), { recursive: true });
+  writeFileSync(path, JSON.stringify(starter()));
+  const argv = (name: string) => ["propose", path, "--id", "quick-fix", "--name", name];
+  const long = "n".repeat(120);
+  assert.equal(
+    (await runLibraryCommand([...argv("n".repeat(51)), "--thread", "t-1"], env)).code,
+    2,
+  );
+  const edit = await runLibraryCommand([...argv(long), "--thread", "t-1", "--parent", "1"], env);
+  assert.equal(edit.code, 0, JSON.stringify(edit.body));
+  const { attempt, proposal: file } = edit.body as { attempt: string; proposal: string };
+  const hex = /([0-9a-f]{64})\.json$/.exec(file)?.[1] ?? "";
+  const reviewed = reviewProposal(env, attempt, hex);
+  assert.ok(reviewed.ok && reviewed.proposal.name === long);
+});

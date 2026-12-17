@@ -5,6 +5,9 @@ import { dirname, join } from "node:path";
 import {
   answer,
   start,
+  stop,
+  stoppedByUser,
+  stoppedWithThread,
   submit,
   type ConductPorts,
   type Journal,
@@ -28,7 +31,7 @@ const reasonLimit = 64 * 1024;
 const staleLockMs = 5 * 60_000;
 const lockWaitMs = 90_000;
 const usage =
-  "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH] | publish";
+  "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH] | stop TICKET [--thread-idle] | publish";
 
 function pause(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -187,6 +190,12 @@ function run(args: readonly string[]): Reply {
   const wired = ports(home, ticket);
   return locked(join(home, "data", "runs", ticket + ".lock"), () => {
     if (command === "start") return start(wired, ticket);
+    if (command === "stop")
+      return stop(
+        wired,
+        ticket,
+        args.includes("--thread-idle") ? stoppedWithThread : stoppedByUser,
+      );
     const thread = flag(args, "--thread");
     if (command === "submit" && step && thread) return submit(wired, ticket, step, { thread });
     if (command === "submit" && step && args.includes("--failed"))

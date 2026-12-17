@@ -229,7 +229,7 @@ function DeleteButton(props: { orchestration: SnapshotOrchestration; onDeleted: 
     const outcome = await remove(id).catch(() => "failed" as const);
     setDeleting(false);
     setAsking(false);
-    if (outcome === "deleted") {
+    if (outcome === "done") {
       if (fallback === id) setFallback("full-team");
       toastManager.add({ type: "success", title: "Deleted " + name });
       return props.onDeleted();

@@ -65,8 +65,12 @@ export function buildCall(input: {
     ...(models === null ? [] : [models]),
     ...mode,
     "Before anything else, read and follow " + input.entry,
+    cannotConduct,
   ].join("\n");
 }
+
+export const cannotConduct =
+  "If you cannot read that file or cannot run commands, do not do the request yourself. Reply only: This model cannot conduct Orchestra runs here. Choose another model in the composer and send again.";
 
 const runtimeModes = ["full-access", "auto", "auto-accept-edits", "approval-required"];
 
@@ -74,10 +78,17 @@ export function modelsLine(models: Readonly<Record<string, Model>> | undefined) 
   const entries = Object.entries(models ?? {});
   if (entries.length === 0) return null;
   const keyed = Object.fromEntries(
-    entries.map(([role, model]) => [
-      "role:" + role,
-      { instanceId: model.instanceId, model: model.model },
-    ]),
+    entries.map(([role, model]) => {
+      const options = (model.options ?? []).map(({ id, value }) => ({ id, value: String(value) }));
+      return [
+        "role:" + role,
+        {
+          instanceId: model.instanceId,
+          model: model.model,
+          ...(options.length > 0 ? { options } : {}),
+        },
+      ];
+    }),
   );
   return "orchestra-models v1 · " + JSON.stringify(keyed);
 }
@@ -184,7 +195,12 @@ export function sha256(text: string) {
   return h.map((value) => value.toString(16).padStart(8, "0")).join("");
 }
 
-export type Model = Readonly<{ instanceId: string; model: string }>;
+export type ModelOption = Readonly<{ id: string; value: string | boolean }>;
+export type Model = Readonly<{
+  instanceId: string;
+  model: string;
+  options?: readonly ModelOption[];
+}>;
 export type SnapshotAgent = Readonly<{
   role: string;
   name: string;
@@ -229,7 +245,24 @@ function model(value: unknown): Model | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
   if (typeof value.instanceId !== "string" || typeof value.model !== "string") return undefined;
-  return { instanceId: value.instanceId, model: value.model };
+  return modelOf(value.instanceId, value.model, optionsOf(value.options));
+}
+
+function isOption(value: unknown): value is ModelOption {
+  if (!isRecord(value) || typeof value.id !== "string") return false;
+  return typeof value.value === "string" || typeof value.value === "boolean";
+}
+
+function optionsOf(value: unknown): readonly ModelOption[] {
+  return Array.isArray(value) ? value.filter(isOption).map(({ id, value }) => ({ id, value })) : [];
+}
+
+export function modelOf(
+  instanceId: string,
+  model: string,
+  options: readonly ModelOption[] = [],
+): Model {
+  return { instanceId, model, ...(options.length > 0 ? { options } : {}) };
 }
 
 function agent(value: unknown): SnapshotAgent | undefined {
@@ -517,18 +550,32 @@ export type ArchivePlan = Readonly<{
   env: Readonly<Record<string, string>>;
 }>;
 
-export function archivePlan(entry: string, id: string): ArchivePlan | null {
+function versionFolder(entry: string) {
   const folder = entry.replace(/[\\/]conduct\.md$/, "");
-  if (folder === entry || !libraryId.test(id) || !plainPath.test(folder)) return null;
+  return folder === entry || !plainPath.test(folder) ? null : folder;
+}
+
+const plainShell = { COLORTERM: "", T3CODE_TERMINAL_SHELL: "" };
+
+export function archivePlan(entry: string, id: string): ArchivePlan | null {
+  const folder = versionFolder(entry);
+  if (folder === null || !libraryId.test(id)) return null;
   const root = folder.replaceAll("\\", "/");
   return {
     command: 'node "' + root + '/bin/orchestra-lib.cjs" archive ' + id,
     cwd: folder,
-    env: {
-      ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json",
-      COLORTERM: "",
-      T3CODE_TERMINAL_SHELL: "",
-    },
+    env: { ORCHESTRA_LIB_STARTER: root + "/lib/full-team.v2.json", ...plainShell },
+  };
+}
+
+export function stopPlan(entry: string, ticket: string): ArchivePlan | null {
+  const folder = versionFolder(entry);
+  if (folder === null || !ticketRule.test(ticket)) return null;
+  const root = folder.replaceAll("\\", "/");
+  return {
+    command: 'node "' + root + '/bin/orchestra-run.cjs" stop ' + ticket + " --thread-idle",
+    cwd: folder,
+    env: plainShell,
   };
 }
 
@@ -537,29 +584,41 @@ export function gone(snapshot: Snapshot | null, id: string) {
   return snapshot.orchestrations.every((item) => item.id !== id || item.archived);
 }
 
-export type DeleteOutcome = "deleted" | "unavailable" | "failed";
+export type CommandOutcome = "done" | "unavailable" | "failed";
 
-export type ArchivePorts = Readonly<{
+export type CommandPorts = Readonly<{
   open: () => Promise<boolean>;
   write: () => Promise<boolean>;
   close: () => Promise<unknown>;
-  archived: () => Promise<boolean>;
+  done: () => Promise<boolean>;
   pause: () => Promise<unknown>;
 }>;
 
-export async function runArchive(ports: ArchivePorts, checks = 30): Promise<DeleteOutcome> {
+export async function runCommand(ports: CommandPorts, checks = 30): Promise<CommandOutcome> {
   try {
     if (!(await ports.open()) || !(await ports.write())) return "unavailable";
     for (let attempt = 0; attempt < checks; attempt += 1) {
       await ports.pause();
-      if (!(await ports.archived())) continue;
+      if (!(await ports.done())) continue;
       await ports.pause();
-      return "deleted";
+      return "done";
     }
     return "failed";
   } finally {
     await ports.close();
   }
+}
+
+const agentTask = /[\\/]\.?orchestra[\\/]data[\\/]runs[\\/]orchestra-\d{8}-\d{4}-[a-z0-9]{4}[\\/]/i;
+
+export function orchestraAgentTitle(
+  item: Readonly<{ type: string; title?: string | null; prompt?: string }>,
+  conducted: boolean,
+): string | null {
+  if (item.type !== "subagent") return null;
+  const title = item.title?.trim() ?? "";
+  if (!title.includes(" · ")) return null;
+  return conducted || agentTask.test(item.prompt ?? "") ? title : null;
 }
 
 export function initials(name: string) {
@@ -641,6 +700,6 @@ export function withAgentModel(
     ([key]) => key !== role,
   );
   const added =
-    chosen === null ? [] : [[role, { instanceId: chosen.instanceId, model: chosen.model }]];
+    chosen === null ? [] : [[role, modelOf(chosen.instanceId, chosen.model, chosen.options)]];
   return { ...overrides, [orchestration]: Object.fromEntries([...kept, ...added]) };
 }

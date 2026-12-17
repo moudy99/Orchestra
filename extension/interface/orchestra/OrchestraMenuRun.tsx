@@ -14,11 +14,9 @@ import {
   type RunView,
 } from "./runs";
 
-const cardTones: Readonly<Record<string, string>> = {
-  running: "border-success/40 bg-success/8",
-  waiting: "border-warning/40 bg-warning/8",
-  completed: "bg-muted/30",
-  stopped: "border-destructive/30 bg-destructive/5",
+const rowTones: Readonly<Record<string, string>> = {
+  running: "bg-success/6",
+  waiting: "bg-warning/6",
 };
 
 const dotTones: Readonly<Record<string, string>> = {
@@ -28,7 +26,7 @@ const dotTones: Readonly<Record<string, string>> = {
   stopped: "bg-destructive",
 };
 
-export function RunCard(props: {
+export function RunRow(props: {
   environmentId: EnvironmentId;
   run: RunEntry;
   view: RunView | null;
@@ -42,34 +40,32 @@ export function RunCard(props: {
   const working = fresh?.steps.filter((step) => step.state === "running") ?? [];
   const model = working.length === 1 ? working[0]?.model : undefined;
   return (
-    <button
-      type="button"
-      onClick={props.onOpen}
-      className={cn(
-        "flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2 text-start outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
-        cardTones[run.state],
-      )}
-    >
-      <span className="flex items-center gap-2">
+    <div className={cn("flex items-center gap-2 border-t px-2 py-1.5", rowTones[run.state])}>
+      <button
+        type="button"
+        onClick={props.onOpen}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-start outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dotTones[run.state])} />
-        <span aria-live="polite" className="min-w-0 flex-1 truncate text-sm font-medium">
-          {runWords(run)}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span aria-live="polite" className="truncate text-xs font-medium">
+            {runWords(run)}
+          </span>
+          <span className="truncate text-[11px] text-muted-foreground">
+            {[detail, elapsed(run.startedAt, live ? now : run.updatedAt)]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </span>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {elapsed(run.startedAt, live ? now : run.updatedAt)}
-        </span>
+        {model === undefined ? null : (
+          <span className="flex min-w-0 max-w-[40%] justify-end">
+            <ModelBadge environmentId={props.environmentId} model={model} />
+          </span>
+        )}
         <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="sr-only">Open this run</span>
-      </span>
-      {detail === "" && model === undefined ? null : (
-        <span className="flex min-w-0 items-center gap-2 ps-4 text-xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{detail}</span>
-          {model === undefined ? null : (
-            <ModelBadge environmentId={props.environmentId} model={model} />
-          )}
-        </span>
-      )}
-    </button>
+      </button>
+    </div>
   );
 }
 

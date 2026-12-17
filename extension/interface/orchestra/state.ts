@@ -1,3 +1,4 @@
+import { ProviderOptionSelection } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -20,6 +21,12 @@ export function threadKey(environmentId: string, threadOrDraftId: string) {
   return "orchestra:thread:" + environmentId + ":" + threadOrDraftId;
 }
 
+const ModelSchema = Schema.Struct({
+  instanceId: Schema.String,
+  model: Schema.String,
+  options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
+});
+
 const ThreadEntrySchema = Schema.Struct({
   orchestration: Schema.String,
   revision: Schema.Number,
@@ -28,12 +35,7 @@ const ThreadEntrySchema = Schema.Struct({
   project: Schema.optionalKey(Schema.String),
   startedAt: Schema.optionalKey(Schema.String),
   approved: Schema.optionalKey(Schema.String),
-  models: Schema.optionalKey(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({ instanceId: Schema.String, model: Schema.String }),
-    ),
-  ),
+  models: Schema.optionalKey(Schema.Record(Schema.String, ModelSchema)),
 });
 
 export type StoredThreadEntry = Schema.Schema.Type<typeof ThreadEntrySchema>;
@@ -70,10 +72,7 @@ export function useAgentNames() {
 }
 
 const noModels: AgentModels = {};
-const ModelsSchema = Schema.Record(
-  Schema.String,
-  Schema.Record(Schema.String, Schema.Struct({ instanceId: Schema.String, model: Schema.String })),
-);
+const ModelsSchema = Schema.Record(Schema.String, Schema.Record(Schema.String, ModelSchema));
 
 export function useAgentModels() {
   return useLocalStorage<AgentModels, AgentModels>(modelsKey, noModels, ModelsSchema);
