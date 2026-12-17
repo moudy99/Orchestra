@@ -7,7 +7,7 @@
 - [x] T003 The menu rebuilt, the off state and the model name cut short (`OrchestraSwitch.tsx`, `OrchestraMenuRun.tsx`, `AgentLineup.tsx`).
 - [x] T004 The installer's logo, wordmark and animation, with tests (`setup-art.ts`, `setup-ui.ts`, `tests/installer-art.test.ts`).
 - [x] T005 Set the version to 3.2.1 and describe the stop in the README.
-- [ ] T006 Review, PR, merge and release 3.2.1.
+- [x] T006 Review, PR, merge and release 3.2.1.
 - [x] T007 The designer lists every ready model and asks for one confirmation, with a test (`designer.ts`, `designer.md`, `tests/orchestra-designer-logic.test.ts`).
 - [x] T008 The effort per agent, with tests (`logic.ts`, `state.ts`, `AgentModelPicker.tsx` with T3's `ComposerEffortColumn` and `describeComposerEffort`, `instruct.ts`, `journal.ts`, `tests/orchestra-before-send.test.ts`, `tests/conduct-thread.test.ts`).
 - [x] T009 The switch at the bottom left with the singing logo, an orchestration choice turns Orchestra on (`SingingLogo.tsx`, `OrchestraSwitch.tsx`).
