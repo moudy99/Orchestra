@@ -20,6 +20,7 @@ import {
   unlinked,
   type Places,
 } from "./setup-host.ts";
+import { addShellFolder, removeShellFolder, shellState } from "./setup-shell.ts";
 import {
   agree,
   banner,
@@ -27,6 +28,7 @@ import {
   choose,
   fail,
   finish,
+  interactive,
   note,
   report,
   say,
@@ -246,8 +248,31 @@ async function runInstall(places: Places, version: string) {
         packageName +
         " build-interface.",
     );
+  await offerShell(places);
   nextSteps(places, version, button);
   return 0;
+}
+
+const restartForShell =
+  "Restart T3 Code so agents such as GLM can run commands and lead Orchestra runs.";
+
+async function offerShell(places: Places) {
+  const state = shellState();
+  if (state.kind === "ready") return;
+  if (state.kind === "no-git")
+    return warn(
+      "Agents such as GLM run commands with sh, which was not found. Install Git for Windows, then run install again.",
+    );
+  const asked =
+    "Agents such as GLM run commands with sh. Add " + state.folder + " to your user PATH?";
+  const allowed = interactive ? await agree(asked) : flags.has("--yes");
+  if (!allowed)
+    return warn(
+      "Not added. To let agents such as GLM lead runs, add " + state.folder + " to PATH.",
+    );
+  if (!addShellFolder(places.root, state.folder))
+    return warn("Your PATH could not be changed. Add " + state.folder + " to it yourself.");
+  say("Added " + state.folder + " to your user PATH. " + restartForShell);
 }
 
 function refused(places: Places, reason: string, item?: string) {
@@ -271,6 +296,8 @@ async function runUninstall(places: Places) {
   const result = await uninstall(deps, { holder: "setup", dataChoice });
   if (!result.ok) return refused(places, result.reason, result.item);
   for (const path of removeGenerated(places)) say("Removed generated folder " + path);
+  const shell = removeShellFolder(places.root);
+  if (shell) say("Removed " + shell + " from your user PATH, which Orchestra had added.");
   const { stage, remainingPaths, retainedReports } = result.uninstall;
   tidy(places, remove && retainedReports.length === 0);
   if (stage !== "complete") warn("Removed with items needing attention.");
