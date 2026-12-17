@@ -22,7 +22,6 @@ import {
   type ThreadEntry,
 } from "./logic";
 import { RouteStrip, RunRow } from "./OrchestraMenuRun";
-import { OrchestraLogo } from "./OrchestraLogo";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
 import { OrchestraRing, SingingLogo } from "./SingingLogo";
 import { useStopOrphanedRun } from "./useOrphanedRun";
@@ -218,12 +217,7 @@ function SwitchHeader(props: { enabled: boolean; live: boolean }) {
   return (
     <div className="flex items-center gap-3 px-3 py-3 pe-12">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-card">
-        <OrchestraLogo
-          className={cn(
-            "size-8 transition-[filter,opacity] duration-500",
-            !props.enabled && "opacity-60 grayscale",
-          )}
-        />
+        <SingingLogo enabled={props.enabled} className="size-8" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <DialogTitle className="text-sm">Orchestra</DialogTitle>
@@ -292,7 +286,6 @@ function SwitchFooter(props: {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <SingingLogo enabled={props.enabled} className="size-7" />
         <Switch
           aria-label="Use Orchestra in this thread"
           checked={props.enabled}
