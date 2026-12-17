@@ -135,7 +135,10 @@ export function viewOf(journal: Journal, settled: Settled, now: number): RunView
     title: labels.title || journal.ticket,
     state: stateOf(outcome),
     startedAt: journal.startedAt,
-    updatedAt: outcome.state === "waiting" ? now : (journal.entries.at(-1)?.at ?? now),
+    updatedAt:
+      outcome.state === "waiting"
+        ? now
+        : (journal.stopped?.at ?? journal.entries.at(-1)?.at ?? now),
     steps: steps(journal, outcome.state !== "waiting"),
     orchestration: labels.tags.find((tag) => tag.startsWith("orch:"))?.slice(5),
     thread: journal.parent ?? intakeThread(journal),

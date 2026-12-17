@@ -141,3 +141,16 @@ export function answer(ports: ConductPorts, ticket: string, step: string, given:
   run.journal.entries.push({ name: step, value: { value }, at: ports.host.now() });
   return finish(run.journal, ports);
 }
+
+export const stoppedByUser = "Stopped by the user";
+export const stoppedWithThread = "Stopped after its thread stopped";
+
+export function stop(ports: ConductPorts, ticket: string, reason = stoppedByUser): Reply {
+  const run = opened(ports, ticket);
+  if ("refusal" in run) return run.refusal;
+  const { outcome } = settle(run.journal, ports.host);
+  if (outcome.state !== "waiting")
+    return refuse("not-running", "The run " + ticket + " already ended");
+  run.journal.stopped = { at: ports.host.now(), reason };
+  return finish(run.journal, ports);
+}

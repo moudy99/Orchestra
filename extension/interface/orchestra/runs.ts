@@ -107,6 +107,10 @@ export function activityOf(run: RunEntry | null): Activity {
   return run?.state === "waiting" ? "waiting" : null;
 }
 
+export function orphanedTicket(run: RunEntry | null, threadBusy: boolean | null) {
+  return run?.state === "running" && threadBusy === false ? run.ticket : null;
+}
+
 const workingPhases: readonly string[] = ["running", "connecting"];
 
 export function threadLive(run: RunEntry | null, phase: string | undefined) {

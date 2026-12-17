@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   activityOf,
+  orphanedTicket,
   threadLive,
   elapsed,
   parseRunIndex,
@@ -22,7 +23,8 @@ import {
   agentLabel,
   archivePlan,
   buildCall,
-  runArchive,
+  cannotConduct,
+  runCommand,
   gone,
   initials,
   renamed,
@@ -30,10 +32,12 @@ import {
   flowOf,
   groupRuns,
   newTicket,
+  orchestraAgentTitle,
   parseCall,
   sha256,
   shouldStart,
   snapshotSchema,
+  stopPlan,
   withNames,
 } from "../extension/interface/orchestra/logic.ts";
 
@@ -62,6 +66,26 @@ test("a built call parses back to what it was built from", () => {
   assert.equal(parsed.call.revision, 3);
   assert.equal(parsed.call.thread, "thread-1");
   assert.equal(parsed.call.requestSha256, sha256("Add a health check endpoint."));
+});
+
+test("a subagent is shown as an Orchestra agent by its task file or by its thread's run", () => {
+  const prompt =
+    "Read the file C:\\Users\\me\\AppData\\Local\\Orchestra\\data\\runs\\orchestra-20261217-1833-y6ai\\n-plan-1.md completely and follow it.";
+  const agent = { type: "subagent", title: "Mina (Team Lead) · plan", prompt };
+  assert.equal(orchestraAgentTitle(agent, false), "Mina (Team Lead) · plan");
+  assert.equal(orchestraAgentTitle({ ...agent, prompt: "" }, false), null);
+  const home =
+    "Read the file /home/me/.orchestra/data/runs/orchestra-20261217-1833-y6ai/n-plan-1.md";
+  assert.equal(orchestraAgentTitle({ ...agent, prompt: home }, false), "Mina (Team Lead) · plan");
+  assert.equal(orchestraAgentTitle({ ...agent, prompt: "" }, true), "Mina (Team Lead) · plan");
+  assert.equal(orchestraAgentTitle({ ...agent, title: "Explore the repo" }, true), null);
+  assert.equal(orchestraAgentTitle({ ...agent, type: "dynamic_tool" }, true), null);
+});
+
+test("a call tells a model that cannot read the entry or run commands to refuse", () => {
+  const lines = call().split("\n");
+  assert.equal(lines.at(-2), "Before anything else, read and follow " + entry);
+  assert.equal(lines.at(-1), cannotConduct);
 });
 
 test("a multi-line request survives unchanged", () => {
@@ -366,6 +390,16 @@ test("a thread finds its own run by ticket first, then by thread, newest first",
   assert.equal(threadRun([mine], null, undefined), null);
 });
 
+test("a running run is orphaned only once its thread is known to be idle", () => {
+  const running = entryOf();
+  assert.equal(orphanedTicket(running, false), running.ticket);
+  assert.equal(orphanedTicket(running, true), null);
+  assert.equal(orphanedTicket(running, null), null);
+  assert.equal(orphanedTicket(entryOf({ state: "waiting", working: [] }), false), null);
+  assert.equal(orphanedTicket(entryOf({ state: "completed", working: [] }), false), null);
+  assert.equal(orphanedTicket(null, false), null);
+});
+
 test("the menu names the agent that works now, and the button shows the run's state", () => {
   const running = entryOf();
   assert.equal(runWords(running), "Leo is working");
@@ -581,6 +615,25 @@ test("the delete button builds one fixed archive command or none", () => {
     assert.equal(archivePlan(path, "quick-fix"), null, path);
 });
 
+test("a stop runs orchestra-run stop for a valid ticket from the version folder", () => {
+  const entry = "C:\\Users\\A B\\AppData\\Local\\Orchestra\\versions\\3.2.1\\conduct.md";
+  const root = "C:/Users/A B/AppData/Local/Orchestra/versions/3.2.1";
+  assert.deepEqual(stopPlan(entry, "orchestra-20261217-1009-bdad"), {
+    command:
+      'node "' + root + '/bin/orchestra-run.cjs" stop orchestra-20261217-1009-bdad --thread-idle',
+    cwd: entry.replace(/\\conduct\.md$/, ""),
+    env: { COLORTERM: "", T3CODE_TERMINAL_SHELL: "" },
+  });
+  for (const ticket of [
+    "",
+    "t1",
+    "orchestra-20261217-1009-bdad;calc",
+    "orchestra-20261217-1009-BDAD",
+  ])
+    assert.equal(stopPlan(entry, ticket), null, ticket);
+  assert.equal(stopPlan("C:\\a&b\\conduct.md", "orchestra-20261217-1009-bdad"), null);
+});
+
 test("an orchestration is gone when the library archived it or no longer lists it", () => {
   const listed = (archived: boolean) =>
     snapshotSchema({
@@ -599,22 +652,19 @@ test("a delete opens, writes, waits for the library and always closes", async ()
   const run = async (script: { open?: boolean; write?: boolean; archivedAt?: number }) => {
     const calls: string[] = [];
     let polls = 0;
-    const outcome = await runArchive(
+    const outcome = await runCommand(
       {
         open: async () => (calls.push("open"), script.open ?? true),
         write: async () => (calls.push("write"), script.write ?? true),
         close: async () => calls.push("close"),
-        archived: async () => (calls.push("read"), (polls += 1) === script.archivedAt),
+        done: async () => (calls.push("read"), (polls += 1) === script.archivedAt),
         pause: async () => calls.push("pause"),
       },
       3,
     );
     return outcome + ": " + calls.join(" ");
   };
-  assert.equal(
-    await run({ archivedAt: 2 }),
-    "deleted: open write pause read pause read pause close",
-  );
+  assert.equal(await run({ archivedAt: 2 }), "done: open write pause read pause read pause close");
   assert.equal(await run({}), "failed: open write pause read pause read pause read close");
   assert.equal(await run({ write: false }), "unavailable: open write close");
   assert.equal(await run({ open: false }), "unavailable: open close");

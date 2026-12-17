@@ -1,10 +1,9 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { WorkflowIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
-import { composerFloatingLayerProps } from "~/components/chat/composerEventScope";
 import { Button } from "~/components/ui/button";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "~/components/ui/dialog";
 import {
   Select,
   SelectItem,
@@ -22,9 +21,11 @@ import {
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
-import { RouteStrip, RunCard } from "./OrchestraMenuRun";
+import { RouteStrip, RunRow } from "./OrchestraMenuRun";
 import { OrchestraLogo } from "./OrchestraLogo";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
+import { SingingLogo } from "./SingingLogo";
+import { useStopOrphanedRun } from "./useOrphanedRun";
 import {
   activityOf,
   threadLive,
@@ -69,12 +70,15 @@ function useSwitchState(ctx: SwitchContext) {
   const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);
   const run = threadRun(useRunIndex(4000), activeThreadId, thread?.ticket);
+  useStopOrphanedRun(environmentId, activeThreadId, run);
   const chosenId = thread?.orchestration ?? fallback;
   const found = findOrchestration(library.snapshot, chosenId);
   const chosen = found?.archived ? null : found;
   const choose = (id: string) => {
     const picked = findOrchestration(library.snapshot, id);
-    if (picked) setThread({ orchestration: picked.id, revision: picked.revision });
+    if (!picked) return;
+    setThread({ orchestration: picked.id, revision: picked.revision });
+    setEnabled(true);
   };
   const changeModel = (role: string, model: Model) => {
     if (chosen) setThread((current) => withModel(current, chosen, role, model));
@@ -109,17 +113,17 @@ export function OrchestraSwitch(props: { ctx: SwitchContext }) {
   const label = state.enabled ? (state.chosen?.name ?? "Orchestra") : "Orchestra";
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <SwitchTrigger enabled={state.enabled} label={label} activity={state.activity} />
-        <PopoverPopup
-          side="top"
-          align="start"
-          className="w-[26rem] max-w-[calc(100vw-2rem)]"
-          {...composerFloatingLayerProps}
-        >
+      <Dialog open={open} onOpenChange={setOpen}>
+        <SwitchTrigger
+          key={props.ctx.activeThreadId ?? props.ctx.draftId}
+          enabled={state.enabled}
+          label={label}
+          activity={state.activity}
+        />
+        <DialogPopup className="overflow-hidden sm:max-w-md">
           <SwitchPanel state={state} ctx={props.ctx} onShow={show} />
-        </PopoverPopup>
-      </Popover>
+        </DialogPopup>
+      </Dialog>
       <OrchestraWindow
         open={windowTab !== null}
         onOpenChange={(next) => {
@@ -145,11 +149,11 @@ function SwitchPanel(props: {
   const read = useRunView(state.run?.ticket ?? null, 4000);
   const view = read !== null && read.orchestration === state.chosen?.id ? read : null;
   return (
-    <div className="flex flex-col gap-3 py-1">
-      <SwitchHeader enabled={state.enabled} live={state.locked} onChange={state.setEnabled} />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SwitchHeader enabled={state.enabled} live={state.locked} />
       <SwitchWarnings error={state.library.error} missing={state.missing} />
       {state.run === null ? null : (
-        <RunCard
+        <RunRow
           environmentId={ctx.environmentId}
           run={state.run}
           view={read}
@@ -157,7 +161,7 @@ function SwitchPanel(props: {
         />
       )}
       <SwitchBody state={state} ctx={ctx} view={view} />
-      <SwitchFooter onShow={props.onShow} />
+      <SwitchFooter enabled={state.enabled} onChange={state.setEnabled} onShow={props.onShow} />
     </div>
   );
 }
@@ -167,66 +171,66 @@ function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunVi
   const editable = !state.locked && state.chosen !== null;
   const shownModels = state.thread?.models;
   return (
-    <div className={cn("flex flex-col gap-3 transition-opacity", !state.enabled && "opacity-60")}>
-      <section className="flex flex-col gap-2">
-        <OrchestrationSelect
-          options={state.options}
-          value={state.chosen?.id ?? ""}
-          locked={state.locked}
-          onChange={state.choose}
-        />
-        <div className="h-14 overflow-y-auto">
-          <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
-        </div>
-      </section>
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t px-3 py-3 transition-opacity",
+        !state.enabled && "opacity-60",
+      )}
+    >
+      <OrchestrationSelect
+        options={state.options}
+        value={state.chosen?.id ?? ""}
+        locked={state.locked}
+        onChange={state.choose}
+      />
+      <div className="h-12 overflow-y-auto">
+        <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
+      </div>
       <section className="flex flex-col gap-1">
         <SectionLabel>{state.locked ? "Team in this run" : "Team"}</SectionLabel>
-        <div className="rounded-lg border">
-          <div className="h-60 overflow-y-auto p-1">
-            <AgentLineup
-              environmentId={ctx.environmentId}
-              agents={state.chosen?.agents ?? []}
-              current={state.working}
-              {...(shownModels ? { chosen: shownModels } : {})}
-              {...(editable ? { onModelChange: state.changeModel } : {})}
-            />
-          </div>
+        <div className="-mx-1 h-52 overflow-y-auto">
+          <AgentLineup
+            environmentId={ctx.environmentId}
+            agents={state.chosen?.agents ?? []}
+            current={state.working}
+            {...(shownModels ? { chosen: shownModels } : {})}
+            {...(editable ? { onModelChange: state.changeModel } : {})}
+          />
         </div>
-        <p className="px-1 text-xs text-muted-foreground">
-          The model you select in the composer runs the orchestration.
-        </p>
       </section>
+      <span className="text-[11px] text-muted-foreground">
+        The composer's model runs the orchestration.
+      </span>
     </div>
   );
 }
 
 function SectionLabel(props: { children: string }) {
-  return <span className="px-1 text-xs font-medium text-muted-foreground">{props.children}</span>;
+  return <span className="text-[11px] font-medium text-muted-foreground">{props.children}</span>;
 }
 
 function headerWords(enabled: boolean, live: boolean) {
-  if (!enabled) return "Off · messages go to this thread's agent";
-  return live ? "A run is in progress in this thread" : "Your next message starts a team run";
+  if (!enabled) return "Off. Messages go to this thread's agent.";
+  return live ? "A team run is in progress here." : "Your next message starts a team run.";
 }
 
-function SwitchHeader(props: {
-  enabled: boolean;
-  live: boolean;
-  onChange: (value: boolean) => void;
-}) {
+function SwitchHeader(props: { enabled: boolean; live: boolean }) {
   return (
-    <div className="flex items-center gap-3 px-1">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <PopoverTitle>Orchestra</PopoverTitle>
-        <span className="text-xs text-muted-foreground">
+    <div className="flex items-center gap-3 px-3 py-3 pe-12">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-card">
+        <OrchestraLogo
+          className={cn(
+            "size-6 transition-[filter,opacity] duration-500",
+            !props.enabled && "opacity-60 grayscale",
+          )}
+        />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <DialogTitle className="text-sm">Orchestra</DialogTitle>
+        <span className="truncate text-xs text-muted-foreground">
           {headerWords(props.enabled, props.live)}
         </span>
       </div>
-      <Switch
-        aria-label="Use Orchestra in this thread"
-        checked={props.enabled}
-        onCheckedChange={(value: boolean) => props.onChange(value)}
-      />
     </div>
   );
 }
@@ -280,12 +284,32 @@ function OptionLabel(props: { item: SnapshotOrchestration }) {
   );
 }
 
-function SwitchFooter(props: { onShow: (tab: WindowTab) => void }) {
+function SwitchFooter(props: {
+  enabled: boolean;
+  onChange: (value: boolean) => void;
+  onShow: (tab: WindowTab) => void;
+}) {
   return (
-    <div className="flex justify-end border-t px-1 pt-3">
-      <Button size="xs" variant="outline" onClick={() => props.onShow("runs")}>
-        <WorkflowIcon />
+    <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <SingingLogo enabled={props.enabled} className="size-5" />
+        <Switch
+          aria-label="Use Orchestra in this thread"
+          checked={props.enabled}
+          onCheckedChange={(value: boolean) => props.onChange(value)}
+        />
+        <span
+          className={cn(
+            "text-xs font-medium transition-colors duration-300",
+            props.enabled ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {props.enabled ? "On" : "Off"}
+        </span>
+      </div>
+      <Button size="xs" variant="ghost" onClick={() => props.onShow("runs")}>
         Open Orchestra
+        <ArrowUpRightIcon />
       </Button>
     </div>
   );
@@ -317,19 +341,27 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
       render={<span className="flex shrink-0" />}
       label={(enabled ? "Orchestra is on" : "Orchestra is off") + words}
     >
-      <PopoverTrigger
+      <DialogTrigger
         render={
           <ComposerControl
             size="xs"
             aria-pressed={enabled}
             aria-label={enabled ? "Orchestra is on: " + label : "Orchestra is off"}
+            className={cn(
+              "transition-[background-color,border-color,color,box-shadow] duration-300",
+              enabled &&
+                "border-primary/50 font-medium text-foreground shadow-[0_0_0_3px] shadow-primary/12 aria-pressed:bg-primary/12 aria-pressed:text-foreground aria-pressed:hover:bg-primary/20 dark:text-foreground",
+            )}
           />
         }
       >
-        <OrchestraLogo />
-        <span data-composer-control-label>{label}</span>
+        <SingingLogo enabled={enabled} />
+        <span data-composer-control-label>
+          {label}
+          {enabled ? null : <span className="text-muted-foreground"> (off)</span>}
+        </span>
         <ActivityDot activity={props.activity} />
-      </PopoverTrigger>
+      </DialogTrigger>
     </SharedTooltipTrigger>
   );
 }
@@ -337,7 +369,7 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
 function SwitchWarnings(props: { error: string | null; missing: boolean }) {
   if (props.error === null && !props.missing) return null;
   return (
-    <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-xs text-destructive">
+    <p className="border-t bg-destructive/5 px-3 py-2 text-xs text-destructive">
       {props.error ?? "The chosen orchestration is no longer in the library. Choose another one."}
     </p>
   );

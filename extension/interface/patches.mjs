@@ -4,6 +4,7 @@ import { join } from "node:path";
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
 export const sidebarRow = "apps/web/src/components/sidebar/SidebarThreadRow.tsx";
+export const timeline = "apps/web/src/components/chat/MessagesTimeline.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -67,6 +68,20 @@ export const patches = [
     file: userMessageRow,
     anchor: modelSwitch,
     insert: "<OrchestraCallDivider message={row.message} />",
+    before: true,
+  },
+  {
+    id: "P13a",
+    file: timeline,
+    anchor: 'import { V2EventTimelineRow } from "./TimelineV2EventRow";',
+    insert: 'import { OrchestraAgentDivider } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P13",
+    file: timeline,
+    anchor: '{row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}',
+    insert: "<OrchestraAgentDivider row={row} />",
     before: true,
   },
   {

@@ -89,9 +89,10 @@ test("a designer call round-trips for add and for edit", () => {
   assert.deepEqual(parsedEdit.ok ? parsedEdit.call.revision : null, 4);
 });
 
-test("only ready models are listed, at most forty", () => {
-  const many = Array.from({ length: 45 }, (_, index) => "instance-" + index + "/model-" + index);
-  assert.deepEqual(modelChoices(["no-slash", ...many]).length, 40);
+test("every ready model T3 Code offers is listed, up to five hundred", () => {
+  const many = Array.from({ length: 505 }, (_, index) => "instance-" + index + "/model-" + index);
+  assert.deepEqual(modelChoices(["no-slash", ...many]).length, 500);
+  assert.ok(modelChoices(many).includes("instance-41/model-41"));
   const call = buildDesignerCall({
     command: { action: "add", text: "" },
     target: null,
@@ -101,7 +102,7 @@ test("only ready models are listed, at most forty", () => {
     entry: "e",
   });
   const parsed = parseDesignerCall(call);
-  assert.equal(parsed.ok && parsed.call.models.length, 40);
+  assert.equal(parsed.ok && parsed.call.models.length, 500);
   const empty = buildDesignerCall({
     command: { action: "add", text: "" },
     target: null,

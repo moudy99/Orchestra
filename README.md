@@ -111,7 +111,9 @@ In a Git repository a writer commits on a branch named `orchestra/` plus twelve 
 
 With Orchestra on, a message you send after a run has finished starts the next run in the same thread. While a run is in progress your messages go to the thread's agent, and Orchestra takes your input only as answers to its questions. Turn the switch off to talk to the thread's agent again.
 
-The switch's menu shows a card for the thread's run, the route of the chosen orchestration with the state of each step, and the team with a model you can pick for each agent. The thread itself conducts on the model chosen in the composer.
+The button opens the Orchestra menu in the middle of the screen. In the thread, each agent the run starts gets a divider with the Orchestra logo and the agent's name. It shows the thread's run, the route of the chosen orchestration with the state of each step, and the team with a model and an effort you can pick for each agent. The switch is at the bottom left, and choosing an orchestration turns Orchestra on. The thread itself conducts on the model chosen in the composer, so that model must be able to read files and run commands. A model that cannot says so instead of answering. When Orchestra is on, the button is tinted and ringed. When it is off, the button's logo is grey and it reads "Orchestra (off)". Orchestration names are 1 to 50 characters.
+
+When you stop the thread with T3 Code's Stop button, Orchestra ends the run once the thread has had no turn, subagent or background task for 20 seconds while the thread is open. The run and any agent it showed as working are marked stopped, and the menu unlocks. A stopped run cannot be resumed. `orchestra-run stop <ticket>` does the same from a terminal.
 
 **Open Orchestra** in the menu opens the Orchestra window:
 

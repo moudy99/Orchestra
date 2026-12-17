@@ -148,6 +148,30 @@ test("models picked for this thread ride in one line after the call line and sta
   assert.equal(run().applied.includes("orchestra-models"), false);
 });
 
+test("an agent's effort rides with its model and is kept when the model is saved", () => {
+  const effort = [
+    { id: "reasoningEffort", value: "high" },
+    { id: "fastMode", value: true },
+  ];
+  const gpt = { instanceId: "codex", model: "gpt-6.2-sol", options: effort };
+  const threadEntry = { orchestration: "full-team", revision: 4, models: { backend: gpt } };
+  const line = run({ threadEntry })
+    .applied.split("\n")
+    .find((text) => text.startsWith("orchestra-models v1 · "));
+  assert.deepEqual(JSON.parse(line?.slice("orchestra-models v1 · ".length) ?? "{}"), {
+    "role:backend": {
+      instanceId: "codex",
+      model: "gpt-6.2-sol",
+      options: [
+        { id: "reasoningEffort", value: "high" },
+        { id: "fastMode", value: "true" },
+      ],
+    },
+  });
+  const saved = withAgentModel({}, "full-team", "backend", gpt);
+  assert.deepEqual(withModels(snapshot, saved)?.orchestrations[0]?.agents[0]?.model, gpt);
+});
+
 test("a model chosen for the orchestration rides with every run, and a thread pick wins", () => {
   const opus = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
   const gpt = { instanceId: "codex", model: "gpt-6.2-sol" };
