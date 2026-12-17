@@ -11,7 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { applyPatches, composer, insertOnce, patches } from "../extension/interface/patches.mjs";
+import {
+  applyPatches,
+  composer,
+  insertOnce,
+  patches,
+  sidebarRow,
+} from "../extension/interface/patches.mjs";
 
 const inComposer = patches.filter((patch) => patch.file === composer);
 
@@ -115,8 +121,38 @@ test("an anchor that appears twice stops and names its patch", () => {
 
 test("a patch that is already applied is left alone", () => {
   const patch = { id: "P1", file: "z.ts", anchor: "anchor", insert: "line", before: false };
-  const text = "line\nanchor";
+  const text = "anchor\nline";
   assert.equal(insertOnce(text, patch), text);
+});
+
+test("one insert goes in at two anchors, once each, and a second run changes nothing", () => {
+  const first = {
+    id: "P12",
+    file: "row.tsx",
+    anchor: "{a}\n{title}",
+    insert: "<Mark />",
+    before: true,
+  };
+  const second = {
+    id: "P12b",
+    file: "row.tsx",
+    anchor: "{a}\n{line}",
+    insert: "<Mark />",
+    before: true,
+  };
+  const once = insertOnce(insertOnce("{a}\n{title}\n{a}\n{line}", first), second);
+  assert.equal(once, "<Mark />\n{a}\n{title}\n<Mark />\n{a}\n{line}");
+  assert.equal(insertOnce(insertOnce(once, first), second), once);
+});
+
+test("the sidebar row shows the Orchestra mark in both of its layouts, once each", (t) => {
+  const root = staged();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  applyPatches(root);
+  applyPatches(root);
+  const row = readFileSync(join(root, sidebarRow), "utf8");
+  assert.equal(row.split("<OrchestraThreadMark ").length - 1, 2);
+  assert.equal(row.split("import { OrchestraThreadMark }").length - 1, 1);
 });
 
 test("the patch table names every patch it applies", () => {

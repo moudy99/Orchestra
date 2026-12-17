@@ -1,10 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ActivityIcon, SparklesIcon, UsersIcon, WorkflowIcon } from "lucide-react";
+import { ActivityIcon, SparklesIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogPopup, DialogTitle } from "~/components/ui/dialog";
 import type { Snapshot } from "./logic";
 import { OrchestraDefinitions } from "./OrchestraDefinitions";
 import { OrchestraHowTo } from "./OrchestraHowTo";
+import { OrchestraLogo } from "./OrchestraLogo";
 import { OrchestraRuns, type ThreadRun } from "./OrchestraRuns";
 import { OrchestraTabPanel, OrchestraTabs, type TabItem } from "./OrchestraTabs";
 
@@ -45,8 +46,8 @@ function WindowBody(props: {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <header className="relative flex flex-wrap items-center gap-3 border-b border-border/60 px-5 pt-5 pb-4 pe-12">
-        <span className="relative flex size-10 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
-          <UsersIcon className="size-5" />
+        <span className="flex size-10 items-center justify-center rounded-xl border bg-card">
+          <OrchestraLogo className="size-7" />
         </span>
         <span className="flex flex-col">
           <DialogTitle className="text-base font-semibold tracking-tight">Orchestra</DialogTitle>

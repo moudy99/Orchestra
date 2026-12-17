@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 export const composer = "apps/web/src/components/chat/ChatComposer.tsx";
 export const userMessageRow = "apps/web/src/components/chat/TimelineUserMessageRow.tsx";
+export const sidebarRow = "apps/web/src/components/sidebar/SidebarThreadRow.tsx";
 
 const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
@@ -11,6 +12,8 @@ const beforeSend = "const submission = submitComposerDraft({";
 const slashCommands = "selectedProviderSlashCommands,";
 const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
+const threadMark =
+  "<OrchestraThreadMark environmentId={thread.environmentId} threadId={thread.id} />";
 
 export const patches = [
   {
@@ -66,14 +69,42 @@ export const patches = [
     insert: "<OrchestraCallDivider message={row.message} />",
     before: true,
   },
+  {
+    id: "P12a",
+    file: sidebarRow,
+    anchor: rowImport,
+    insert: 'import { OrchestraThreadMark } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P12",
+    file: sidebarRow,
+    anchor: "{draftIndicator}\n            {title}",
+    insert: threadMark,
+    before: true,
+  },
+  {
+    id: "P12b",
+    file: sidebarRow,
+    anchor:
+      '{draftIndicator}\n              {renderLine("top", topTokens.slice(0, leadingTopTokens))}',
+    insert: threadMark,
+    before: true,
+  },
 ];
 
 function occurrences(text, anchor) {
   return text.split(anchor).length - 1;
 }
 
+function applied(patch) {
+  if (patch.replace) return patch.insert;
+  return patch.before ? patch.insert + "\n" + patch.anchor : patch.anchor + "\n" + patch.insert;
+}
+
 export function insertOnce(text, patch) {
-  if (text.includes(patch.insert)) return text;
+  const result = applied(patch);
+  if (text.includes(result)) return text;
   const found = occurrences(text, patch.anchor);
   if (found !== 1)
     throw new Error(
@@ -86,10 +117,7 @@ export function insertOnce(text, patch) {
         ": " +
         JSON.stringify(patch.anchor),
     );
-  let applied = patch.anchor + "\n" + patch.insert;
-  if (patch.replace) applied = patch.insert;
-  else if (patch.before) applied = patch.insert + "\n" + patch.anchor;
-  return text.replace(patch.anchor, applied);
+  return text.replace(patch.anchor, result);
 }
 
 export function applyPatches(root) {
