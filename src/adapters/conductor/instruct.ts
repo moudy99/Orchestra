@@ -95,7 +95,7 @@ export function delegate(journal: Journal, pending: Pending, ports: ConductPorts
     title: castOf(journal, pending).title,
     task:
       "Read the file " +
-      file +
+      file.replaceAll("\\", "/") +
       " completely and follow it. It is your whole task. End with the JSON object it asks for.",
     ...(target ? { target } : {}),
     ...(typeof fields.runtimeMode === "string" ? { runtimeMode: fields.runtimeMode } : {}),

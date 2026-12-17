@@ -28,7 +28,7 @@ Parse the `orchestra-design v1` line exactly. If it is missing or appears twice,
 
 ## 3. Interview
 
-Lead the user through the design, one step at a time, in this order. Before each step say in one short line which step it is and how many there are. Ask with your normal question tool whenever the answer is a choice, offering the likely answers and letting the user write their own. If you have no question tool, ask in a plain message and end your turn. Skip a step only when the text of the call or an earlier answer already settles it, and say what you took from it. When the text is `No description yet.`, nothing is settled: start at the first step. For an edit, first ask what to change when the text does not say, then go only through the steps the change touches.
+Lead the user through the design, one step at a time, in this order. Before each step say in one short line which step it is and how many there are. Ask with your normal question tool whenever the answer is a choice, offering the likely answers and letting the user type their own answer in the same question, with no follow-up question for a note or a typed answer. If you have no question tool, ask in a plain message and end your turn. Skip a step only when the text of the call or an earlier answer already settles it, and say what you took from it. When the text is `No description yet.`, nothing is settled: start at the first step. For an edit, first ask what to change when the text does not say, then go only through the steps the change touches.
 
 You are done when you know:
 

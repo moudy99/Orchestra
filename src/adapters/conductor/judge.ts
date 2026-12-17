@@ -30,13 +30,18 @@ function wrongParent(journal: Journal, view: ThreadView): Reply | null {
   return null;
 }
 
+function sameTask(given: string, issued: string) {
+  const slashes = (text: string) => text.trim().replace(/[\\/]+/g, "/");
+  return slashes(given) === slashes(issued);
+}
+
 function wrongAgent(journal: Journal, pending: Pending, id: string, view: ThreadView) {
   if (usedThreads(journal).includes(id))
     return refuse("thread-used", "That agent thread already answered another step");
   const parent = wrongParent(journal, view);
   if (parent) return parent;
   const task = journal.issued[pending.name]?.task;
-  if (!task || view.task.trim() !== task)
+  if (!task || !sameTask(view.task, task))
     return refuse(
       "wrong-task",
       "That agent was not started with the task of " + pending.name + ". Submit the right thread",

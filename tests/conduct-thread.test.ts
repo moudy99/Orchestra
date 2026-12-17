@@ -290,6 +290,18 @@ test("a result is accepted only from this thread's own subagent on the step's mo
   assert.equal(!reused.ok && reused.reason, "thread-used");
 });
 
+test("a Windows task path has no backslashes, and any slash spelling of it is accepted", () => {
+  const made = bench();
+  const windows = (_ticket: string, step: string) => "C:\\runs\\t1\\" + step + ".md";
+  const ports = { ...made.ports, writeTask: windows };
+  const [first] = waiting(start(ports, "t1"));
+  assert.ok(first.do === "delegate");
+  assert.match(first.task, /^Read the file C:\/runs\/t1\/n-interview-1\.md completely/);
+  const doubled = { ...first, task: first.task.replaceAll("/", "\\\\") };
+  made.agent("x", doubled, JSON.stringify(fullRun["n-interview-1"]));
+  waiting(submit(ports, "t1", "n-interview-1", { thread: "x" }));
+});
+
 test("a reply without the required JSON pauses the run with Retry or Stop", () => {
   for (const text of ["I drafted the requirements.", '{"requirements": 5, "openQuestions": []}']) {
     const made = bench();
