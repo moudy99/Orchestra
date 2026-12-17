@@ -44,12 +44,8 @@ function WindowBody(props: {
   const leave = () => props.onOpenChange(false);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-linear-to-b from-emerald-500/10 via-emerald-500/[0.03] to-transparent"
-      />
       <header className="relative flex flex-wrap items-center gap-3 border-b border-border/60 px-5 pt-5 pb-4 pe-12">
-        <span className="relative flex size-10 items-center justify-center rounded-xl bg-linear-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/25 transition-[scale,rotate,opacity] duration-700 ease-drawer starting:-rotate-12 starting:scale-50 starting:opacity-0 motion-reduce:transition-none">
+        <span className="relative flex size-10 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
           <UsersIcon className="size-5" />
         </span>
         <span className="flex flex-col">

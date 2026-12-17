@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   ArrowLeftIcon,
+  CheckIcon,
   PencilIcon,
   RotateCcwIcon,
   ShieldCheckIcon,
@@ -116,7 +117,7 @@ function DefinitionCard(props: {
       style={morph(orchestration.id)}
       className="group relative flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl border bg-card p-4 text-start shadow-xs outline-none transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <span className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-emerald-500/70 via-sky-500/70 to-violet-500/70 opacity-70 transition-opacity group-hover:opacity-100" />
+      <span className="absolute inset-x-0 top-0 h-1 bg-primary/60 opacity-70 transition-opacity group-hover:opacity-100" />
       <DefinitionTitle orchestration={orchestration} />
       <span className="flex -space-x-1.5">
         {orchestration.agents.slice(0, 7).map((agent) => (
@@ -151,7 +152,7 @@ function DefinitionTitle(props: { orchestration: SnapshotOrchestration; large?: 
   const { orchestration } = props;
   return (
     <span className="flex items-center gap-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
         <WorkflowIcon className="size-4" />
       </span>
       <span className="flex min-w-0 flex-col">
@@ -276,13 +277,9 @@ function DefaultToggle(props: { id: string }) {
       size="xs"
       variant="outline"
       aria-pressed={isDefault}
-      className={
-        isDefault
-          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-          : undefined
-      }
       onClick={() => setFallback(props.id)}
     >
+      {isDefault ? <CheckIcon aria-hidden /> : null}
       {isDefault ? "Default" : "Use as default"}
     </Button>
   );

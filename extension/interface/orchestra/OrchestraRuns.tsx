@@ -12,9 +12,9 @@ import { useRunIndex } from "./state";
 export type ThreadRun = Readonly<{ ticket: string }>;
 
 const stateDots: Readonly<Record<string, string>> = {
-  running: "bg-emerald-500 animate-pulse",
-  waiting: "bg-amber-500",
-  completed: "bg-sky-500",
+  running: "bg-success motion-safe:animate-status-pulse",
+  waiting: "bg-warning",
+  completed: "bg-info",
 };
 
 type Titles = ReadonlyMap<string, string>;
