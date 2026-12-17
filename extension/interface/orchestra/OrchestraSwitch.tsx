@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { UsersIcon, WorkflowIcon } from "lucide-react";
+import { WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "~/components/chat/ComposerControl";
 import { composerFloatingLayerProps } from "~/components/chat/composerEventScope";
@@ -23,6 +23,7 @@ import {
   type ThreadEntry,
 } from "./logic";
 import { RouteStrip, RunCard } from "./OrchestraMenuRun";
+import { OrchestraLogo } from "./OrchestraLogo";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
 import {
   activityOf,
@@ -325,7 +326,7 @@ function SwitchTrigger(props: { enabled: boolean; label: string; activity: Activ
           />
         }
       >
-        <UsersIcon />
+        <OrchestraLogo />
         <span data-composer-control-label>{label}</span>
         <ActivityDot activity={props.activity} />
       </PopoverTrigger>

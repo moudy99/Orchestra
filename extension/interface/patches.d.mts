@@ -8,6 +8,8 @@ export type Patch = Readonly<{
 }>;
 
 export const composer: string;
+export const userMessageRow: string;
+export const sidebarRow: string;
 export const patches: readonly Patch[];
 export function insertOnce(text: string, patch: Patch): string;
 export function applyPatches(root: string): void;

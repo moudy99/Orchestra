@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { AgentLineup } from "./AgentLineup";
@@ -16,6 +16,7 @@ import {
 import type { SnapshotAgent } from "./logic";
 import { RouteStrip } from "./OrchestraMenuRun";
 import { OrchestraTabPanel, OrchestraTabs, rise, riseDelay, type TabItem } from "./OrchestraTabs";
+import { OrchestraLogo } from "./OrchestraLogo";
 
 type Step = Readonly<{ title: string; text: string }>;
 type HowTab = "add" | "edit";
@@ -295,8 +296,8 @@ function Result(props: {
       </figcaption>
       <div className="relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card p-3 shadow-sm transition-shadow duration-300 hover:shadow-md">
         <span className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
-            <UsersIcon className="size-3.5" />
+          <span className="flex size-7 items-center justify-center rounded-lg border bg-card">
+            <OrchestraLogo className="size-5" />
           </span>
           <span className="text-sm font-medium">{props.name}</span>
           <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
