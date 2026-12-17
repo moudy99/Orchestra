@@ -33,6 +33,7 @@ import {
   groupRuns,
   newTicket,
   orchestraAgentTitle,
+  isOrchestraAgentCard,
   parseCall,
   sha256,
   shouldStart,
@@ -80,6 +81,27 @@ test("a subagent is shown as an Orchestra agent by its task file or by its threa
   assert.equal(orchestraAgentTitle({ ...agent, prompt: "" }, true), "Mina (Team Lead) · plan");
   assert.equal(orchestraAgentTitle({ ...agent, title: "Explore the repo" }, true), null);
   assert.equal(orchestraAgentTitle({ ...agent, type: "dynamic_tool" }, true), null);
+});
+
+test("an Orchestra agent's card is kept in the thread, also when T3 dropped its prompt", () => {
+  const prompt =
+    "Read the file C:/Users/me/AppData/Local/Orchestra/data/runs/orchestra-20261217-1833-y6ai/n-plan-1.md completely and follow it.";
+  const agent = { type: "subagent", title: "Mina (Team Lead) · plan", prompt };
+  assert.equal(isOrchestraAgentCard(agent), true);
+  assert.equal(isOrchestraAgentCard({ ...agent, title: "Requirements Analyst · interview" }), true);
+  assert.equal(isOrchestraAgentCard({ ...agent, prompt: "", promptOmitted: true }), true);
+  assert.equal(isOrchestraAgentCard({ ...agent, prompt: "" }), false);
+  assert.equal(isOrchestraAgentCard({ ...agent, prompt: "Explore the repo" }), false);
+  assert.equal(
+    isOrchestraAgentCard({ ...agent, title: "Explore the repo", promptOmitted: true }),
+    false,
+  );
+  assert.equal(
+    isOrchestraAgentCard({ ...agent, title: "Docs · Read Me", promptOmitted: true }),
+    false,
+  );
+  assert.equal(isOrchestraAgentCard({ ...agent, title: null, promptOmitted: true }), false);
+  assert.equal(isOrchestraAgentCard({ ...agent, type: "dynamic_tool" }), false);
 });
 
 test("a call tells a model that cannot read the entry or run commands to refuse", () => {

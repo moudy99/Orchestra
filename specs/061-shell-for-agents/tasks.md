@@ -6,7 +6,7 @@
 - [x] T002 The call's line for a model that cannot run commands (`logic.ts`).
 - [x] T003 A bigger logo everywhere it is shown.
 - [x] T004 Set the version to 3.2.3 and describe it in the README.
-- [ ] T005 Review, PR, merge and release 3.2.3.
+- [x] T005 Review, PR, merge and release 3.2.3.
 - [ ] T006 A real run led by GLM after T3 Code restarts.
 - [x] T007 Shorten the GitHub and npm READMEs and show the logo big at their top.
 - [x] T008 Keep one logo in the Orchestra menu: the singing logo in the header, none beside the switch.

@@ -621,6 +621,20 @@ export function orchestraAgentTitle(
   return conducted || agentTask.test(item.prompt ?? "") ? title : null;
 }
 
+const agentStep = / · [a-z][a-z0-9-]{0,63}$/;
+
+export function isOrchestraAgentCard(
+  item: Readonly<{
+    type: string;
+    title?: string | null | undefined;
+    prompt?: string | undefined;
+    promptOmitted?: true | undefined;
+  }>,
+) {
+  if (item.type !== "subagent" || !agentStep.test(item.title?.trim() ?? "")) return false;
+  return item.promptOmitted === true || agentTask.test(item.prompt ?? "");
+}
+
 export function initials(name: string) {
   const person = name.replace(/\s*\(.*$/, "") || name;
   const parts = person.split(/\s+/).filter(Boolean);
