@@ -263,3 +263,21 @@ export function runDetail(view: RunView | null) {
   const words = now.map((step) => (step.kind === "ask" ? step.title : stepTask(step.title)));
   return [...new Set(words)].join(", ");
 }
+
+function liveSteps(view: RunView | null, role: string) {
+  if (view?.state !== "running" && view?.state !== "waiting") return [];
+  return view.steps.filter((step) => step.role === role);
+}
+
+export function agentSince(view: RunView | null, role: string) {
+  const now = liveSteps(view, role).filter((step) => step.state === "running");
+  return now.length === 0 ? null : Math.min(...now.map((step) => step.startedAt));
+}
+
+export function agentRanModel(view: RunView | null, role: string) {
+  return liveSteps(view, role).findLast((step) => step.model !== undefined)?.model;
+}
+
+export function runStarting(run: RunEntry | null, ticket: string | undefined) {
+  return ticket !== undefined && run?.ticket !== ticket;
+}

@@ -62,11 +62,11 @@ function play(logo: HTMLElement | null, burst: HTMLElement | null) {
   });
 }
 
-export function SingingLogo(props: { enabled: boolean; className?: string }) {
+export function SingingLogo(props: { enabled: boolean; greet?: boolean; className?: string }) {
   const logo = useRef<HTMLSpanElement>(null);
   const burst = useRef<HTMLSpanElement>(null);
   const root = useRef<HTMLSpanElement>(null);
-  const before = useRef(props.enabled);
+  const before = useRef(props.greet ? false : props.enabled);
   useEffect(() => {
     const turnedOn = props.enabled && !before.current;
     before.current = props.enabled;

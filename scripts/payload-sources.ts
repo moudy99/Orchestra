@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.3.0";
+export const version = "3.3.1";
 export const packageName = "@moudy99/orchestra";
 export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
