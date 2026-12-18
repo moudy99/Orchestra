@@ -14,23 +14,24 @@ import {
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
-import { AgentLineup } from "./AgentLineup";
 import {
   findOrchestration,
   type Model,
   type SnapshotOrchestration,
   type ThreadEntry,
 } from "./logic";
-import { RouteStrip, RunRow } from "./OrchestraMenuRun";
+import { MenuTeam, RunLine } from "./OrchestraMenuRun";
 import { OrchestraWindow, type WindowTab } from "./OrchestraWindow";
 import { OrchestraRing, SingingLogo } from "./SingingLogo";
 import { useStopOrphanedRun } from "./useOrphanedRun";
 import {
   activityOf,
+  runStarting,
   threadLive,
   threadRun,
   workingRoles,
   type Activity,
+  type RunEntry,
   type RunView,
 } from "./runs";
 import {
@@ -93,7 +94,7 @@ function useSwitchState(ctx: SwitchContext) {
     choose,
     changeModel,
     missing: library.snapshot !== null && chosenId !== null && chosen === null,
-    locked: threadLive(run, enabled ? ctx.phase : undefined),
+    locked: threadLive(run, enabled && runStarting(run, thread?.ticket) ? ctx.phase : undefined),
     working: workingRoles(run),
     options: (library.snapshot?.orchestrations ?? []).filter(
       (item) => !item.archived && !item.damaged,
@@ -149,16 +150,13 @@ function SwitchPanel(props: {
   const view = read !== null && read.orchestration === state.chosen?.id ? read : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SwitchHeader enabled={state.enabled} live={state.locked} />
+      <SwitchHeader
+        enabled={state.enabled}
+        live={state.locked}
+        run={state.activity === null ? null : state.run}
+        view={read}
+      />
       <SwitchWarnings error={state.library.error} missing={state.missing} />
-      {state.run === null ? null : (
-        <RunRow
-          environmentId={ctx.environmentId}
-          run={state.run}
-          view={read}
-          onOpen={() => props.onShow("runs")}
-        />
-      )}
       <SwitchBody state={state} ctx={ctx} view={view} />
       <SwitchFooter enabled={state.enabled} onChange={state.setEnabled} onShow={props.onShow} />
     </div>
@@ -172,7 +170,7 @@ function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunVi
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto border-t px-3 py-3 transition-opacity",
+        "flex max-h-[min(32rem,65vh)] min-h-0 flex-col gap-3 overflow-y-auto border-t px-3 py-3 transition-opacity",
         !state.enabled && "opacity-60",
       )}
     >
@@ -182,21 +180,14 @@ function SwitchBody(props: { state: SwitchState; ctx: SwitchContext; view: RunVi
         locked={state.locked}
         onChange={state.choose}
       />
-      <div className="h-12 overflow-y-auto">
-        <RouteStrip route={state.chosen?.route ?? []} view={props.view} />
-      </div>
-      <section className="flex flex-col gap-1">
-        <SectionLabel>{state.locked ? "Team in this run" : "Team"}</SectionLabel>
-        <div className="-mx-1 h-52 overflow-y-auto">
-          <AgentLineup
-            environmentId={ctx.environmentId}
-            agents={state.chosen?.agents ?? []}
-            current={state.working}
-            {...(shownModels ? { chosen: shownModels } : {})}
-            {...(editable ? { onModelChange: state.changeModel } : {})}
-          />
-        </div>
-      </section>
+      <MenuTeam
+        environmentId={ctx.environmentId}
+        agents={state.chosen?.agents ?? []}
+        working={state.working}
+        view={props.view}
+        {...(shownModels ? { models: shownModels } : {})}
+        {...(editable ? { onModelChange: state.changeModel } : {})}
+      />
       <span className="text-[11px] text-muted-foreground">
         The composer's model runs the orchestration.
       </span>
@@ -213,7 +204,12 @@ function headerWords(enabled: boolean, live: boolean) {
   return live ? "A team run is in progress here." : "Your next message starts a team run.";
 }
 
-function SwitchHeader(props: { enabled: boolean; live: boolean }) {
+function SwitchHeader(props: {
+  enabled: boolean;
+  live: boolean;
+  run: RunEntry | null;
+  view: RunView | null;
+}) {
   return (
     <div className="flex items-center gap-3 px-3 py-3 pe-12">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-card">
@@ -221,9 +217,13 @@ function SwitchHeader(props: { enabled: boolean; live: boolean }) {
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <DialogTitle className="text-sm">Orchestra</DialogTitle>
-        <span className="truncate text-xs text-muted-foreground">
-          {headerWords(props.enabled, props.live)}
-        </span>
+        {props.run === null || !props.live ? (
+          <span className="truncate text-xs text-muted-foreground">
+            {headerWords(props.enabled, props.live)}
+          </span>
+        ) : (
+          <RunLine run={props.run} view={props.view} />
+        )}
       </div>
     </div>
   );
