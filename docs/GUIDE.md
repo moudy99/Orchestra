@@ -1,6 +1,6 @@
 # Setup and how to use
 
-<a href="https://cdn.jsdelivr.net/gh/moudy99/Orchestra@main/docs/assets/orchestra-tour.mp4"><img src="assets/orchestra-tour.png" alt="Play the 70-second tour of an Orchestra run" width="100%"></a>
+<a href="https://cdn.jsdelivr.net/gh/moudy99/Orchestra@1da7f26a8d2a10714a9de322f1c14b590b78d917/docs/assets/orchestra-tour.mp4"><img src="assets/orchestra-tour.png" alt="Play the 70-second tour of an Orchestra run" width="100%"></a>
 
 ## Set it up
 
