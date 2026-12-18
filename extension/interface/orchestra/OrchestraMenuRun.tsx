@@ -1,7 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, CheckIcon, ChevronRightIcon, PauseIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, PauseIcon, XIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
-import type { SnapshotNode } from "./logic";
+import { AgentModelPicker } from "./AgentModelPicker";
+import { agentLabel, type Model, type SnapshotAgent, type SnapshotNode } from "./logic";
 import { ModelBadge } from "./ModelBadge";
 import { useNow } from "./OrchestraRunDetails";
 import {
@@ -9,63 +10,25 @@ import {
   routeMarks,
   runDetail,
   runWords,
+  agentRanModel,
+  agentSince,
   type RouteMark,
   type RunEntry,
   type RunView,
 } from "./runs";
 
-const rowTones: Readonly<Record<string, string>> = {
-  running: "bg-success/6",
-  waiting: "bg-warning/6",
-};
-
-const dotTones: Readonly<Record<string, string>> = {
-  running: "motion-safe:animate-status-pulse bg-success",
-  waiting: "bg-warning",
-  completed: "bg-info",
-  stopped: "bg-destructive",
-};
-
-export function RunRow(props: {
-  environmentId: EnvironmentId;
-  run: RunEntry;
-  view: RunView | null;
-  onOpen: () => void;
-}) {
+export function RunLine(props: { run: RunEntry; view: RunView | null }) {
   const { run, view } = props;
   const live = run.state === "running" || run.state === "waiting";
   const now = useNow(live);
   const fresh = view !== null && view.state === run.state ? view : null;
-  const detail = runDetail(fresh);
-  const working = fresh?.steps.filter((step) => step.state === "running") ?? [];
-  const model = working.length === 1 ? working[0]?.model : undefined;
   return (
-    <div className={cn("flex items-center gap-2 border-t px-2 py-1.5", rowTones[run.state])}>
-      <button
-        type="button"
-        onClick={props.onOpen}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-start outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dotTones[run.state])} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span aria-live="polite" className="truncate text-xs font-medium">
-            {runWords(run)}
-          </span>
-          <span className="truncate text-[11px] text-muted-foreground">
-            {[detail, elapsed(run.startedAt, live ? now : run.updatedAt)]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </span>
-        {model === undefined ? null : (
-          <span className="flex min-w-0 max-w-[40%] justify-end">
-            <ModelBadge environmentId={props.environmentId} model={model} />
-          </span>
-        )}
-        <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="sr-only">Open this run</span>
-      </button>
-    </div>
+    <span className="truncate text-xs text-muted-foreground">
+      <span aria-live="polite">
+        {[runWords(run), runDetail(fresh)].filter(Boolean).join(" · ")}
+      </span>
+      {" · " + elapsed(run.startedAt, live ? now : run.updatedAt)}
+    </span>
   );
 }
 
@@ -80,6 +43,10 @@ const stopWords: Readonly<Record<string, string>> = {
   "validate-bugs": "Triage",
   summarize: "Report",
 };
+
+function stopName(stop: SnapshotNode) {
+  return stop.label === stop.node ? (stopWords[stop.kind] ?? stop.label) : stop.label;
+}
 
 const markWords: Readonly<Record<RouteMark, string>> = {
   done: "done",
@@ -140,7 +107,7 @@ function RouteStop(props: { stop: SnapshotNode; mark?: RouteMark }) {
       )}
     >
       {mark === undefined ? null : <MarkIcon mark={mark} />}
-      {stop.label === stop.node ? (stopWords[stop.kind] ?? stop.label) : stop.label}
+      {stopName(stop)}
       {mark === undefined ? null : <span className="sr-only">{", " + markWords[mark]}</span>}
     </span>
   );
@@ -158,4 +125,90 @@ function MarkIcon(props: { mark: RouteMark }) {
     );
   if (props.mark === "waiting") return <PauseIcon aria-hidden className="size-3" />;
   return null;
+}
+
+export function MenuTeam(props: {
+  environmentId: EnvironmentId;
+  agents: readonly SnapshotAgent[];
+  working: readonly string[];
+  view: RunView | null;
+  models?: Readonly<Record<string, Model | null>>;
+  onModelChange?: (role: string, model: Model) => void;
+}) {
+  const now = useNow(props.working.length > 0);
+  if (props.agents.length === 0)
+    return <p className="text-xs text-muted-foreground">No agents to show.</p>;
+  return (
+    <ul aria-label="Agents of this orchestration" className="flex flex-col">
+      {props.agents.map((agent, index) => {
+        const working = props.working.includes(agent.role);
+        const since = working ? agentSince(props.view, agent.role) : null;
+        return (
+          <li key={agent.role} className="relative flex items-center gap-2.5 py-1.5">
+            {index === props.agents.length - 1 ? null : (
+              <span
+                aria-hidden
+                className="absolute start-[7px] top-[calc(50%+8px)] -bottom-[calc(50%-8px)] w-0.5 bg-border"
+              />
+            )}
+            <span
+              aria-hidden
+              className={cn(
+                "relative flex size-4 shrink-0 items-center justify-center rounded-full border-2 bg-popover",
+                working ? "border-success ring-3 ring-success/20" : "border-border",
+              )}
+            >
+              {working ? (
+                <span className="size-1.5 motion-safe:animate-status-pulse rounded-full bg-success" />
+              ) : null}
+            </span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-sm",
+                working && "font-semibold text-success-foreground",
+              )}
+            >
+              {agentLabel(agent)}
+              {working ? (
+                <span className="font-normal text-muted-foreground">
+                  {" · working" + (since === null ? "" : " · " + elapsed(since, now))}
+                </span>
+              ) : null}
+            </span>
+            <span className="flex w-40 shrink-0 justify-start">
+              <TeamModel {...props} agent={agent} />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function TeamModel(props: {
+  environmentId: EnvironmentId;
+  agent: SnapshotAgent;
+  view: RunView | null;
+  models?: Readonly<Record<string, Model | null>>;
+  onModelChange?: (role: string, model: Model) => void;
+}) {
+  const { agent } = props;
+  const picked =
+    props.models && Object.hasOwn(props.models, agent.role)
+      ? (props.models[agent.role] ?? null)
+      : agent.model;
+  const change = props.onModelChange;
+  return change ? (
+    <AgentModelPicker
+      environmentId={props.environmentId}
+      agentName={agentLabel(agent)}
+      model={picked}
+      onChange={(next) => change(agent.role, next)}
+    />
+  ) : (
+    <ModelBadge
+      environmentId={props.environmentId}
+      model={agentRanModel(props.view, agent.role) ?? picked}
+    />
+  );
 }

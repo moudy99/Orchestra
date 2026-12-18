@@ -9,6 +9,9 @@ import {
   parseRunIndex,
   parseRunView,
   routeMarks,
+  agentSince,
+  agentRanModel,
+  runStarting,
   runDetail,
   runRows,
   runWords,
@@ -690,4 +693,44 @@ test("a delete opens, writes, waits for the library and always closes", async ()
   assert.equal(await run({}), "failed: open write pause read pause read pause read close");
   assert.equal(await run({ write: false }), "unavailable: open write close");
   assert.equal(await run({ open: false }), "unavailable: open close");
+});
+
+test("the menu times the working agent and shows the model it runs on, only during a run", () => {
+  const sol = { instanceId: "codex", model: "gpt-6.2-sol" };
+  const astra = { instanceId: "codex", model: "gpt-6.3-astra" };
+  const step = (state: string, startedAt: number, extra = {}) => ({
+    step: "n-x-1",
+    kind: "agent" as const,
+    title: "x",
+    state,
+    startedAt,
+    ...extra,
+  });
+  const view = {
+    ticket: "t",
+    title: "t",
+    state: "running" as const,
+    startedAt: 0,
+    updatedAt: 0,
+    steps: [
+      step("completed", 1, { role: "implementer", model: sol }),
+      step("running", 7, { role: "implementer", model: astra }),
+      step("completed", 2, { role: "lead" }),
+    ],
+  };
+  assert.equal(agentSince(view, "implementer"), 7);
+  assert.equal(agentSince(view, "lead"), null);
+  assert.deepEqual(agentRanModel(view, "implementer"), astra);
+  assert.equal(agentRanModel(view, "lead"), undefined);
+  const stopped = { ...view, state: "stopped" as const };
+  assert.equal(agentSince(stopped, "implementer"), null);
+  assert.equal(agentRanModel(stopped, "implementer"), undefined);
+  assert.equal(agentSince(null, "implementer"), null);
+});
+
+test("a busy thread locks the menu only while the run just sent is not listed yet", () => {
+  assert.equal(runStarting(null, undefined), false);
+  assert.equal(runStarting(entryOf({ state: "stopped" }), "t1"), false);
+  assert.equal(runStarting(entryOf({ state: "stopped" }), "t2"), true);
+  assert.equal(runStarting(null, "t2"), true);
 });
