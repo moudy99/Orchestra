@@ -370,6 +370,24 @@ test("a result followed by prose with an empty object is still accepted", () => 
   assert.deepEqual([kept.outcome, kept.value], ["done", { requirements: "R1", openQuestions: [] }]);
 });
 
+test("an earlier object of the right shape is refused when the final answer is broken", () => {
+  const made = bench();
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  const echoed = JSON.stringify({ requirements: "old", openQuestions: [] });
+  made.agent("th-1", first, echoed + '\nFinal: {"requirements": "new", openQuestions: []}');
+  submit(made.ports, "t1", first.step, { thread: "th-1" });
+  const journal = JSON.parse(made.files.get("t1") ?? "{}") as Journal;
+  const kept = journal.entries.find((entry) => entry.name === first.step)?.value as {
+    outcome: string;
+    reason: string;
+  };
+  assert.deepEqual(
+    [kept.outcome, kept.reason],
+    ["failed", "the agent did not end with the required JSON"],
+  );
+});
+
 test("a run started from a new thread pins the first agent's parent and refuses any other", () => {
   const made = bench({ payload: { threadId: "new" } });
   const [first] = waiting(start(made.ports, "t1"));

@@ -53,10 +53,12 @@ function wrongAgent(journal: Journal, pending: Pending, id: string, view: Thread
 function resultOf(pending: Pending, view: ThreadView) {
   const shape = pending.options.returns as Shape;
   const found = jsonObjects(view.text).reverse();
-  const value = found.find((item) => shapeMismatch(shape, item) === null);
+  const brokenAt = found.indexOf(undefined);
+  const usable = brokenAt < 0 ? found : found.slice(0, brokenAt);
+  const value = usable.find((item) => shapeMismatch(shape, item) === null);
   if (value !== undefined) return { value };
-  if (found.length === 0) return { reason: "the agent did not end with the required JSON" };
-  return { reason: "the agent's result is not valid: " + shapeMismatch(shape, found[0]) };
+  if (usable.length === 0) return { reason: "the agent did not end with the required JSON" };
+  return { reason: "the agent's result is not valid: " + shapeMismatch(shape, usable[0]) };
 }
 
 export function judged(

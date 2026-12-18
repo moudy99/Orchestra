@@ -101,6 +101,7 @@ export function shapeMismatch(shape: Shape, value: unknown, path = "result"): st
 }
 
 const parseAttempts = 2000;
+const scanBudget = 32_000_000;
 
 function closing(text: string, start: number) {
   let depth = 0;
@@ -149,15 +150,20 @@ function parsed(text: string): unknown {
 export function jsonObjects(text: string): unknown[] {
   const found: unknown[] = [];
   let tried = 0;
+  let scanned = 0;
   for (let start = text.indexOf("{"); start >= 0 && ++tried <= parseAttempts;) {
     const end = closing(text, start);
+    scanned += (end < 0 ? text.length : end) - start;
+    if (scanned > scanBudget) break;
     const value = end < 0 ? undefined : parsed(text.slice(start, end + 1));
-    if (value !== undefined) found.push(value);
+    found.push(value);
     start = text.indexOf("{", value === undefined ? start + 1 : end + 1);
   }
   return found;
 }
 
 export function extractJson(text: string): unknown {
-  return jsonObjects(text).at(-1);
+  return jsonObjects(text)
+    .filter((value) => value !== undefined)
+    .at(-1);
 }

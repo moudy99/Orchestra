@@ -52,28 +52,27 @@ function readText(path: string) {
 }
 
 function stepDetails(runs: string, ticket: string): Record<string, StepDetail> | undefined {
-  let journal: Journal | undefined;
   try {
-    journal = readJson(join(runs, ticket + ".json")) as Journal | undefined;
+    const journal = readJson(join(runs, ticket + ".json")) as Journal | undefined;
+    if (journal?.ticket !== ticket) return undefined;
+    const agents = Object.entries(journal.issued).filter(([, issued]) => issued.task !== undefined);
+    return Object.fromEntries(
+      agents.map(([step]) => {
+        const entry = journal.entries.find((item) => item.name === step)?.value as
+          Readonly<{ outcome?: string; value?: unknown }> | undefined;
+        const task = readText(taskPath(runs, ticket, step));
+        return [
+          step,
+          {
+            ...(task === undefined ? {} : { task }),
+            ...(entry?.outcome === "done" ? { result: entry.value } : {}),
+          },
+        ];
+      }),
+    );
   } catch {
     return undefined;
   }
-  if (journal?.ticket !== ticket || typeof journal.issued !== "object") return undefined;
-  const agents = Object.entries(journal.issued).filter(([, issued]) => issued.task !== undefined);
-  return Object.fromEntries(
-    agents.map(([step]) => {
-      const entry = journal.entries.find((item) => item.name === step)?.value as
-        Readonly<{ outcome?: string; value?: unknown }> | undefined;
-      const task = readText(taskPath(runs, ticket, step));
-      return [
-        step,
-        {
-          ...(task === undefined ? {} : { task }),
-          ...(entry?.outcome === "done" ? { result: entry.value } : {}),
-        },
-      ];
-    }),
-  );
 }
 
 function storedView(runs: string, name: string): RunView[] {
