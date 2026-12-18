@@ -717,3 +717,50 @@ export function withAgentModel(
     chosen === null ? [] : [[role, modelOf(chosen.instanceId, chosen.model, chosen.options)]];
   return { ...overrides, [orchestration]: Object.fromEntries([...kept, ...added]) };
 }
+
+const callHead = "🎼 Orchestra · ";
+const entryHead = "Before anything else, read and follow ";
+const plainValue = /^[\w.:/@+-]{0,128}$/;
+
+function plainJson(value: unknown): boolean {
+  if (typeof value === "string") return plainValue.test(value);
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return true;
+  if (Array.isArray(value)) return value.every(plainJson);
+  if (typeof value !== "object") return false;
+  return Object.entries(value).every(([key, item]) => plainValue.test(key) && plainJson(item));
+}
+
+function modelsOnly(line: string) {
+  const head = "orchestra-models v1 · ";
+  if (!line.startsWith(head)) return false;
+  try {
+    const parsed: unknown = JSON.parse(line.slice(head.length));
+    return typeof parsed === "object" && !Array.isArray(parsed) && plainJson(parsed);
+  } catch {
+    return false;
+  }
+}
+
+function modeOnly(line: string) {
+  return runtimeModes.some((mode) => line === "orchestra-mode v1 · " + mode);
+}
+
+function ourEntry(line: string | undefined, entry: string) {
+  if (line === entryHead + entry) return true;
+  const [root, file] = entry.split(/\\versions\\[^\\]+\\/);
+  if (root === undefined || file === undefined || !line?.startsWith(entryHead)) return false;
+  const path = line.slice(entryHead.length);
+  const version = path.slice(root.length + "\\versions\\".length, -("\\" + file).length);
+  return /^[0-9A-Za-z.-]+$/.test(version) && path === root + "\\versions\\" + version + "\\" + file;
+}
+
+export function quietCall(text: string, entry: string) {
+  const parsed = parseCall(text);
+  if (!parsed.ok) return null;
+  const lines = text.split("\n");
+  const tail = lines.slice(lines.indexOf(marker(parsed.call.ticket)) + 2);
+  if (tail.at(-1) !== cannotConduct || !ourEntry(tail.at(-2), entry)) return null;
+  const extra = tail.slice(0, -2);
+  if (extra.length > 2 || !extra.every((line) => modelsOnly(line) || modeOnly(line))) return null;
+  return { name: (lines[0] ?? "").slice(callHead.length), request: parsed.call.request };
+}
