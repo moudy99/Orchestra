@@ -1,6 +1,7 @@
 import type { Flow } from "../runtime.ts";
 import { reportSchemas } from "../reports.ts";
 import {
+  acceptedIssues,
   consult,
   headInput,
   label,
@@ -35,7 +36,7 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
     inputs: [
       ["Approved requirements", approved(ctx)],
       headInput(ctx, "Previous head commit"),
-      ["Accepted issues to correct", run.pending.join(", ")],
+      ["Accepted issues to correct", acceptedIssues(ctx)],
     ],
   })) as { head: string; branch: string; summary: string };
   if (!run.base) {

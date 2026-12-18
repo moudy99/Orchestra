@@ -5,6 +5,7 @@ import {
   consult,
   fromApp,
   headInput,
+  issueDetails,
   label,
   tick,
   type Handler,
@@ -14,16 +15,38 @@ import {
 
 type Decision = { id: string; verdict: string; rationale: string };
 
-function evidenceBody(bugs: readonly string[]) {
-  return bugs.map((id) => "### " + id).join("\n\n");
+function part(title: string, value: unknown) {
+  return typeof value === "string" && value.trim() ? "**" + title + "**\n\n" + value : "";
+}
+
+function evidenceBody(ctx: Parameters<Handler>[0], open: readonly Decision[]) {
+  const bugs = issueDetails(
+    ctx,
+    open.map((decision) => decision.id),
+  );
+  return open
+    .map((decision, index) => {
+      const bug = bugs[index] ?? {};
+      const title = typeof bug.title === "string" ? " · " + bug.title : "";
+      return [
+        "### " + decision.id + title,
+        part("Reproduction", bug.reproduction),
+        part("Evidence", bug.evidence),
+        part("Why the validator could not decide", decision.rationale),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+    })
+    .join("\n\n");
 }
 
 function* settleEvidence(
   ctx: Parameters<Handler>[0],
   node: string,
-  ids: readonly string[],
+  open: readonly Decision[],
 ): Flow<boolean | null | Produced> {
   const name = label(ctx, node);
+  const ids = open.map((decision) => decision.id);
   yield* tick(ctx, name + "-decided", true);
   const answer = yield* ctx.rt.T3.ask(name + "-evidence", {
     kind: "evidence",
@@ -33,7 +56,7 @@ function* settleEvidence(
       { value: "invalid", description: "Treat them as not bugs and record that" },
       { value: "stop", description: "End this run" },
     ],
-    data: { body: evidenceBody(ids) },
+    data: { body: evidenceBody(ctx, open) },
   });
   yield* tick(ctx, name + "-ruled", false);
   if (ctx.rt.Option.isNone(answer)) return null;
@@ -64,9 +87,10 @@ export function* validate(ctx: Parameters<Handler>[0], node: string): Flow<Produ
   const complete = gaps.missing.length + gaps.duplicate.length + gaps.unexpected.length === 0;
   if ((run.base && value.head !== run.head) || !complete)
     return { hold: "stale or incomplete decisions" };
-  const open = value.decisions.filter((d) => d.verdict === "inconclusive").map((d) => d.id);
+  const open = value.decisions.filter((d) => d.verdict === "inconclusive");
   const ruling = open.length ? yield* settleEvidence(ctx, node, open) : false;
-  if (ruling === null) return { hold: "bug evidence unresolved: " + open.join(", "), final: true };
+  if (ruling === null)
+    return { hold: "bug evidence unresolved: " + open.map((d) => d.id).join(", "), final: true };
   if (typeof ruling === "object") return ruling;
   const decided = value.decisions.map((d) => ({
     ...d,

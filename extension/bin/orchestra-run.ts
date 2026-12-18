@@ -14,7 +14,12 @@ import {
   type Reply,
   type ThreadView,
 } from "../../src/adapters/conductor/conduct.ts";
-import { publishRuns, readJson, writeText } from "../../src/adapters/conductor/publish.ts";
+import {
+  publishRuns,
+  readJson,
+  taskPath,
+  writeText,
+} from "../../src/adapters/conductor/publish.ts";
 import type { RunView } from "../../src/adapters/conductor/view.ts";
 import {
   containsCommit,
@@ -157,7 +162,7 @@ function ports(home: string, ticket: string): ConductPorts {
     load: () => readJson(join(runs, ticket + ".json")) as Journal | undefined,
     save: (journal) => writeText(join(runs, ticket + ".json"), JSON.stringify(journal, null, 1)),
     writeTask: (_ticket, step, text) => {
-      const path = join(runs, ticket, step.replace(/[^A-Za-z0-9-]/g, "_") + ".md");
+      const path = taskPath(runs, ticket, step);
       writeText(path, text);
       return path;
     },

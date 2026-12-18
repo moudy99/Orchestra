@@ -76,6 +76,7 @@ export function* tests(ctx: KindCtx, node: string): Flow<Produced> {
       agent: calls[i].role,
       head: result.head,
       summary: result.summary,
+      bugs: result.bugs.map((bug, index) => ({ ...bug, id: found[i][index] })),
     })),
   };
   return { node, outcome: "collected", head: run.head, issues };
