@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="132" viewBox="0 0 520 132" role="img" aria-label="Setup and how to use: open the guide">
+  <title>Setup and how to use: open the guide</title>
+  <style>
+    .title { font: 700 27px "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #ffffff; }
+    .sub { font: 500 14.5px "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #c4b5fd; letter-spacing: 0.2px; }
+    .glow { animation: pulse 2.4s ease-in-out infinite; transform-origin: 260px 66px; }
+    .arrow { animation: nudge 1.2s ease-in-out infinite; }
+    .note { animation: bob 2.4s ease-in-out infinite; transform-origin: 72px 66px; }
+    @keyframes pulse { 0%, 100% { opacity: 0.35; transform: scale(0.97); } 50% { opacity: 0.85; transform: scale(1.02); } }
+    @keyframes nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3px) rotate(-6deg); } }
+    @media (prefers-reduced-motion: reduce) { .glow, .arrow, .note { animation: none; } .sweep { display: none; } }
+  </style>
+  <defs>
+    <linearGradient id="fill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#241447"/>
+      <stop offset="1" stop-color="#140b2e"/>
+    </linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="520" y2="0">
+      <stop offset="0" stop-color="#f43f5e"/>
+      <stop offset="0.33" stop-color="#a78bfa"/>
+      <stop offset="0.66" stop-color="#10b981"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+      <animateTransform attributeName="gradientTransform" type="rotate" values="0 260 66;360 260 66" dur="6s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <clipPath id="pill">
+      <rect x="22" y="22" width="476" height="88" rx="44"/>
+    </clipPath>
+  </defs>
+
+  <rect class="glow" x="26" y="26" width="468" height="80" rx="40" fill="url(#edge)" filter="url(#blur)"/>
+  <rect x="20" y="20" width="480" height="92" rx="46" fill="url(#edge)"/>
+  <rect x="23" y="23" width="474" height="86" rx="43" fill="url(#fill)"/>
+
+  <g clip-path="url(#pill)">
+    <rect class="sweep" x="-160" y="0" width="120" height="132" fill="url(#shine)" transform="skewX(-20)">
+      <animate attributeName="x" values="-160;640;640" keyTimes="0;0.45;1" dur="3.6s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+
+  <g class="note">
+    <circle cx="72" cy="66" r="28" fill="url(#badge)"/>
+    <path d="M66 50 L84 46 L84 74" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M66 50 L66 78" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+    <ellipse cx="61" cy="79" rx="6" ry="4.6" fill="#ffffff" transform="rotate(-18 61 79)"/>
+    <ellipse cx="79" cy="75" rx="6" ry="4.6" fill="#ffffff" transform="rotate(-18 79 75)"/>
+  </g>
+
+  <text class="title" x="116" y="62">Setup &amp; how to use</text>
+  <text class="sub" x="117" y="86">Install · 70-second video · screenshots</text>
+
+  <g class="arrow">
+    <circle cx="450" cy="66" r="24" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.35"/>
+    <path d="M440 66 H459 M452 58 L460 66 L452 74" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
