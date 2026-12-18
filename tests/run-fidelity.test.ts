@@ -126,6 +126,7 @@ test("every top-level object is found despite prose, stray braces and formatting
   assert.deepEqual(extractJson('{"summary":"one\ntwo"}'), { summary: "one\ntwo" });
   assert.deepEqual(extractJson('{"s":"say \\"hi\\" {x}"}'), { s: 'say "hi" {x}' });
   assert.deepEqual(jsonObjects('Example {"a":1}, final {"a":2} then {}'), [{ a: 1 }, { a: 2 }, {}]);
+  assert.equal(extractJson("{ not json }"), undefined);
 });
 
 function view(ticket: string, startedAt: number): RunView {
@@ -184,4 +185,16 @@ test("a result is shown field by field with lists as bullets", () => {
     { label: "Open questions", text: "None" },
   ]);
   assert.equal(parseStepDetail({ s: { task: 5 } }, "missing"), null);
+});
+
+test("an echoed object of the right shape is not taken when the final answer is broken", () => {
+  const prior = '{"head":"a","findings":[]}';
+  assert.deepEqual(jsonObjects(prior + ' then {"head":"b","findings":[oops]}').slice(0, 2), [
+    { head: "a", findings: [] },
+    undefined,
+  ]);
+  const unclosed = "{".repeat(2000) + "x".repeat(1_000_000) + prior;
+  const began = Date.now();
+  jsonObjects(unclosed);
+  assert.ok(Date.now() - began < 2000);
 });

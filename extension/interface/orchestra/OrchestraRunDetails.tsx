@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquareIcon, UserIcon } from "lucide-react";
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { AgentAvatar, AgentLineup } from "./AgentLineup";
@@ -285,10 +285,14 @@ function StepOutcome(props: { ticket: string; step: RunStep }) {
 function AgentDetail(props: { ticket: string; step: RunStep }) {
   const { step } = props;
   const [detail, setDetail] = useState<StepDetail | null | undefined>(undefined);
+  const latest = useRef(0);
   const ended = step.state === "done";
   const load = (event: SyntheticEvent<HTMLDetailsElement>) => {
     if (!event.currentTarget.open) return;
-    void loadStepDetail(props.ticket, step.step).then(setDetail);
+    const request = ++latest.current;
+    void loadStepDetail(props.ticket, step.step).then((found) => {
+      if (request === latest.current) setDetail(found);
+    });
   };
   return (
     <details className="group/result" onToggle={load}>
