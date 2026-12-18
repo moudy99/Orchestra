@@ -8,6 +8,7 @@
 
 [![Validation](https://github.com/moudy99/Orchestra/actions/workflows/check.yml/badge.svg)](https://github.com/moudy99/Orchestra/actions/workflows/check.yml)
 [![npm](https://img.shields.io/npm/v/@moudy99/orchestra)](https://www.npmjs.com/package/@moudy99/orchestra)
+[![npm downloads](https://img.shields.io/npm/dm/@moudy99/orchestra)](https://www.npmjs.com/package/@moudy99/orchestra)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 
 <img src="docs/assets/orchestra-intro.gif" alt="The Orchestra logo folds into Claude at the centre of its staff; arms from Claude become GLM as planner, Codex as coder, DeepSeek as reviewer and Gemini as tester, and Claude collects their results as notes on the staff" width="100%">
