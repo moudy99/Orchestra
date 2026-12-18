@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquareIcon, UserIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { AgentAvatar, AgentLineup } from "./AgentLineup";
@@ -10,11 +10,15 @@ import { ModelBadge } from "./ModelBadge";
 import {
   agentName,
   elapsed,
+  parseStepDetail,
+  resultFields,
+  stepDetailsPath,
   usedModels,
   workingRoles,
   type RunEntry,
   type RunStep,
   type RunView,
+  type StepDetail,
 } from "./runs";
 import { useRunView } from "./state";
 
@@ -108,6 +112,7 @@ export function ConductedRun(props: {
         <div className="flex min-w-0 flex-col gap-3">
           <StepList
             environmentId={props.environmentId}
+            ticket={view.ticket}
             steps={view.steps}
             until={until}
             onOpen={open}
@@ -154,6 +159,7 @@ function RunHeader(props: {
 
 function StepList(props: {
   environmentId: EnvironmentId;
+  ticket: string;
   steps: readonly RunStep[];
   until: number;
   onOpen: (threadId: string) => void;
@@ -166,6 +172,7 @@ function StepList(props: {
         <StepRow
           key={step.step}
           environmentId={props.environmentId}
+          ticket={props.ticket}
           step={step}
           until={props.until}
           onOpen={props.onOpen}
@@ -177,6 +184,7 @@ function StepList(props: {
 
 function StepRow(props: {
   environmentId: EnvironmentId;
+  ticket: string;
   step: RunStep;
   until: number;
   onOpen: (threadId: string) => void;
@@ -221,7 +229,7 @@ function StepRow(props: {
           </span>
         </div>
         <StepTimes step={step} until={props.until} />
-        <StepOutcome step={step} />
+        <StepOutcome ticket={props.ticket} step={step} />
       </div>
     </li>
   );
@@ -239,20 +247,83 @@ function StepTimes(props: { step: RunStep; until: number }) {
   );
 }
 
-function StepOutcome(props: { step: RunStep }) {
-  const { note, text } = props.step;
+const detailsSummary =
+  "cursor-pointer text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+const detailsText =
+  "mt-1 max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2";
+
+async function loadStepDetail(ticket: string, step: string) {
+  const value: unknown = await fetch(stepDetailsPath(ticket), { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null);
+  return parseStepDetail(value, step);
+}
+
+function StepOutcome(props: { ticket: string; step: RunStep }) {
+  const { note, text, kind } = props.step;
+  if (kind === "agent")
+    return (
+      <div className="flex flex-col gap-1 text-xs">
+        {note === undefined ? null : <span className="font-medium">{note}</span>}
+        <AgentDetail ticket={props.ticket} step={props.step} />
+      </div>
+    );
   if (note === undefined && text === undefined) return null;
   return (
     <div className="flex flex-col gap-1 text-xs">
       {note === undefined ? null : <span className="font-medium">{note}</span>}
       {text === undefined ? null : (
         <details className="group/result">
-          <summary className="cursor-pointer text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-            Show what it returned
-          </summary>
-          <p className="mt-1 max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-2">
-            {text}
-          </p>
+          <summary className={detailsSummary}>Show the reason</summary>
+          <p className={detailsText}>{text}</p>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function AgentDetail(props: { ticket: string; step: RunStep }) {
+  const { step } = props;
+  const [detail, setDetail] = useState<StepDetail | null | undefined>(undefined);
+  const ended = step.state === "done";
+  const load = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    if (!event.currentTarget.open) return;
+    void loadStepDetail(props.ticket, step.step).then(setDetail);
+  };
+  return (
+    <details className="group/result" onToggle={load}>
+      <summary className={detailsSummary}>
+        {ended ? "Show its task and what it returned" : "Show its task"}
+      </summary>
+      {detail === undefined ? (
+        <p className="mt-1 text-muted-foreground">Loading…</p>
+      ) : (
+        <StepDetailView detail={detail} fallback={step.text} />
+      )}
+    </details>
+  );
+}
+
+function StepDetailView(props: { detail: StepDetail | null; fallback: string | undefined }) {
+  const { detail, fallback } = props;
+  if (detail === null)
+    return <p className={detailsText}>{fallback ?? "This run did not keep the agent's task."}</p>;
+  return (
+    <div className="mt-1 flex flex-col gap-2">
+      {detail.result === undefined ? null : (
+        <dl className="flex flex-col gap-2">
+          {resultFields(detail.result).map((field) => (
+            <div key={field.label} className="flex flex-col gap-0.5">
+              <dt className="font-medium">{field.label}</dt>
+              <dd className={detailsText}>{field.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {detail.task === undefined ? null : (
+        <details>
+          <summary className={detailsSummary}>Its task</summary>
+          <pre className={cn(detailsText, "font-sans")}>{detail.task}</pre>
         </details>
       )}
     </div>

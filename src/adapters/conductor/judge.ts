@@ -1,7 +1,7 @@
 import { targetOf, tokenOf, type Token } from "./instruct.ts";
 import { refuse, type Journal, type Refused, type Reply, type ThreadView } from "./journal.ts";
 import type { Pending } from "./runtime.ts";
-import { extractJson, shapeMismatch, type Shape } from "./shape.ts";
+import { jsonObjects, shapeMismatch, type Shape } from "./shape.ts";
 
 const failedStates = new Set(["failed", "cancelled", "interrupted", "rolled_back"]);
 const workingStates = new Set(["preparing", "queued", "starting", "running", "waiting"]);
@@ -51,10 +51,12 @@ function wrongAgent(journal: Journal, pending: Pending, id: string, view: Thread
 }
 
 function resultOf(pending: Pending, view: ThreadView) {
-  const value = extractJson(view.text);
-  if (value === undefined) return { reason: "the agent did not end with the required JSON" };
-  const problem = shapeMismatch(pending.options.returns as Shape, value);
-  return problem === null ? { value } : { reason: "the agent's result is not valid: " + problem };
+  const shape = pending.options.returns as Shape;
+  const found = jsonObjects(view.text).reverse();
+  const value = found.find((item) => shapeMismatch(shape, item) === null);
+  if (value !== undefined) return { value };
+  if (found.length === 0) return { reason: "the agent did not end with the required JSON" };
+  return { reason: "the agent's result is not valid: " + shapeMismatch(shape, found[0]) };
 }
 
 export function judged(

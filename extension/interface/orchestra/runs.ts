@@ -89,6 +89,46 @@ export function parseRunView(value: unknown): RunView | null {
   return { ...(value as unknown as RunView), steps: value["steps"].flatMap(step) };
 }
 
+export type StepDetail = Readonly<{ task?: string; result?: unknown }>;
+
+export function stepDetailsPath(ticket: string) {
+  return "/orchestra/runs/" + encodeURIComponent(ticket) + ".steps.json";
+}
+
+export function parseStepDetail(value: unknown, step: string): StepDetail | null {
+  const found = fields(fields(value)?.[step]);
+  if (found === null) return null;
+  const task = typeof found["task"] === "string" ? { task: found["task"] } : {};
+  return { ...task, ...(found["result"] === undefined ? {} : { result: found["result"] }) };
+}
+
+function fieldName(key: string) {
+  const spaced = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function shownValue(value: unknown, indent: string): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value))
+    return value.length === 0
+      ? "None"
+      : value.map((item) => indent + "• " + shownValue(item, indent + "  ").trimStart()).join("\n");
+  const found = fields(value);
+  if (found === null) return String(value);
+  return Object.entries(found)
+    .map(([key, item]) => indent + fieldName(key) + ": " + shownValue(item, indent + "  "))
+    .join("\n");
+}
+
+export function resultFields(result: unknown) {
+  const found = fields(result);
+  if (found === null) return [{ label: "Result", text: shownValue(result, "") }];
+  return Object.entries(found).map(([key, item]) => ({
+    label: fieldName(key),
+    text: shownValue(item, ""),
+  }));
+}
+
 export function threadRun(
   runs: readonly RunEntry[],
   threadId: string | null,

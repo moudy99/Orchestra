@@ -355,6 +355,21 @@ test("the result shape is described for the agent and checked on the way back", 
   assert.equal(extractJson("no json here"), undefined);
 });
 
+test("a result followed by prose with an empty object is still accepted", () => {
+  const made = bench();
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  const result = JSON.stringify({ requirements: "R1", openQuestions: [] });
+  made.agent("th-1", first, result + "\nI left openQuestions as [] and used {} nowhere.");
+  submit(made.ports, "t1", first.step, { thread: "th-1" });
+  const journal = JSON.parse(made.files.get("t1") ?? "{}") as Journal;
+  const kept = journal.entries.find((entry) => entry.name === first.step)?.value as {
+    outcome: string;
+    value: unknown;
+  };
+  assert.deepEqual([kept.outcome, kept.value], ["done", { requirements: "R1", openQuestions: [] }]);
+});
+
 test("a run started from a new thread pins the first agent's parent and refuses any other", () => {
   const made = bench({ payload: { threadId: "new" } });
   const [first] = waiting(start(made.ports, "t1"));

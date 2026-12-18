@@ -60,6 +60,7 @@ const retryable = new Set([
   "missing, duplicate or stale tests",
 ]);
 const exhausted = new Set(["correction limit", "issue limit"]);
+const maxAttempts = 5;
 
 type State = Readonly<{
   rt: Runtime;
@@ -135,35 +136,41 @@ function restore(memo: RunMemo, before: RunMemo) {
   memo.approval = before.approval;
 }
 
+type Retry = Readonly<{ retry: string; automatic: boolean }>;
+
+function verdict(state: State, run: GraphRun, produced: Produced, spent: number): Advance | Retry {
+  const first = state.memo.attempt === 1;
+  if (isOutcome(produced)) {
+    const moved = advance(state.graph, run, { ...produced, elapsed: spent });
+    if (moved.kind !== "hold" || !retryable.has(moved.reason)) return moved;
+    return { retry: moved.reason, automatic: first };
+  }
+  const reason = produced.hold;
+  if (exhausted.has(reason) || produced.final === true) return { kind: "hold", reason };
+  return { retry: reason, automatic: first && (retryable.has(reason) || produced.retry === true) };
+}
+
+function limitOf(state: State, run: GraphRun, spent: number) {
+  if (run.elapsed + spent >= state.revision.limits.runMinutes) return "run time limit";
+  return state.memo.attempt >= maxAttempts ? "retry limit" : "";
+}
+
 function* settle(state: State, run: GraphRun, node: string): Flow<Advance> {
   const { memo, revision } = state;
   const counted = revision.nodes[node].assignments.length > 0;
+  let spent = 0;
   for (memo.attempt = 1; ; memo.attempt++) {
     const before = { ...memo, reports: { ...memo.reports }, history: [...memo.history] };
     const produced = yield* attempt(state, run, node);
-    const spent = yield* tick(
-      context(state, run),
-      label(context(state, run), node) + "-clock",
-      counted,
-    );
-    if (isOutcome(produced)) {
-      const moved = advance(state.graph, run, { ...produced, elapsed: spent });
-      if (moved.kind !== "hold" || !retryable.has(moved.reason)) return moved;
-      const automaticHold = memo.attempt === 1;
-      if (automaticHold || (yield* resumed(state, run, node, moved.reason))) {
-        restore(memo, before);
-        memo.rejection = moved.reason;
-        continue;
-      }
-      return moved;
-    }
-    const reason = produced.hold;
-    const final = exhausted.has(reason) || produced.final === true;
-    const automatic = memo.attempt === 1 && (retryable.has(reason) || produced.retry === true);
-    if (final || !(automatic || (yield* resumed(state, run, node, reason))))
-      return { kind: "hold", reason };
+    spent += yield* tick(context(state, run), label(context(state, run), node) + "-clock", counted);
+    const next = verdict(state, run, produced, spent);
+    if (!("retry" in next)) return next;
+    const limit = limitOf(state, run, spent);
+    if (limit) return { kind: "hold", reason: next.retry + "; " + limit };
+    if (!next.automatic && !(yield* resumed(state, run, node, next.retry)))
+      return { kind: "hold", reason: next.retry };
     restore(memo, before);
-    memo.rejection = reason;
+    memo.rejection = next.retry;
   }
 }
 

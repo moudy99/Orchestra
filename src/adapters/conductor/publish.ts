@@ -12,10 +12,18 @@ import { unlinkedPath } from "../library/io.ts";
 import { nodeFileIo } from "../library/node-io.ts";
 import { interfaceMarker } from "../library/publish.ts";
 import { ticketName } from "../t3/requests.ts";
+import type { Journal } from "./journal.ts";
 import { indexOf, isRunView, type RunIndex, type RunView } from "./view.ts";
 
 const shownRuns = 50;
 const viewSuffix = ".view.json";
+const stepsSuffix = ".steps.json";
+
+export type StepDetail = Readonly<{ task?: string; result?: unknown }>;
+
+export function taskPath(runs: string, ticket: string, step: string) {
+  return join(runs, ticket, step.replace(/[^A-Za-z0-9-]/g, "_") + ".md");
+}
 
 export function writeText(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true });
@@ -33,6 +41,39 @@ export function readJson(path: string): unknown {
     throw error;
   }
   return JSON.parse(text) as unknown;
+}
+
+function readText(path: string) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+function stepDetails(runs: string, ticket: string): Record<string, StepDetail> | undefined {
+  let journal: Journal | undefined;
+  try {
+    journal = readJson(join(runs, ticket + ".json")) as Journal | undefined;
+  } catch {
+    return undefined;
+  }
+  if (journal?.ticket !== ticket || typeof journal.issued !== "object") return undefined;
+  const agents = Object.entries(journal.issued).filter(([, issued]) => issued.task !== undefined);
+  return Object.fromEntries(
+    agents.map(([step]) => {
+      const entry = journal.entries.find((item) => item.name === step)?.value as
+        Readonly<{ outcome?: string; value?: unknown }> | undefined;
+      const task = readText(taskPath(runs, ticket, step));
+      return [
+        step,
+        {
+          ...(task === undefined ? {} : { task }),
+          ...(entry?.outcome === "done" ? { result: entry.value } : {}),
+        },
+      ];
+    }),
+  );
 }
 
 function storedView(runs: string, name: string): RunView[] {
@@ -60,16 +101,22 @@ function interfaceFolders(home: string) {
     .filter((folder) => existsSync(join(folder, interfaceMarker)));
 }
 
-function publishTo(folder: string, shown: readonly RunView[], index: RunIndex, changed?: string) {
+type Shown = Readonly<{ view: RunView; steps?: Record<string, StepDetail> }>;
+
+function publishTo(folder: string, shown: readonly Shown[], index: RunIndex, changed?: string) {
   const target = unlinkedPath(folder, join(folder, "orchestra", "runs"), nodeFileIo);
   mkdirSync(target, { recursive: true });
-  for (const view of shown) {
+  for (const { view, steps } of shown) {
     const file = join(target, view.ticket + ".json");
     const keep = changed !== undefined && view.ticket !== changed && existsSync(file);
-    if (!keep) writeText(file, JSON.stringify(view));
+    if (keep) continue;
+    writeText(file, JSON.stringify(view));
+    if (steps) writeText(join(target, view.ticket + stepsSuffix), JSON.stringify(steps));
   }
   writeText(join(folder, "orchestra", "runs.json"), JSON.stringify(index));
-  const listed = new Set(shown.map((view) => view.ticket + ".json"));
+  const listed = new Set(
+    shown.flatMap(({ view }) => [view.ticket + ".json", view.ticket + stepsSuffix]),
+  );
   for (const name of readdirSync(target))
     if (name.endsWith(".json") && !listed.has(name)) rmSync(join(target, name), { force: true });
 }
@@ -80,6 +127,12 @@ export function publishRuns(home: string, changed?: RunView) {
   const views = storedViews(runs);
   const index = indexOf(views, shownRuns);
   const tickets = new Set(index.runs.map((run) => run.ticket));
-  const shown = views.filter((view) => tickets.has(view.ticket));
+  const shown = views
+    .filter((view) => tickets.has(view.ticket))
+    .map((view) => {
+      const fresh = changed === undefined || view.ticket === changed.ticket;
+      const steps = fresh ? stepDetails(runs, view.ticket) : undefined;
+      return steps ? { view, steps } : { view };
+    });
   for (const folder of interfaceFolders(home)) publishTo(folder, shown, index, changed?.ticket);
 }
