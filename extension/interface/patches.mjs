@@ -72,6 +72,28 @@ export const patches = [
     before: true,
   },
   {
+    id: "P15b",
+    file: userMessageRow,
+    anchor: 'import ChatMarkdown from "../ChatMarkdown";',
+    insert: 'import { OrchestraCallMessage } from "../orchestra";',
+    before: false,
+  },
+  {
+    id: "P15",
+    file: userMessageRow,
+    anchor: "    <ChatMarkdown\n      text={props.text}\n      cwd={props.markdownCwd}",
+    insert:
+      "    <OrchestraCallMessage text={props.text}>{(text) => <ChatMarkdown\n      text={text}\n      cwd={props.markdownCwd}",
+    replace: true,
+  },
+  {
+    id: "P15a",
+    file: userMessageRow,
+    anchor: "headingLevelOffset={MESSAGE_HEADING_LEVEL}\n    />",
+    insert: "headingLevelOffset={MESSAGE_HEADING_LEVEL}\n    />}</OrchestraCallMessage>",
+    replace: true,
+  },
+  {
     id: "P13a",
     file: timeline,
     anchor: 'import { V2EventTimelineRow } from "./TimelineV2EventRow";',
