@@ -256,6 +256,26 @@ export function approved(ctx: KindCtx) {
   return note + "\n\n" + ctx.memo.requirements;
 }
 
+const issueLists = ["findings", "bugs", "decisions"];
+
+function listed(report: Report): Report[] {
+  const lists = [...issueLists, "reports"].map((key) => report[key]);
+  const found = lists.flatMap((list) => (Array.isArray(list) ? (list as unknown[]) : []));
+  return found.flatMap((item) =>
+    typeof item === "object" && item !== null ? [item as Report, ...listed(item as Report)] : [],
+  );
+}
+
+export function issueDetails(ctx: KindCtx, ids: readonly string[]): readonly Report[] {
+  const items = Object.values(ctx.memo.reports).flatMap(listed);
+  return ids.map((id) => Object.assign({ id }, ...items.filter((item) => item?.id === id)));
+}
+
+export function acceptedIssues(ctx: KindCtx) {
+  const { pending } = ctx.run;
+  return pending.length ? JSON.stringify(issueDetails(ctx, pending)) : "";
+}
+
 export function rejected(memo: RunMemo): Inputs {
   return memo.rejection ? [["Why your previous result was rejected", memo.rejection]] : [];
 }

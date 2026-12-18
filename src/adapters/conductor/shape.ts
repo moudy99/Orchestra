@@ -102,20 +102,62 @@ export function shapeMismatch(shape: Shape, value: unknown, path = "result"): st
 
 const parseAttempts = 2000;
 
-export function extractJson(text: string): unknown {
-  const end = text.lastIndexOf("}");
-  let tried = 0;
-  for (
-    let start = text.indexOf("{");
-    start >= 0 && start < end;
-    start = text.indexOf("{", start + 1)
-  ) {
-    if (++tried > parseAttempts) return undefined;
+function closing(text: string, start: number) {
+  let depth = 0;
+  let inside = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (inside) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inside = false;
+    } else if (char === '"') inside = true;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) return index;
+  }
+  return -1;
+}
+
+function escapedControls(text: string) {
+  let inside = false;
+  let escaped = false;
+  let out = "";
+  for (const char of text) {
+    if (inside && !escaped && char < " ") {
+      out += JSON.stringify(char).slice(1, -1);
+      continue;
+    }
+    if (char === '"' && !escaped) inside = !inside;
+    escaped = inside && char === "\\" && !escaped;
+    out += char;
+  }
+  return out;
+}
+
+function parsed(text: string): unknown {
+  for (const candidate of [text, escapedControls(text)]) {
     try {
-      return JSON.parse(text.slice(start, end + 1)) as unknown;
+      return JSON.parse(candidate) as unknown;
     } catch {
       continue;
     }
   }
   return undefined;
+}
+
+export function jsonObjects(text: string): unknown[] {
+  const found: unknown[] = [];
+  let tried = 0;
+  for (let start = text.indexOf("{"); start >= 0 && ++tried <= parseAttempts;) {
+    const end = closing(text, start);
+    const value = end < 0 ? undefined : parsed(text.slice(start, end + 1));
+    if (value !== undefined) found.push(value);
+    start = text.indexOf("{", value === undefined ? start + 1 : end + 1);
+  }
+  return found;
+}
+
+export function extractJson(text: string): unknown {
+  return jsonObjects(text).at(-1);
 }
