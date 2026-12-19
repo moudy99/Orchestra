@@ -373,12 +373,50 @@ export function shouldStart(input: { enabled: boolean; live: boolean; prompt: st
   const prompt = input.prompt.trim();
   if (prompt.length === 0) return false;
   if (prompt.startsWith("/")) return false;
-  return parseCall(prompt).ok === false;
+  return !prompt.startsWith(resumeHead + "\n") && parseCall(prompt).ok === false;
+}
+
+const resumeHead = "🎼 Orchestra · Continue";
+const threadValue = /^[A-Za-z0-9][A-Za-z0-9:%._-]{0,399}$/;
+
+function resumeMessage(context: SendContext, ticket: string, prompt: string) {
+  const thread = context.activeThreadId;
+  if (!thread || !threadValue.test(thread) || !ticketRule.test(ticket)) return null;
+  const mode = context.runtimeMode ?? "inherit";
+  if (mode !== "inherit" && !runtimeModes.includes(mode)) return null;
+  return [
+    resumeHead,
+    prompt,
+    "orchestra-resume v1 · ticket " +
+      ticket +
+      " · thread " +
+      thread +
+      " · mode " +
+      mode +
+      " · message sha256:" +
+      sha256(prompt),
+    entryHead + context.entry,
+    cannotConduct,
+  ].join("\n");
+}
+
+function quietResume(text: string, entry: string) {
+  const lines = text.split("\n");
+  if (lines.at(-1) !== cannotConduct || !ourEntry(lines.at(-2), entry)) return null;
+  const match =
+    /^orchestra-resume v1 · ticket (\S+) · thread (\S+) · mode (\S+) · message sha256:([a-f0-9]{64})$/.exec(
+      lines.at(-3) ?? "",
+    );
+  if (!match || !ticketRule.test(match[1] ?? "") || !threadValue.test(match[2] ?? "")) return null;
+  if (match[3] !== "inherit" && !runtimeModes.includes(match[3] ?? "")) return null;
+  const request = lines.slice(1, -3).join("\n");
+  return sha256(request) === match[4] ? { name: "Continue", request } : null;
 }
 
 export type SendContext = Readonly<{
   enabled: boolean;
   live: boolean;
+  resumeTicket?: string | null | undefined;
   promptRef: { current: string };
   applyPromptReplacementStable: (start: number, end: number, text: string) => void;
   environmentId: string;
@@ -406,6 +444,13 @@ export function orchestraBeforeSend(context: SendContext): "send" | "cancel" {
     return "send";
   }
   if (!shouldStart({ enabled: context.enabled, live: context.live, prompt })) return "send";
+  if (context.resumeTicket === null) return "cancel";
+  if (context.resumeTicket !== undefined) {
+    const message = resumeMessage(context, context.resumeTicket, prompt);
+    if (message === null) return "cancel";
+    context.applyPromptReplacementStable(0, prompt.length, message);
+    return "send";
+  }
   const id = context.threadEntry?.orchestration ?? context.defaultId;
   const orchestration = findOrchestration(context.snapshot, id);
   if (!orchestration || orchestration.damaged || orchestration.archived) return "cancel";
@@ -542,7 +587,7 @@ export function agentLabel(agent: SnapshotAgent) {
 }
 
 const libraryId = /^[a-z][a-z0-9-]{0,63}$/;
-const plainPath = /^[\p{L}\p{N} _.:()'\\/-]+$/u;
+const plainPath = /^[\p{L}\p{N} _.~:()'\\/-]+$/u;
 
 export type ArchivePlan = Readonly<{
   command: string;
@@ -568,12 +613,15 @@ export function archivePlan(entry: string, id: string): ArchivePlan | null {
   };
 }
 
-export function stopPlan(entry: string, ticket: string): ArchivePlan | null {
+export function stopPlan(entry: string, ticket: string, checkpoint?: number): ArchivePlan | null {
   const folder = versionFolder(entry);
   if (folder === null || !ticketRule.test(ticket)) return null;
   const root = folder.replaceAll("\\", "/");
+  if (checkpoint !== undefined && (!Number.isSafeInteger(checkpoint) || checkpoint < 0))
+    return null;
+  const guard = checkpoint === undefined ? "" : " --checkpoint " + checkpoint;
   return {
-    command: 'node "' + root + '/bin/orchestra-run.cjs" stop ' + ticket + " --thread-idle",
+    command: 'node "' + root + '/bin/orchestra-run.cjs" stop ' + ticket + " --thread-idle" + guard,
     cwd: folder,
     env: plainShell,
   };
@@ -755,6 +803,8 @@ function ourEntry(line: string | undefined, entry: string) {
 }
 
 export function quietCall(text: string, entry: string) {
+  if (text.startsWith(resumeHead + "\n") && text.includes("\norchestra-resume v1 · "))
+    return quietResume(text, entry);
   const parsed = parseCall(text);
   if (!parsed.ok) return null;
   const lines = text.split("\n");

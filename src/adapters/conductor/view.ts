@@ -1,8 +1,9 @@
 import type { AgentModel } from "../t3/runtime.ts";
-import type { Journal, Settled } from "./journal.ts";
+import { stoppedWithThread, type Journal, type Settled } from "./journal.ts";
 import { intakeThread } from "./judge.ts";
 
-export type StepState = "running" | "done" | "failed" | "waiting" | "answered" | "stopped";
+export type StepState =
+  "running" | "done" | "failed" | "waiting" | "answered" | "stopped" | "paused";
 export type StepView = Readonly<{
   step: string;
   kind: "agent" | "ask";
@@ -17,9 +18,10 @@ export type StepView = Readonly<{
   note?: string;
   text?: string;
 }>;
-export type RunState = "running" | "waiting" | "completed" | "stopped";
+export type RunState = "running" | "waiting" | "completed" | "stopped" | "paused";
 export type RunView = Readonly<{
   schema: 1;
+  checkpoint?: number;
   ticket: string;
   title: string;
   state: RunState;
@@ -34,6 +36,7 @@ export type RunView = Readonly<{
   report?: string;
 }>;
 export type RunEntry = Readonly<{
+  checkpoint?: number;
   ticket: string;
   title: string;
   state: RunState;
@@ -43,7 +46,11 @@ export type RunEntry = Readonly<{
   orchestration?: string;
   thread?: string;
 }>;
-export type RunIndex = Readonly<{ schema: 1; runs: readonly RunEntry[] }>;
+export type RunIndex = Readonly<{
+  schema: 1;
+  runs: readonly RunEntry[];
+  retired?: readonly string[];
+}>;
 
 const textLimit = 6000;
 const reportLimit = 60_000;
@@ -101,9 +108,11 @@ function model(value: AgentModel | undefined) {
   return value ? { instanceId: value.instanceId, model: value.model } : undefined;
 }
 
-function steps(journal: Journal, ended: boolean): StepView[] {
+function steps(journal: Journal, state: RunState): StepView[] {
+  const ended = state === "stopped" || state === "completed";
+  const entries = new Map(journal.entries.map((item) => [item.name, item]));
   return Object.entries(journal.issued).map(([step, issued]) => {
-    const entry = journal.entries.find((item) => item.name === step);
+    const entry = entries.get(step);
     const kind = issued.task === undefined ? "ask" : "agent";
     const result = (kind === "agent" ? agentResult : askResult)(fields(entry?.value), ended);
     const used = fields(fields(entry?.value).thread);
@@ -116,7 +125,7 @@ function steps(journal: Journal, ended: boolean): StepView[] {
       role: issued.role,
       node: issued.node,
       model: model(issued.model ?? (used.model as AgentModel | undefined)),
-      ...result,
+      ...(!entry && state === "paused" ? { state: "paused" as const } : result),
     });
   });
 }
@@ -128,21 +137,26 @@ function stateOf(outcome: Settled["outcome"]): RunState {
 
 export function viewOf(journal: Journal, settled: Settled, now: number): RunView {
   const { outcome, labels } = settled;
+  const state = journal.stopped?.reason === stoppedWithThread ? "paused" : stateOf(outcome);
   const result = fields(outcome.state === "completed" ? outcome.result : undefined);
   return defined({
     schema: 1 as const,
     ticket: journal.ticket,
     title: labels.title || journal.ticket,
-    state: stateOf(outcome),
+    state,
+    checkpoint: journal.checkpoint,
     startedAt: journal.startedAt,
     updatedAt:
       outcome.state === "waiting"
         ? now
         : (journal.stopped?.at ?? journal.entries.at(-1)?.at ?? now),
-    steps: steps(journal, outcome.state !== "waiting"),
+    steps: steps(journal, state),
     orchestration: labels.tags.find((tag) => tag.startsWith("orch:"))?.slice(5),
     thread: journal.parent ?? intakeThread(journal),
-    reason: outcome.state === "stopped" ? outcome.reason.slice(0, textLimit) : undefined,
+    reason:
+      state === "stopped" && outcome.state === "stopped"
+        ? outcome.reason.slice(0, textLimit)
+        : undefined,
     head: word(result.head, 80),
     branch: word(result.branch, 400),
     report: word(result.report, reportLimit),
@@ -152,6 +166,7 @@ export function viewOf(journal: Journal, settled: Settled, now: number): RunView
 function entryOf(view: RunView): RunEntry {
   return defined({
     ticket: view.ticket,
+    checkpoint: view.checkpoint,
     title: view.title,
     state: view.state,
     startedAt: view.startedAt,
@@ -176,6 +191,13 @@ export function isRunView(value: unknown): value is RunView {
 }
 
 export function indexOf(views: readonly RunView[], keep: number): RunIndex {
-  const newest = views.toSorted((left, right) => right.startedAt - left.startedAt).slice(0, keep);
-  return { schema: 1, runs: newest.map(entryOf) };
+  const runs: RunEntry[] = [];
+  const retired: string[] = [];
+  const newest = views.toSorted((left, right) => right.startedAt - left.startedAt);
+  for (const [index, view] of newest.entries()) {
+    if (index >= keep && (view.state === "completed" || view.state === "stopped"))
+      retired.push(view.ticket);
+    else runs.push(entryOf(view));
+  }
+  return { schema: 1, runs, ...(retired.length ? { retired } : {}) };
 }

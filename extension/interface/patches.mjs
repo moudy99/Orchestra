@@ -11,6 +11,8 @@ const composerImport = '} from "./ComposerSpeechButton";';
 const composerSlot = "{speechControls}";
 const composerHooks = "const primaryEnvironmentId = usePrimaryEnvironmentId();";
 const beforeSend = "const submission = submitComposerDraft({";
+const oldSend =
+  'if (orchestraSend({ promptRef, applyPromptReplacementStable, runtimeMode, phase }) === "cancel") { event?.preventDefault(); return false; }';
 const slashCommands = "selectedProviderSlashCommands,";
 const modelSwitch = "{modelSwitch ? (";
 const rowImport = 'import { SharedTooltipTrigger } from "../ui/shared-tooltip";';
@@ -45,8 +47,7 @@ export const patches = [
     id: "P3",
     file: composer,
     anchor: beforeSend,
-    insert:
-      'if (orchestraSend({ promptRef, applyPromptReplacementStable, runtimeMode, phase }) === "cancel") { event?.preventDefault(); return false; }',
+    insert: oldSend.replace("if (", 'if (submissionTarget === "provider-turn" && '),
     before: true,
   },
   {
@@ -156,7 +157,29 @@ function applied(patch) {
   return patch.before ? patch.insert + "\n" + patch.anchor : patch.anchor + "\n" + patch.insert;
 }
 
+// T3 0.1.17 moved the model note, renders display text with secret links,
+// and limits the number of ordinary agent cards kept inline.
+const nextAnchors = {
+  P7: { anchor: "{specialRow ? (" },
+  P15: {
+    anchor: "    <ChatMarkdown\n      text={text}\n      cwd={props.markdownCwd}",
+    insert:
+      "    <OrchestraCallMessage text={text}>{(text) => <ChatMarkdown\n      text={text}\n      cwd={props.markdownCwd}",
+  },
+  P14: {
+    anchor:
+      "batch.length <= INLINE_AGENT_LIMIT &&\n      batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))",
+    insert:
+      'batch.some(({ projectedItem: { item } }) => item.type === "subagent" && isOrchestraAgentCard(item)) ||\n      (batch.length <= INLINE_AGENT_LIMIT && batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item)))',
+  },
+};
+
 export function insertOnce(text, patch) {
+  if (patch.id === "P3" && text.includes(oldSend + "\n" + beforeSend))
+    text = text.replace(oldSend, patch.insert);
+  const alternate = nextAnchors[patch.id];
+  if (alternate && !text.includes(patch.anchor) && !text.includes(applied(patch)))
+    patch = { ...patch, ...alternate };
   const result = applied(patch);
   if (text.includes(result)) return text;
   const found = occurrences(text, patch.anchor);

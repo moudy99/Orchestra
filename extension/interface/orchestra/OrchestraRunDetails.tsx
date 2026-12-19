@@ -25,6 +25,7 @@ import { useRunView } from "./state";
 const stateWords: Readonly<Record<string, string>> = {
   running: "Working",
   waiting: "Waiting for you",
+  paused: "Paused",
   completed: "Completed",
   stopped: "Stopped",
   done: "Done",
@@ -35,6 +36,7 @@ const stateWords: Readonly<Record<string, string>> = {
 const stateTones: Readonly<Record<string, string>> = {
   running: "border-success/40 bg-success/10 text-success-foreground",
   waiting: "border-warning/40 bg-warning/10 text-warning-foreground",
+  paused: "border-warning/40 bg-warning/10 text-warning-foreground",
   completed: "border-info/40 bg-info/10 text-info-foreground",
   done: "border-info/40 bg-info/10 text-info-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
@@ -336,6 +338,12 @@ function StepDetailView(props: { detail: StepDetail | null; fallback: string | u
 
 function RunResult(props: { view: RunView }) {
   const { view } = props;
+  if (view.state === "paused")
+    return (
+      <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
+        Send a message in the original thread with Orchestra on to continue.
+      </p>
+    );
   if (view.state === "stopped")
     return (
       <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">

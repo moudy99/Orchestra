@@ -24,11 +24,23 @@ export function samePair(a: HostPair, b: HostPair) {
   return a.desktop === b.desktop && a.server === b.server;
 }
 
-export function supports(manifest: PackageManifest, host: HostSnapshot) {
+export function hostTag(value: string) {
   return (
-    manifest.architecture === host.architecture &&
-    manifest.hostPairs.some((pair) => samePair(pair, hostPair(host)))
+    value.length <= 80 && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9]+(?:[.+-][a-zA-Z0-9]+)*)?$/.test(value)
   );
+}
+
+export function supportsHost(
+  manifest: PackageManifest,
+  host: Pick<HostSnapshot, "desktop" | "server" | "threadReader">,
+) {
+  if (manifest.hostPolicy === "thread-reader")
+    return host.threadReader === true && hostTag(host.desktop) && host.desktop === host.server;
+  return manifest.hostPairs.some((pair) => samePair(pair, host));
+}
+
+export function supports(manifest: PackageManifest, host: HostSnapshot) {
+  return manifest.architecture === host.architecture && supportsHost(manifest, host);
 }
 
 export async function unsettledWriter(deps: LifecycleDeps) {

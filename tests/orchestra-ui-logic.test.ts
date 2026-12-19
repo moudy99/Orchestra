@@ -3,10 +3,13 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import {
   activityOf,
+  resumeTicket,
+  followUp,
   orphanedTicket,
   threadLive,
   elapsed,
   parseRunIndex,
+  parseRunCatalog,
   parseRunView,
   routeMarks,
   agentSince,
@@ -425,6 +428,40 @@ test("a running run is orphaned only once its thread is known to be idle", () =>
   assert.equal(orphanedTicket(null, false), null);
 });
 
+test("a locally saved ticket survives an empty or stale loaded index until a terminal result", () => {
+  const ended = entryOf({ state: "completed", ticket: "old" });
+  const catalog = parseRunCatalog({ schema: 1, runs: [ended], retired: ["older"] });
+  assert.deepEqual([...(catalog?.knownTickets ?? [])], ["old", "older"]);
+  assert.equal(catalog?.runs.length, 1);
+  assert.equal(followUp(null, "th-1", "idle", "new", true), null);
+  assert.equal(followUp(null, "th-1", "idle", "new", false), "new");
+  assert.equal(followUp(ended, "th-1", "idle", "new", false), "new");
+  assert.equal(followUp(ended, "th-1", "idle", "old", false), undefined);
+  assert.equal(followUp(null, "th-1", "running", "new", false), undefined);
+  assert.equal(followUp(ended, null, "idle", "new", false), undefined);
+  assert.equal(followUp(entryOf({ state: "paused" }), "th-1", "idle", undefined, false), "t1");
+});
+
+test("an idle follow-up resumes before and after the grace period, only in this thread", () => {
+  const paused = entryOf({ state: "paused", working: [] });
+  for (const state of ["running", "waiting", "paused"] as const)
+    assert.equal(resumeTicket(entryOf({ state }), "th-1", "idle"), "t1");
+  for (const state of ["completed", "stopped"] as const)
+    assert.equal(resumeTicket(entryOf({ state }), "th-1", "idle"), undefined);
+  assert.equal(resumeTicket(paused, "other", "idle"), undefined);
+  assert.equal(resumeTicket(paused, "th-1", "running"), undefined);
+  assert.equal(threadRun([paused], "other", "t1"), null);
+  assert.equal(activityOf(paused), "paused");
+  assert.match(runWords(paused), /paused/i);
+  assert.deepEqual(workingRoles(paused), []);
+  assert.equal(orphanedTicket(paused, false), null);
+  assert.deepEqual(parseRunIndex({ schema: 1, runs: [paused] }), [paused]);
+  assert.match(
+    stopPlan(entry, "orchestra-20261217-1009-bdad", 9)?.command ?? "",
+    /--checkpoint 9$/,
+  );
+});
+
 test("the menu names the agent that works now, and the button shows the run's state", () => {
   const running = entryOf();
   assert.equal(runWords(running), "Leo is working");
@@ -657,6 +694,11 @@ test("a stop runs orchestra-run stop for a valid ticket from the version folder"
   ])
     assert.equal(stopPlan(entry, ticket), null, ticket);
   assert.equal(stopPlan("C:\\a&b\\conduct.md", "orchestra-20261217-1009-bdad"), null);
+  const short = "C:\\Users\\TESTUS~1\\AppData\\Local\\Orchestra\\conduct.md";
+  assert.equal(
+    stopPlan(short, "orchestra-20261217-1009-bdad", 4)?.cwd,
+    "C:\\Users\\TESTUS~1\\AppData\\Local\\Orchestra",
+  );
 });
 
 test("an orchestration is gone when the library archived it or no longer lists it", () => {

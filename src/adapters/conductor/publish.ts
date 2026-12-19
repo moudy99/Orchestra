@@ -12,7 +12,7 @@ import { unlinkedPath } from "../library/io.ts";
 import { nodeFileIo } from "../library/node-io.ts";
 import { interfaceMarker } from "../library/publish.ts";
 import { ticketName } from "../t3/requests.ts";
-import type { Journal } from "./journal.ts";
+import { stoppedWithThread, type Journal } from "./journal.ts";
 import { indexOf, isRunView, type RunIndex, type RunView } from "./view.ts";
 
 const shownRuns = 50;
@@ -55,10 +55,11 @@ function stepDetails(runs: string, ticket: string): Record<string, StepDetail> |
   try {
     const journal = readJson(join(runs, ticket + ".json")) as Journal | undefined;
     if (journal?.ticket !== ticket) return undefined;
+    const values = new Map(journal.entries.map((item) => [item.name, item.value]));
     const agents = Object.entries(journal.issued).filter(([, issued]) => issued.task !== undefined);
     return Object.fromEntries(
       agents.map(([step]) => {
-        const entry = journal.entries.find((item) => item.name === step)?.value as
+        const entry = values.get(step) as
           Readonly<{ outcome?: string; value?: unknown }> | undefined;
         const task = readText(taskPath(runs, ticket, step));
         return [
@@ -79,7 +80,19 @@ function storedView(runs: string, name: string): RunView[] {
   try {
     const view = readJson(join(runs, name));
     if (!isRunView(view) || !ticketName.test(view.ticket)) return [];
-    return name === view.ticket + viewSuffix ? [view] : [];
+    if (name !== view.ticket + viewSuffix) return [];
+    if (view.state !== "stopped" || view.reason !== stoppedWithThread) return [view];
+    // The old idle detector used a distinctive terminal reason. Explicit stops stay final.
+    return [
+      {
+        ...view,
+        state: "paused",
+        reason: undefined,
+        steps: view.steps.map((step) =>
+          step.state === "stopped" ? { ...step, state: "paused" } : step,
+        ),
+      },
+    ];
   } catch {
     return [];
   }

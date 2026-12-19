@@ -1,4 +1,5 @@
 import type { AgentModel, Fields } from "../t3/runtime.ts";
+import { digest } from "../t3/kinds/common.ts";
 import type { Ask, Choice, ConductPorts, Delegate, Journal, Target } from "./journal.ts";
 import type { Pending } from "./runtime.ts";
 import { describeShape, type Shape } from "./shape.ts";
@@ -55,9 +56,7 @@ export function tokenOf(pending: Pending, id: string): Token {
 function taskText(pending: Pending) {
   const earlier = (pending.options.thread as Token | undefined)?.id;
   const note = earlier
-    ? "\n\nAn earlier pass of this role ran in thread " +
-      earlier +
-      ". You have no memory of it: everything you need is in this file and in the project."
+    ? "\n\nUse the prior handoff above. Check only new facts, gaps or changed files."
     : "";
   const shape = describeShape(pending.options.returns as Shape);
   return String(pending.options.brief) + note + "\n\n" + finishRule + "\n\n" + shape + "\n";
@@ -87,16 +86,23 @@ export function castOf(journal: Journal, pending: Pending): Cast {
 
 export function delegate(journal: Journal, pending: Pending, ports: ConductPorts): Delegate {
   const fields = fieldsOf(pending);
-  const file = ports.writeTask(journal.ticket, pending.name, taskText(pending));
+  const issued = journal.issued[pending.name];
+  const task =
+    issued?.task ??
+    "Read the file " +
+      ports.writeTask(journal.ticket, pending.name, taskText(pending)) +
+      " completely and follow it. It is your whole task. End with the JSON object it asks for.";
   const target = targetOf(pending);
+  const request = [journal.ticket, pending.name];
+  if (issued?.interrupted) request.push("resume", issued.interruptedRun ?? issued.child ?? "");
   return {
     do: "delegate",
+    clientRequestId: "orchestra-" + digest(request.join("/")).slice(0, 32),
+    ...(issued?.child ? { thread: issued.child } : {}),
+    ...(issued?.interrupted ? { interrupted: true } : {}),
     step: pending.name,
-    title: castOf(journal, pending).title,
-    task:
-      "Read the file " +
-      file +
-      " completely and follow it. It is your whole task. End with the JSON object it asks for.",
+    title: issued?.title ?? castOf(journal, pending).title,
+    task,
     ...(target ? { target } : {}),
     ...(typeof fields.runtimeMode === "string" ? { runtimeMode: fields.runtimeMode } : {}),
     ...(fields.workspace === undefined ? {} : { isolation: "worktree" as const }),

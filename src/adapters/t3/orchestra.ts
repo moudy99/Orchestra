@@ -13,6 +13,7 @@ import {
   isOutcome,
   label,
   newMemo,
+  permission,
   stopped,
   tick,
   type Handler,
@@ -133,6 +134,7 @@ function restore(memo: RunMemo, before: RunMemo) {
   memo.rejection = before.rejection;
   memo.openQuestions = before.openQuestions;
   memo.requirements = before.requirements;
+  memo.discovery = before.discovery;
   memo.approval = before.approval;
 }
 
@@ -167,7 +169,9 @@ function* settle(state: State, run: GraphRun, node: string): Flow<Advance> {
     if (!("retry" in next)) return next;
     const limit = limitOf(state, run, spent);
     if (limit) return { kind: "hold", reason: next.retry + "; " + limit };
-    if (!next.automatic && !(yield* resumed(state, run, node, next.retry)))
+    const writer =
+      state.rt.confirmWriterRetry && permission(context(state, run), node) === "edit-and-commit";
+    if ((!next.automatic || writer) && !(yield* resumed(state, run, node, next.retry)))
       return { kind: "hold", reason: next.retry };
     restore(memo, before);
     memo.rejection = next.retry;

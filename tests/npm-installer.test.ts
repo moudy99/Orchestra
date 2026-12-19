@@ -70,6 +70,34 @@ test("doctor reports a missing T3 Code, fails and writes nothing", () => {
   assert.deepEqual(left, ["payload.json"]);
 });
 
+test("doctor probes an unlisted T3 CLI without opening any thread or changing its selection", (t) => {
+  const { places, local, base } = libraryMachine();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const payload = join(base, "payload.json");
+  const portable = { ...manifest, hostPolicy: "thread-reader", hostPairs: [] };
+  writeFileSync(payload, JSON.stringify({ manifest: portable, files: {} }));
+  const folder = join(places.t3Home, "bin");
+  mkdirSync(folder);
+  const stub =
+    process.platform === "win32"
+      ? '@echo off\r\nif "%1"=="--version" (echo t3 v12.34.56) else if "%1 %2 %3"=="thread show --help" (echo %OPTIONS%)\r\n'
+      : '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "t3 v12.34.56"; elif [ "$*" = "thread show --help" ]; then echo "$OPTIONS"; fi\n';
+  writeFileSync(join(folder, "t3.cmd"), stub, { mode: 0o755 });
+  const probe = (options: string) =>
+    spawnSync(process.execPath, ["scripts/setup.ts", "doctor", "--payload=" + payload], {
+      encoding: "utf8",
+      env: { ...process.env, LOCALAPPDATA: local, T3CODE_HOME: places.t3Home, OPTIONS: options },
+    });
+  const ready = probe("--messages integer --json");
+  assert.match(ready.stdout, /Thread history and JSON output available/);
+  if (process.platform === "win32") assert.equal(ready.status, 0, ready.stderr);
+  const missing = probe("--json");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /Requires t3 thread show/);
+  assert.deepEqual(readdirSync(local), []);
+  assert.deepEqual(readdirSync(join(places.t3Home, "userdata")), []);
+});
+
 test("install without a usable T3 Code stops before writing anything", () => {
   const { code, out, left } = setup("install", "--yes");
   assert.equal(code, 1);

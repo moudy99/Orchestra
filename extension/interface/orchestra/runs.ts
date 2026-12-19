@@ -9,7 +9,7 @@ type RunRow = Readonly<{
   endedAt: string | null;
 }>;
 
-export type RunState = "running" | "waiting" | "completed" | "stopped";
+export type RunState = "running" | "waiting" | "completed" | "stopped" | "paused";
 export type RunStep = Readonly<{
   step: string;
   kind: "agent" | "ask";
@@ -25,6 +25,7 @@ export type RunStep = Readonly<{
   text?: string;
 }>;
 export type RunEntry = Readonly<{
+  checkpoint?: number;
   ticket: string;
   title: string;
   state: RunState;
@@ -45,7 +46,7 @@ export type RunView = Omit<RunEntry, "working"> &
 
 type Fields = Readonly<Record<string, unknown>>;
 
-const states: readonly string[] = ["running", "waiting", "completed", "stopped"];
+const states: readonly string[] = ["running", "waiting", "completed", "stopped", "paused"];
 export const runPrefix = "run:";
 
 function fields(value: unknown): Fields | null {
@@ -82,6 +83,17 @@ export function parseRunIndex(value: unknown): readonly RunEntry[] | null {
   return index["runs"]
     .filter(known)
     .filter((run) => Array.isArray(run["working"])) as unknown as RunEntry[];
+}
+
+export function parseRunCatalog(value: unknown) {
+  const runs = parseRunIndex(value);
+  if (runs === null) return null;
+  const knownTickets = new Set(runs.map((run) => run.ticket));
+  const retired = fields(value)?.["retired"];
+  if (Array.isArray(retired)) {
+    for (const ticket of retired) if (typeof ticket === "string") knownTickets.add(ticket);
+  }
+  return { runs, knownTickets };
 }
 
 export function parseRunView(value: unknown): RunView | null {
@@ -135,15 +147,18 @@ export function threadRun(
   ticket: string | undefined,
 ): RunEntry | null {
   const mine = (run: RunEntry) =>
-    (ticket !== undefined && run.ticket === ticket) ||
+    (ticket !== undefined &&
+      run.ticket === ticket &&
+      (threadId === null || !run.thread || run.thread === threadId)) ||
     (threadId !== null && run.thread === threadId);
   return runs.filter(mine).toSorted((left, right) => right.startedAt - left.startedAt)[0] ?? null;
 }
 
-export type Activity = "working" | "waiting" | null;
+export type Activity = "working" | "waiting" | "paused" | null;
 
 export function activityOf(run: RunEntry | null): Activity {
   if (run?.state === "running") return "working";
+  if (run?.state === "paused") return "paused";
   return run?.state === "waiting" ? "waiting" : null;
 }
 
@@ -152,6 +167,28 @@ export function orphanedTicket(run: RunEntry | null, threadBusy: boolean | null)
 }
 
 const workingPhases: readonly string[] = ["running", "connecting"];
+
+export function resumeTicket(run: RunEntry | null, threadId: string | null, phase: string) {
+  if (!threadId || !run || workingPhases.includes(phase) || activityOf(run) === null)
+    return undefined;
+  return !run.thread || run.thread === threadId ? run.ticket : undefined;
+}
+
+// A send can race the first index load or the next publication. Only a known
+// terminal ticket is evidence that the locally started run has finished.
+export function followUp(
+  run: RunEntry | null,
+  threadId: string | null,
+  phase: string,
+  saved: string | undefined,
+  loading: boolean,
+) {
+  if (!threadId || workingPhases.includes(phase)) return undefined;
+  if (loading && saved) return null;
+  const active = resumeTicket(run, threadId, phase);
+  if (active) return active;
+  return saved && runStarting(run, saved) ? saved : undefined;
+}
 
 export function threadLive(run: RunEntry | null, phase: string | undefined) {
   return activityOf(run) !== null || (phase !== undefined && workingPhases.includes(phase));
@@ -168,6 +205,7 @@ export function agentName(title: string) {
 
 export function runWords(run: RunEntry | null) {
   if (run === null) return "No run in this thread yet";
+  if (run.state === "paused") return "Run paused";
   if (run.state === "waiting") return "The run waits for your answer";
   if (run.state !== "running") return "Run " + run.state;
   const names = run.working.map((agent) => agentName(agent.title));
@@ -192,10 +230,7 @@ export function runRows(runs: readonly RunEntry[], titles: ReadonlyMap<string, s
     title: (run.thread === undefined ? undefined : titles.get(run.thread)) || run.title,
     thread: run.thread ?? null,
     startedAt: new Date(run.startedAt).toISOString(),
-    endedAt:
-      run.state === "running" || run.state === "waiting"
-        ? null
-        : new Date(run.updatedAt).toISOString(),
+    endedAt: activityOf(run) !== null ? null : new Date(run.updatedAt).toISOString(),
   }));
 }
 
@@ -206,7 +241,7 @@ export function usedModels(steps: readonly RunStep[]): Readonly<Record<string, M
   return models;
 }
 
-export type RouteMark = "done" | "running" | "waiting" | "failed" | "passed" | "ahead";
+export type RouteMark = "done" | "running" | "waiting" | "paused" | "failed" | "passed" | "ahead";
 
 function named(step: string, node: string) {
   const prefix = "n-" + node + "-";
@@ -224,6 +259,7 @@ function markOf(steps: readonly RunStep[]): RouteMark {
   const states = steps.map((step) => step.state);
   if (states.includes("running")) return "running";
   if (states.includes("waiting")) return "waiting";
+  if (states.includes("paused")) return "paused";
   const latest = new Map<string, string>();
   for (const step of steps) if (step.kind === "agent") latest.set(step.role ?? "", step.state);
   const failed = [...latest.values()].some((state) => state === "failed" || state === "stopped");

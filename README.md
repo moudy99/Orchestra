@@ -21,7 +21,7 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
 ## Quick start
 
-Needs Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 (open it once first) and Git for Windows.
+Needs Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (open it once first) and Git for Windows.
 
 ```sh
 npx @moudy99/orchestra@latest
@@ -41,11 +41,11 @@ Then [finish setup in T3 Code](docs/GUIDE.md#set-it-up) and [run your first chan
 
 ## Good to know
 
-- It works with T3 Code 0.1.16 only. A T3 Code update needs a new Orchestra release.
+- **T3 updates** usually need no action. Orchestra keeps your selected button and checks for the thread commands it needs. Run `npx @moudy99/orchestra doctor` if something stops working. A breaking change to T3's interfaces can still require an Orchestra update.
 - Agents run on your own provider accounts, and a Full Team run starts at least eight of them.
 - A Git repo needs at least one commit before a run.
 - In a Git repo the team works on an `orchestra/…` branch and is told never to push. Commit or stash your own changes first.
-- A stopped run can't be resumed.
+- Send another message in the same thread with Orchestra on to continue after T3's Stop button. Explicitly cancelling Orchestra ends that run.
 
 ## Learn more
 

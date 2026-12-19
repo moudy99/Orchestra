@@ -115,6 +115,30 @@ test("a missing anchor stops and names its patch", () => {
   );
 });
 
+test("the 0.1.17 anchors preserve display text and the inline limit for ordinary agents", () => {
+  const cases = [
+    ["P7", "{specialRow ? (", "<OrchestraCallDivider message={row.message} />"],
+    [
+      "P15",
+      "    <ChatMarkdown\n      text={text}\n      cwd={props.markdownCwd}",
+      "<OrchestraCallMessage text={text}>",
+    ],
+    [
+      "P14",
+      "batch.length <= INLINE_AGENT_LIMIT &&\n      batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))",
+      "isOrchestraAgentCard(item)",
+    ],
+  ];
+  for (const [id, anchor, expected] of cases) {
+    const patch = patches.find((p) => p.id === id);
+    assert.ok(patch);
+    const result = insertOnce(anchor, patch);
+    assert.equal(result.split(expected).length, 2);
+    assert.equal(insertOnce(result, patch), result);
+    if (id === "P14") assert.match(result, /batch.length <= INLINE_AGENT_LIMIT &&/);
+  }
+});
+
 test("an anchor that appears twice stops and names its patch", () => {
   const patch = { id: "P7", file: "y.ts", anchor: "a", insert: "b", before: false };
   assert.throws(() => insertOnce("a a", patch), /patch P7 .* found 2/);
@@ -124,6 +148,17 @@ test("a patch that is already applied is left alone", () => {
   const patch = { id: "P1", file: "z.ts", anchor: "anchor", insert: "line", before: false };
   const text = "anchor\nline";
   assert.equal(insertOnce(text, patch), text);
+});
+
+test("a previously patched composer leaves T3 question answers alone without adding another send hook", () => {
+  const patch = patches.find((p) => p.id === "P3");
+  assert.ok(patch);
+  const before =
+    patch.insert.replace('submissionTarget === "provider-turn" && ', "") + "\n" + patch.anchor;
+  const after = insertOnce(before, patch);
+  assert.match(after, /submissionTarget === "provider-turn" && orchestraSend/);
+  assert.equal(after.split("orchestraSend(").length, 2);
+  assert.equal(insertOnce(after, patch), after);
 });
 
 test("one insert goes in at two anchors, once each, and a second run changes nothing", () => {

@@ -12,7 +12,6 @@ import { orphanedTicket, parseRunView, type RunEntry } from "./runs";
 import { useTerminalCommand } from "./useOrchestraDelete";
 
 const graceMs = 20_000;
-const tried = new Set<string>();
 
 async function ended(ticket: string) {
   try {
@@ -44,12 +43,12 @@ export function useStopOrphanedRun(
       (shell.runningSubagentCount ?? 0) > 0 ||
       (shell.pendingBackgroundTasks?.length ?? 0) > 0;
   const ticket = orphanedTicket(run, busy);
+  const checkpoint = run?.checkpoint ?? 0;
   useEffect(() => {
-    if (ticket === null || tried.has(ticket)) return;
+    if (ticket === null) return;
     const timer = window.setTimeout(() => {
-      tried.add(ticket);
-      void command(stopPlan(orchestraEntry, ticket), () => ended(ticket));
+      void command(stopPlan(orchestraEntry, ticket, checkpoint), () => ended(ticket));
     }, graceMs);
     return () => window.clearTimeout(timer);
-  }, [ticket]);
+  }, [ticket, checkpoint]);
 }
