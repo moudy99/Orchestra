@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatches, composer, patches } from "./patches.mjs";
+import { buildFromSource } from "./source.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = "https://github.com/pingdotgg/t3code";
@@ -23,7 +24,8 @@ function run(command, args, cwd) {
   const line = [command, ...args].join(" ");
   console.log("> " + line);
   const result = spawnSync(line, { cwd, stdio: "inherit", shell: true });
-  if (result.status !== 0) fail(command + " exited with " + (result.status ?? result.signal));
+  if (result.status !== 0)
+    throw new Error(command + " exited with " + (result.status ?? result.signal));
 }
 
 function capture(command, args) {
@@ -34,14 +36,6 @@ function capture(command, args) {
 function hostVersion() {
   const launcher = '"' + join(homedir(), ".t3", "bin", "t3.cmd") + '"';
   return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+\S*/) ?? [""])[0];
-}
-
-function patchTable(folder) {
-  try {
-    applyPatches(folder);
-  } catch (error) {
-    fail(String(error instanceof Error ? error.message : error));
-  }
 }
 
 function fetchSource(work, version) {
@@ -61,7 +55,7 @@ function addOrchestra(work, entry) {
     target,
     readFileSync(target, "utf8").replace("__ORCHESTRA_ENTRY__", entry.replaceAll("\\", "\\\\")),
   );
-  patchTable(work);
+  applyPatches(work);
 }
 
 function build(work) {
@@ -75,7 +69,7 @@ function build(work) {
   run("npx", ["--yes", pnpm, "exec", "vp", "build"], join(work, "apps", "web"));
 }
 
-function publish(work, out, version) {
+function publish(work, out, sourceVersion) {
   if (existsSync(out) && !existsSync(join(out, marker)))
     fail("the output folder exists and was not made by Orchestra: " + out);
   rmSync(out, { recursive: true, force: true });
@@ -83,7 +77,8 @@ function publish(work, out, version) {
   const dist = join(work, "apps", "web", "dist");
   cpSync(dist, out, { recursive: true, filter: (file) => !file.endsWith(".map") });
   const note = {
-    host: version,
+    host: sourceVersion,
+    builtFor: version,
     entry,
     source,
     notice: "Local unofficial build with the Orchestra button",
@@ -95,18 +90,29 @@ function publish(work, out, version) {
 
 const root = resolve(here, "..", "..", "..");
 const version = option("t3", hostVersion());
-if (!/^\d+\.\d+\.\d+$/.test(version))
-  fail("T3 Code " + (version || "of an unknown version") + " is not a release this build supports");
+if (
+  version.length > 80 ||
+  !/^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9]+(?:[.+-][a-zA-Z0-9]+)*)?$/.test(version)
+)
+  fail("Could not read a safe T3 Code release tag.");
 const kept = process.argv.includes("--work");
 const work = resolve(option("work", join(root, "build", "t3code-" + version)));
 const out = resolve(option("out", join(root, "interface", version)));
 const entry = resolve(option("entry", join(here, "..", "conduct.md")));
 
-if (!kept) rmSync(work, { recursive: true, force: true });
-fetchSource(work, version);
-addOrchestra(work, entry);
-build(work);
-publish(work, out, version);
+function prepare(sourceVersion) {
+  if (!kept) rmSync(work, { recursive: true, force: true });
+  fetchSource(work, sourceVersion);
+  addOrchestra(work, entry);
+  build(work);
+}
+
+try {
+  const built = buildFromSource(version, kept, prepare);
+  publish(work, out, built);
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
 if (!kept) rmSync(work, { recursive: true, force: true });
 console.log("\nThe Orchestra interface for T3 Code " + version + " is ready.");
 console.log(

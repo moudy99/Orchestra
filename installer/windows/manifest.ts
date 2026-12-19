@@ -7,6 +7,7 @@ export type PackageManifest = Readonly<{
   registrationId: string;
   ownedPaths: readonly string[];
   payloadDigests: Readonly<Record<string, string>>;
+  hostPolicy?: "thread-reader";
   hostPairs: readonly HostPair[];
 }>;
 export type ManifestIssue = Readonly<{ code: string; path: string }>;
@@ -22,6 +23,7 @@ const fields = [
   "registrationId",
   "ownedPaths",
   "payloadDigests",
+  "hostPolicy",
   "hostPairs",
 ];
 const semver = /^\d+\.\d+\.\d+$/;
@@ -111,7 +113,13 @@ export function checkManifest(value: unknown): ManifestCheck {
     issues.push({ code: "unsupported-architecture", path: "/architecture" });
   if (typeof value.registrationId !== "string" || !identifier.test(value.registrationId))
     issues.push({ code: "invalid", path: "/registrationId" });
-  if (!pairsOf(value.hostPairs)) issues.push({ code: "invalid", path: "/hostPairs" });
+  if (value.hostPolicy === "thread-reader") {
+    if (!Array.isArray(value.hostPairs) || value.hostPairs.length !== 0)
+      issues.push({ code: "invalid", path: "/hostPairs" });
+  } else {
+    if ("hostPolicy" in value) issues.push({ code: "invalid", path: "/hostPolicy" });
+    if (!pairsOf(value.hostPairs)) issues.push({ code: "invalid", path: "/hostPairs" });
+  }
   issues.push(...pathIssues(value));
   if (issues.length) return { ok: false, issues };
   return { ok: true, manifest: structuredClone(value) as PackageManifest };

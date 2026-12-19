@@ -4,7 +4,7 @@
 
 ## Set it up
 
-1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) 0.1.16 (opened at least once) and Git for Windows.
+1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
 2. Run the installer. The first install also builds the Orchestra button on your machine, which takes about ten minutes:
 
    ```sh
@@ -15,6 +15,14 @@
 4. If the installer added Git to your PATH, restart T3 Code.
 
 The Orchestra button now sits in the composer, next to the model picker.
+
+### After a T3 update
+
+T3 remembers the folder you trusted. Keep using it after a desktop update. The folder name and the frontend source version can differ from the installed desktop. Orchestra reuses the selected button when it points to the installed Orchestra version.
+
+If something stops working, run `npx @moudy99/orchestra doctor`. Restart T3 if its desktop and running server differ. The installer checks that `t3 thread show` offers JSON and message history. A team run also needs T3 subagents and a model that can use tools. If **Selected button** and **Registered** show different Orchestra versions, run setup and choose the printed folder in **View → Use Custom Frontend**.
+
+To request a fresh build, run `npx @moudy99/orchestra build-interface`. It tries the desktop's source tag first. If that fails it tries a tested frontend source and reports the fallback. Changes to T3's underlying protocol can still break compatibility. **View → Restore Bundled Frontend** returns to T3's built-in interface.
 
 ## Run your first change
 
@@ -27,6 +35,14 @@ The Orchestra button now sits in the composer, next to the model picker.
 5. **Look back any time.** Every run stays under **Open Orchestra → Runs**, with what each agent was asked and what it returned.
 
 <br clear="right">
+
+## Continue an interrupted run
+
+Stop the T3 turn when you need a break. After the thread and its children go idle for about 20 seconds, the menu shows **Paused**. Leave Orchestra on and send a message in the same thread to continue. You can also send it before the label changes. If a question is still open, answer it there.
+
+The team keeps the original request, answers, model choices and completed steps. The analyst's code notes travel with the requirements so the planner can check specific files. A retry on the same Git commit keeps completed tests from that round. A changed commit gets fresh review and tests.
+
+Use a different thread for unrelated work or switch Orchestra off for chat. An explicit **Stop** answer or `orchestra-run stop TICKET` ends the run permanently. If the conductor cannot identify a child that might have written files, it waits for reconciliation. Check the child card and the branch before retrying.
 
 |                                                   Send one task                                                    |                                                   Answer the questions                                                    |
 | :----------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------: |

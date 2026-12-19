@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   answer,
+  bind,
+  resume,
+  stoppedWithThread,
   start,
   stop,
   submit,
@@ -99,7 +102,7 @@ function bench(setup: Setup = {}) {
     const reported = extractJson(text) as { head?: string } | undefined;
     if (step.step.startsWith("n-implement-") && reported?.head) written.head = reported.head;
   };
-  return { ports, tasks, threads, files, agent, views };
+  return { ports, tasks, threads, files, agent, views, clock };
 }
 
 function waiting(reply: Reply) {
@@ -171,6 +174,53 @@ test("a delegate instruction names the model, the mode and a task file with the 
   assert.match(text, /"openQuestions": \[ "<text>", \.\.\. \],/);
 });
 
+test("discovery survives questions and reaches planning once alongside one approved scope", () => {
+  const made = bench();
+  const [first] = waiting(start(made.ports, "t1"));
+  assert.ok(first.do === "delegate");
+  const discovery = "src/greet.ts greet(name) calls formatName. tests/greet.ts checks blank names.";
+  const draft = { requirements: "R1 greet", openQuestions: ["Who?"], discovery };
+  made.agent("a", first, JSON.stringify(draft));
+  const [ask] = waiting(submit(made.ports, "t1", first.step, { thread: "a" }));
+  assert.ok(ask.do === "ask");
+  assert.doesNotMatch(ask.body, /src\/greet/);
+  const [again] = waiting(
+    answer(made.ports, "t1", ask.step, { choice: "revise", reason: "Everyone" }),
+  );
+  assert.ok(again.do === "delegate");
+  const task = (step: string) => made.tasks.get("/runs/t1/" + step + ".md") ?? "";
+  assert.ok(task(again.step).includes(discovery));
+  const requirements = "Everyone " + "acceptance criterion ".repeat(500);
+  made.agent("b", again, JSON.stringify({ requirements, openQuestions: [] }));
+  const [plan] = waiting(submit(made.ports, "t1", again.step, { thread: "b" }));
+  assert.ok(plan.do === "delegate");
+  const brief = task(plan.step);
+  assert.equal(brief.split(discovery).length, 2);
+  assert.equal(brief.split(requirements.trim()).length, 2);
+  assert.doesNotMatch(brief, /Read the code first|verify against the current files/);
+  for (const handoff of [task(again.step), brief]) {
+    assert.match(handoff, /Do not reopen files or repeat searches/);
+  }
+  assert.match(brief, /b0/);
+  made.agent("p", plan, JSON.stringify({ plan: "Modify greet(name) in src/greet.ts" }));
+  const [writer] = waiting(submit(made.ports, "t1", plan.step, { thread: "p" }));
+  assert.match(task(writer.step), /Modify greet\(name\)/);
+});
+
+test("oversize discovery stays in history and a bounded excerpt goes to planning", () => {
+  const made = bench();
+  const discovery = "src/a.ts " + "x".repeat(20_000) + "end-of-notes";
+  const reports = {
+    ...fullRun,
+    "n-interview-1": { requirements: "R1", openQuestions: [], discovery },
+  };
+  drive(made, reports, [], "n-plan-1");
+  const brief = made.tasks.get("/runs/t1/n-plan-1.md") ?? "";
+  assert.match(brief, /src\/a.ts/);
+  assert.doesNotMatch(brief, /end-of-notes/);
+  assert.ok(made.files.get("t1")?.includes("end-of-notes"));
+});
+
 test("an agent's effort reaches its delegate target with booleans restored", () => {
   const options = [
     { id: "reasoningEffort", value: "high" },
@@ -215,6 +265,133 @@ test("every command reloads the journal, and starting again resumes instead of r
   assert.ok(journal.entries.some((entry) => entry.name === "n-interview-1"));
   assert.equal(typeof journal.issued["n-interview-1"].at, "number");
   assert.equal(journal.parent, "main");
+});
+
+const owner = { thread: "main", project: "/p" };
+
+test("an unknown journal schema cannot be started, resumed or rewritten", () => {
+  const made = bench();
+  start(made.ports, "t1");
+  const saved = JSON.stringify({ ...made.ports.load("t1"), schema: 2 });
+  made.files.set("t1", saved);
+  for (const reply of [start(made.ports, "t1"), resume(made.ports, "t1", owner)]) {
+    assert.ok(!reply.ok && reply.reason === "damaged-run");
+    assert.equal(made.files.get("t1"), saved);
+  }
+});
+
+test("recovery never dispatches a second writer automatically after a changed tip", () => {
+  const made = bench();
+  const [writer] = waiting(drive(made, fullRun, [], "n-implement-1").reply);
+  assert.ok(writer.do === "delegate");
+  assert.ok(bind(made.ports, "t1", [{ step: writer.step, thread: "w" }]).ok);
+  stop(made.ports, "t1", stoppedWithThread);
+  made.agent("w", writer, JSON.stringify(fullRun[writer.step]));
+  const changed = { ...made.ports, host: { ...made.ports.host, commit: () => "new-tip" } };
+  const [held] = waiting(resume(changed, "t1", owner));
+  assert.ok(held.do === "ask");
+  assert.deepEqual(
+    held.choices.map((choice) => choice.value),
+    ["retry", "stop"],
+  );
+  assert.deepEqual(waiting(resume(changed, "t1", owner)), [held]);
+  assert.equal(made.tasks.has("/runs/t1/n-implement-1-try2.md"), false);
+  assert.equal(
+    waiting(answer(changed, "t1", held.step, { choice: "retry" }))[0].step,
+    "n-implement-1-try2",
+  );
+});
+
+test("idle recovery preserves an answer and a pending question, and never guesses another thread", () => {
+  const made = bench();
+  assert.equal(resume(made.ports, "missing", owner).ok, false);
+  const ask = openQuestion(made);
+  assert.deepEqual(waiting(resume(made.ports, "t1", owner)), [ask]);
+  const [revision] = waiting(
+    answer(made.ports, "t1", ask.step, { choice: "revise", reason: "Use Eva" }),
+  );
+  assert.ok(revision.do === "delegate");
+  const prior = made.views.at(-1)?.checkpoint;
+  stop(made.ports, "t1", stoppedWithThread, prior);
+  assert.equal(made.views.at(-1)?.state, "paused");
+  assert.equal(made.views.at(-1)?.steps.at(-1)?.state, "paused");
+  assert.deepEqual(indexOf([made.views.at(-1) as RunView], 1).runs[0].working, []);
+  const saved = made.files.get("t1");
+  for (const wrong of [
+    { ...owner, thread: "elsewhere" },
+    { ...owner, project: "/q" },
+  ]) {
+    assert.equal(resume(made.ports, "t1", wrong).ok, false);
+    assert.equal(made.files.get("t1"), saved);
+  }
+  made.clock.at += 48 * 60 * 60_000;
+  const resumed = resume(
+    { ...made.ports, writeTask: () => assert.fail("already issued") },
+    "t1",
+    owner,
+  );
+  assert.deepEqual(alreadyRunning(resumed), [revision.step]);
+  assert.equal(stop(made.ports, "t1", stoppedWithThread, prior).ok, false);
+  made.agent("revision", revision, JSON.stringify(fullRun["n-interview-1"]));
+  assert.equal(
+    waiting(submit(made.ports, "t1", revision.step, { thread: "revision" }))[0].step,
+    "n-plan-1",
+  );
+  assert.match(made.tasks.get("/runs/t1/n-interview-2.md") ?? "", /Use Eva/);
+  stop(made.ports, "t1", stoppedWithThread);
+  assert.ok(stop(made.ports, "t1").ok);
+  assert.equal(resume(made.ports, "t1", owner).ok, false);
+});
+
+test("resume reconciles finished, interrupted and still active peers without a second dispatch", () => {
+  const made = bench();
+  const { reply } = drive(made, fullRun, [], "n-test-1-functional");
+  const all = waiting(reply);
+  const links = all.map((step, i) => {
+    assert.ok(step.do === "delegate");
+    const thread = "child-" + i;
+    made.agent(thread, step, JSON.stringify(fullRun[step.step]));
+    return { step: step.step, thread };
+  });
+  assert.equal(bind(made.ports, "t1", links).ok, true);
+  const changeStatus = (id: string, status: string) =>
+    made.threads.set(id, { ...(made.threads.get(id) as ThreadView), status });
+  changeStatus("child-1", "interrupted");
+  changeStatus("child-2", "running");
+  stop(made.ports, "t1", stoppedWithThread);
+  const recovered = resume(made.ports, "t1", owner);
+  assert.ok(recovered.ok && recovered.state === "waiting");
+  assert.deepEqual(recovered.next, []);
+  assert.deepEqual(
+    recovered.running.map((s) => [s.thread, s.interrupted]),
+    [
+      ["child-1", true],
+      ["child-2", undefined],
+    ],
+  );
+  assert.equal(made.views.at(-1)?.steps.find((s) => s.step === all[0].step)?.state, "done");
+  assert.equal(bind(made.ports, "t1", [{ step: all[1].step, thread: "other" }]).ok, false);
+  changeStatus("child-1", "completed");
+  changeStatus("child-2", "completed");
+  stop(made.ports, "t1", stoppedWithThread);
+  const [report] = waiting(resume(made.ports, "t1", owner));
+  assert.equal(report.step, "n-report-1");
+  assert.deepEqual(alreadyRunning(resume(made.ports, "t1", owner)), [report.step]);
+});
+
+test("an unverified child cannot resume a writer or advance a paused run", () => {
+  const made = bench();
+  const { reply } = drive(made, fullRun, [], "n-implement-1");
+  const [writer] = waiting(reply);
+  assert.ok(writer.do === "delegate");
+  assert.ok(bind(made.ports, "t1", [{ step: writer.step, thread: "w" }]).ok);
+  stop(made.ports, "t1", stoppedWithThread);
+  const saved = made.files.get("t1");
+  assert.equal(resume(made.ports, "t1", owner).ok, false);
+  made.agent("w", writer, JSON.stringify(fullRun[writer.step]));
+  made.threads.set("w", { ...(made.threads.get("w") as ThreadView), parentThreadId: "other" });
+  assert.equal(resume(made.ports, "t1", owner).ok, false);
+  assert.equal(made.files.get("t1"), saved);
 });
 
 function openQuestion(made: ReturnType<typeof bench>) {
@@ -327,6 +504,19 @@ test("a read-only agent that changes the folder still pauses the run", () => {
   assert.match(paused.title, /may only read, but the project folder changed/);
 });
 
+test("adjacent readers share one Git snapshot between them and still catch a later edit", () => {
+  let reads = 0;
+  const made = bench({ state: () => (++reads <= 2 ? "clean" : "changed") });
+  const { reply } = drive(made, fullRun, [], "n-plan-1");
+  assert.equal(reads, 2);
+  const [plan] = waiting(reply);
+  assert.ok(plan.do === "delegate");
+  made.agent("planner", plan, JSON.stringify(fullRun[plan.step]));
+  const [ask] = waiting(submit(made.ports, "t1", plan.step, { thread: "planner" }));
+  assert.equal(reads, 3);
+  assert.match(ask.title, /project folder changed/);
+});
+
 test("a ticket that is not a plain name is refused before any file is touched", () => {
   const made = bench();
   const reply = start(made.ports, "..\\evil");
@@ -411,7 +601,7 @@ test("the threads of two parallel agents cannot be swapped between their steps",
   assert.equal(!swapped.ok && swapped.reason, "wrong-task");
 });
 
-test("a tester that fails pauses the run instead of ending it", () => {
+test("only the failed tester retries, keeping the verified reports of both peers", () => {
   const made = bench();
   const { reply } = drive(made, fullRun, [], "n-test-1-functional");
   const testers = waiting(reply);
@@ -425,8 +615,39 @@ test("a tester that fails pauses the run instead of ending it", () => {
   assert.ok(paused.do === "ask");
   assert.match(paused.title, /^Paused at test: functional failed: provider refused/);
   const again = waiting(answer(made.ports, "t1", paused.step, { choice: "retry" }));
-  assert.equal(again.length, 3);
+  assert.equal(again.length, 1);
   assert.equal(again[0].step, "n-test-1-try2-functional");
+  assert.ok(again[0].do === "delegate");
+  made.agent("replacement", again[0], JSON.stringify(fullRun["n-test-1-functional"]));
+  const next = submit(made.ports, "t1", again[0].step, { thread: "replacement" });
+  assert.deepEqual(
+    waiting(next).map((item) => item.step),
+    ["n-report-1"],
+  );
+});
+
+test("a stale tester retries alone and a journal from before selective retries replays its original batch", () => {
+  for (const legacy of [false, true]) {
+    const made = bench();
+    const { reply } = drive(made, fullRun, [], "n-test-1-functional");
+    const testers = waiting(reply);
+    if (legacy) {
+      const journal = JSON.parse(made.files.get("t1") ?? "") as Journal;
+      delete journal.retryMissingTests;
+      made.ports.save(journal);
+    }
+    let next = reply;
+    for (const step of testers) {
+      assert.ok(step.do === "delegate");
+      const result = step.step.endsWith("-ux")
+        ? { head: "old", passedCoverage: !legacy, summary: "stale", bugs: [] }
+        : fullRun[step.step];
+      made.agent(step.step, step, JSON.stringify(result));
+      next = submit(made.ports, "t1", step.step, { thread: step.step });
+    }
+    assert.equal(waiting(next).length, legacy ? 3 : 1);
+    assert.ok(waiting(next).some((step) => step.step === "n-test-1-try2-ux"));
+  }
 });
 
 test("a reason is kept only where the choice asks for one", () => {

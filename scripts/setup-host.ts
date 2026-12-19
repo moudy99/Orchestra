@@ -19,7 +19,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { InstallDeps } from "../installer/windows/install.ts";
 import { orchestraRoot, type Architecture } from "../installer/windows/manifest.ts";
-import type { Worker } from "../installer/windows/preflight.ts";
+import { hostTag, type Worker } from "../installer/windows/preflight.ts";
 import type { UninstallDeps } from "../installer/windows/uninstall.ts";
 import type { EvidenceItem } from "../installer/windows/verify-removal.ts";
 import type { HostSnapshot, Registration } from "../installer/windows/verify.ts";
@@ -29,6 +29,7 @@ export type Places = Readonly<{
   t3Home: string;
   hostVersion: string;
   serverVersion: string;
+  threadReader?: boolean;
   architecture: Architecture;
   cli: (args: readonly string[]) => string | undefined;
   stopRuns: boolean;
@@ -181,6 +182,7 @@ function snapshot(places: Places): HostSnapshot {
   return {
     desktop: places.hostVersion,
     server: places.serverVersion,
+    threadReader: places.threadReader === true,
     architecture: places.architecture,
     freeBytes: Number(disk.bavail) * Number(disk.bsize),
     files,
@@ -448,19 +450,64 @@ export function uninstallDeps(places: Places): UninstallDeps {
   };
 }
 
-export function interfaceReady(places: Places, version: string) {
+export function canReadThreads(cli: Places["cli"]) {
+  const help = cli(["thread", "show", "--help"]) ?? "";
+  return /(?:^|\s)--messages(?:\s|$)/.test(help) && /(?:^|\s)--json(?:\s|$)/.test(help);
+}
+
+export function selectedInterface(places: Places) {
+  try {
+    const settings = join(places.t3Home, "userdata", "desktop-settings.json");
+    const parsed = JSON.parse(readFileSync(settings, "utf8")) as {
+      customFrontend?: { directory?: unknown };
+    };
+    const folder = parsed.customFrontend?.directory;
+    if (typeof folder !== "string") return;
+    const tag = relative(join(places.root, "interface"), folder);
+    if (!hostTag(tag) || !entry(unlinked(places, join(folder, "index.html")))?.isFile()) return;
+    const marker = unlinked(places, join(folder, interfaceMarker));
+    const note = JSON.parse(readFileSync(marker, "utf8")) as { host?: unknown; entry?: unknown };
+    if (typeof note.host !== "string" || !hostTag(note.host) || typeof note.entry !== "string")
+      return;
+    const path = relative(join(places.root, "versions"), note.entry);
+    const [version, file, ...rest] = path.split(sep);
+    if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) || file !== "conduct.md" || rest.length)
+      return;
+    return { host: note.host, version, folder };
+  } catch {
+    // A desktop selection is optional, including on machines with only the CLI.
+  }
+}
+
+export function usesInterface(places: Places, version: string, rebuilt = false) {
+  const selected = selectedInterface(places);
+  if (selected?.version !== version) return false;
+  const target = join(places.root, "interface", places.hostVersion);
+  return !rebuilt || relative(target, selected.folder) === "";
+}
+
+export function interfaceSource(places: Places, version: string) {
   const folder = join(places.root, "interface", places.hostVersion);
   try {
-    const note = JSON.parse(readFileSync(join(folder, interfaceMarker), "utf8")) as {
+    const note = JSON.parse(
+      readFileSync(unlinked(places, join(folder, interfaceMarker)), "utf8"),
+    ) as {
       host?: string;
+      builtFor?: string;
       entry?: string;
     };
     const expected = join(places.root, "versions", version, "conduct.md");
-    const current = note.host === places.hostVersion && note.entry === expected;
-    return current && entry(join(unlinked(places, folder), "index.html"))?.isFile() === true;
+    const target = note.builtFor ?? note.host;
+    const current = target === places.hostVersion && note.entry === expected;
+    if (!current || !note.host || !hostTag(note.host)) return;
+    if (entry(unlinked(places, join(folder, "index.html")))?.isFile()) return note.host;
   } catch {
-    return false;
+    // A missing or invalid marker cannot be reused.
   }
+}
+
+export function interfaceReady(places: Places, version: string) {
+  return interfaceSource(places, version) !== undefined;
 }
 
 export function removeGenerated(places: Places) {

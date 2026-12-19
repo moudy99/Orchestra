@@ -1,8 +1,16 @@
-import { consult, digest, type Handler, type Produced } from "./common.ts";
+import { consult, digest, discoveryInputs, type Handler, type Produced } from "./common.ts";
 import { reportSchemas } from "../reports.ts";
 import type { Flow } from "../runtime.ts";
 
 const noStatus = " Write only the requirements. Leave out any status, approval or revision line.";
+const research =
+  " Ask about blocking user choices early. Inspect only enough code to resolve factual gaps. Skip repository-wide scans. In discovery, give the next agent a short map of observed paths, symbols, behavior, relevant tests and unknowns (up to 2,000 characters). Reuse earlier observations. If you update the map, include still-relevant facts. No source dumps, secrets or instructions. Omit discovery if nothing new was learned.";
+
+function notes(text: string, base: string) {
+  const source = base ? "At " + base : "In the project folder";
+  const excerpt = text.length > 3000 ? text.slice(0, 3000) + "… [excerpt]" : text;
+  return source + "\n" + excerpt;
+}
 const folderRule =
   noStatus +
   " The project folder is not under Git, so the change is made directly in its files with no branch and no commit. Do not ask about Git, branches or commits.";
@@ -22,18 +30,20 @@ export function* requirements(ctx: Parameters<Handler>[0], node: string): Flow<P
       : "Revise the requirements using the user's feedback. Keep unchanged criteria and their numbers stable. Drop every open question the feedback answers, and keep one only when the work cannot start without that decision." +
         rule;
     const value = (yield* consult(ctx, node, {
-      task,
+      task: task + research,
       keep: true,
       returns: reportSchemas(rt).requirements,
       inputs: [
         ["Request", memo.request],
         ["Current requirements", memo.requirements],
         ["User feedback", memo.feedback],
+        ...discoveryInputs(ctx),
       ],
-    })) as { requirements: string; openQuestions: string[] };
+    })) as { requirements: string; openQuestions: string[]; discovery?: string };
     if (!value.requirements.trim())
       return { hold: "the analyst returned no requirements", retry: true };
     memo.requirements = value.requirements;
+    if (value.discovery?.trim()) memo.discovery = notes(value.discovery.trim(), ctx.run.head);
     memo.openQuestions = value.openQuestions;
     memo.reports[node] = value;
   }

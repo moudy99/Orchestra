@@ -13,12 +13,12 @@ import {
   type SendContext,
   type Snapshot,
 } from "./logic";
-import { threadLive, threadRun } from "./runs";
+import { followUp, threadLive, threadRun } from "./runs";
 import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
-  useRunIndex,
+  useRunCatalog,
   useThreadOrchestration,
 } from "./state";
 
@@ -85,15 +85,20 @@ export function useOrchestraSend(context: {
   const [fallback] = useDefaultOrchestration();
   const [thread, setThread] = useThreadOrchestration(context.environmentId, key);
   const { snapshot } = useLibrary(5000);
-  const run = threadRun(useRunIndex(2000), context.activeThreadId, thread?.ticket);
+  const catalog = useRunCatalog();
+  const run = threadRun(catalog?.runs ?? [], context.activeThreadId, thread?.ticket);
   const models = useReadyModels(context.environmentId);
   return (input: SendInput) => {
+    const saved =
+      thread?.ticket && !catalog?.knownTickets.has(thread.ticket) ? thread.ticket : undefined;
+    const ticket = followUp(run, context.activeThreadId, input.phase, saved, catalog === null);
     const outcome = orchestraBeforeSend({
       promptRef: input.promptRef,
       applyPromptReplacementStable: input.applyPromptReplacementStable,
       runtimeMode: input.runtimeMode,
       enabled,
-      live: threadLive(run, input.phase),
+      live: ticket === undefined && threadLive(run, input.phase),
+      resumeTicket: ticket,
       environmentId: context.environmentId,
       activeThreadId: context.activeThreadId,
       draftId: context.draftId,
@@ -114,8 +119,11 @@ export function useOrchestraSend(context: {
     if (outcome === "cancel")
       toastManager.add({
         type: "error",
-        title: "Orchestra could not start",
-        description: cancelReason(snapshot),
+        title: ticket === null ? "Checking the previous run" : "Orchestra could not start",
+        description:
+          ticket === null
+            ? "Your draft is unchanged. Send again when the run list loads."
+            : cancelReason(snapshot),
       });
     return outcome;
   };

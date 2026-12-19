@@ -51,6 +51,12 @@ function run(over: Record<string, unknown> = {}) {
   return { result, applied, stored };
 }
 
+test("the first run-index load holds an unsent follow-up without replacing its text", () => {
+  const waiting = run({ activeThreadId: "thread-1", resumeTicket: null });
+  assert.deepEqual(waiting, { result: "cancel", applied: "", stored: [] });
+  assert.equal(run({ enabled: false, resumeTicket: null }).result, "send");
+});
+
 test("a first send becomes a call and the entry records what started it", () => {
   const { result, applied, stored } = run();
   assert.equal(result, "send");
@@ -71,6 +77,34 @@ test("a message sent while the thread's run is live is left alone", () => {
   assert.equal(result, "send");
   assert.equal(applied, "");
   assert.equal(stored.length, 0);
+});
+
+test("resuming preserves the ticket, follow-up and saved configuration without recreating intake", () => {
+  const entry = "C:\\Orchestra\\versions\\3.4.0\\conduct.md";
+  const request = "Keep going\nUse the existing tests.  ";
+  const prior = {
+    activeThreadId: "thread-1",
+    resumeTicket: "orchestra-20260303-0101-aaaa",
+    runtimeMode: "auto",
+    entry,
+    snapshot: null,
+    promptRef: { current: request },
+  };
+  const sent = run(prior);
+  assert.equal(sent.result, "send");
+  assert.equal(sent.stored.length, 0);
+  assert.match(
+    sent.applied,
+    /orchestra-resume v1 · ticket orchestra-20260303-0101-aaaa · thread thread-1 · mode auto/,
+  );
+  assert.doesNotMatch(sent.applied, /orchestra-call v1/);
+  assert.deepEqual(quietCall(sent.applied, entry), { name: "Continue", request });
+  assert.equal(quietCall(sent.applied.replace("Keep", "Stop"), entry), null);
+  assert.equal(quietCall(sent.applied + "\nhidden", entry), null);
+  assert.equal(run({ ...prior, promptRef: { current: sent.applied } }).applied, "");
+  assert.equal(run({ ...prior, enabled: false }).applied, "");
+  assert.equal(run({ ...prior, promptRef: { current: "/help" } }).applied, "");
+  assert.equal(run({ ...prior, resumeTicket: "bad;ticket" }).result, "cancel");
 });
 
 test("a message after a finished run starts a new run with a new ticket in the same thread", () => {

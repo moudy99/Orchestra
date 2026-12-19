@@ -2,25 +2,26 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { ChevronRightIcon, WorkflowIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "~/lib/utils";
-import { useThreadShells } from "~/state/entities";
+import { useQuietThreadShells } from "~/state/entities";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { groupRuns, type RunGroup, type RunRow, type Snapshot } from "./logic";
 import { ConductedRun } from "./OrchestraRunDetails";
 import { runPrefix, runRows, type RunEntry } from "./runs";
-import { useRunIndex } from "./state";
+import { useSharedRunIndex } from "./state";
 
 export type ThreadRun = Readonly<{ ticket: string }>;
 
 const stateDots: Readonly<Record<string, string>> = {
   running: "bg-success motion-safe:animate-status-pulse",
   waiting: "bg-warning",
+  paused: "bg-warning",
   completed: "bg-info",
 };
 
 type Titles = ReadonlyMap<string, string>;
 
 function useThreadTitles(): Titles {
-  const shells = useThreadShells();
+  const shells = useQuietThreadShells();
   return useMemo(() => new Map(shells.map((shell) => [shell.id, shell.title])), [shells]);
 }
 
@@ -30,7 +31,7 @@ export function OrchestraRuns(props: {
   thread: ThreadRun | null;
   onLeave: () => void;
 }) {
-  const runs = useRunIndex(3000);
+  const runs = useSharedRunIndex();
   const titles = useThreadTitles();
   const [picked, setPicked] = useState(
     props.thread === null ? null : runPrefix + props.thread.ticket,
