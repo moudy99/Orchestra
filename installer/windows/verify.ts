@@ -1,9 +1,11 @@
 import { orchestraRoot, type Architecture, type PackageManifest } from "./manifest.ts";
+import { supportsHost } from "./preflight.ts";
 
 export type Registration = Readonly<{ registrationId: string; version: string; active: boolean }>;
 export type HostSnapshot = Readonly<{
   desktop: string;
   server: string;
+  threadReader?: boolean;
   architecture: Architecture;
   freeBytes: number;
   files: Readonly<Record<string, string>>;
@@ -64,10 +66,7 @@ export function checkCompatibility(
 ): CompatibilityReport {
   const reasons: StopReason[] = [];
   if (payload.signature !== "valid") reasons.push("invalid-signature");
-  const paired = manifest.hostPairs.some(
-    (p) => p.desktop === host.desktop && p.server === host.server,
-  );
-  if (!paired) reasons.push("unsupported-host-pair");
+  if (!supportsHost(manifest, host)) reasons.push("unsupported-host-pair");
   if (manifest.architecture !== host.architecture) reasons.push("architecture-mismatch");
   const expected = Object.keys(manifest.payloadDigests).sort();
   const actual = Object.keys(payload.files).sort();

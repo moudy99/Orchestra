@@ -38,7 +38,7 @@ import {
   useDefaultOrchestration,
   useLibrary,
   useOrchestraEnabled,
-  useRunIndex,
+  useSharedRunIndex,
   useRunView,
   useThreadOrchestration,
 } from "./state";
@@ -69,7 +69,7 @@ function useSwitchState(ctx: SwitchContext) {
   const [fallback] = useDefaultOrchestration();
   const [thread, setThread] = useThreadOrchestration(environmentId, activeThreadId ?? draftId);
   const library = useLibrary(30_000);
-  const run = threadRun(useRunIndex(4000), activeThreadId, thread?.ticket);
+  const run = threadRun(useSharedRunIndex(), activeThreadId, thread?.ticket);
   useStopOrphanedRun(environmentId, activeThreadId, run);
   const chosenId = thread?.orchestration ?? fallback;
   const found = findOrchestration(library.snapshot, chosenId);
@@ -153,9 +153,17 @@ function SwitchPanel(props: {
       <SwitchHeader
         enabled={state.enabled}
         live={state.locked}
-        run={state.activity === null ? null : state.run}
+        run={state.activity === null || !state.enabled ? null : state.run}
         view={read}
       />
+      {state.run?.state === "paused" && state.enabled ? (
+        <p
+          role="status"
+          className="mx-3 mb-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs"
+        >
+          Send a message to continue from the paused step. Completed work is saved.
+        </p>
+      ) : null}
       <SwitchWarnings error={state.library.error} missing={state.missing} />
       <SwitchBody state={state} ctx={ctx} view={view} />
       <SwitchFooter enabled={state.enabled} onChange={state.setEnabled} onShow={props.onShow} />
@@ -311,6 +319,7 @@ function SwitchFooter(props: {
 const activityWords: Readonly<Record<string, string>> = {
   working: " · an agent is working",
   waiting: " · waiting for you",
+  paused: " · paused, send a message to continue",
 };
 
 function ActivityDot(props: { activity: Activity }) {

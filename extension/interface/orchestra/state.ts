@@ -10,7 +10,7 @@ import {
   type AgentNames,
   type Snapshot,
 } from "./logic";
-import { parseRunIndex, parseRunView, type RunEntry, type RunView } from "./runs";
+import { parseRunCatalog, parseRunView, type RunEntry, type RunView } from "./runs";
 
 export const enabledKey = "orchestra:enabled";
 export const defaultKey = "orchestra:default";
@@ -178,12 +178,8 @@ function usePublished<A>(
 
 const noRuns: readonly RunEntry[] = [];
 
-export function useRunIndex(refreshMs: number): readonly RunEntry[] {
-  return usePublished("/orchestra/runs.json", parseRunIndex, refreshMs) ?? noRuns;
-}
-
 const sharedRuns = {
-  runs: noRuns,
+  catalog: null as ReturnType<typeof parseRunCatalog>,
   seen: null as string | null,
   listeners: new Set<() => void>(),
   stop: null as (() => void) | null,
@@ -196,10 +192,10 @@ async function loadSharedRuns() {
     .then((response) => (response.ok ? response.text() : null))
     .catch(() => null);
   if (request !== sharedRuns.latest || text === null || text === sharedRuns.seen) return;
-  const runs = parsed(text, parseRunIndex);
-  if (runs === null) return;
+  const catalog = parsed(text, parseRunCatalog);
+  if (catalog === null) return;
   sharedRuns.seen = text;
-  sharedRuns.runs = runs;
+  sharedRuns.catalog = catalog;
   for (const listener of sharedRuns.listeners) listener();
 }
 
@@ -208,7 +204,9 @@ function subscribeSharedRuns(listener: () => void) {
   if (sharedRuns.stop === null) {
     const load = () => void loadSharedRuns();
     load();
-    const timer = window.setInterval(load, 15_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") load();
+    }, 2000);
     window.addEventListener("focus", load);
     sharedRuns.stop = () => {
       window.clearInterval(timer);
@@ -224,10 +222,14 @@ function subscribeSharedRuns(listener: () => void) {
 }
 
 export function useSharedRunIndex(): readonly RunEntry[] {
+  return useRunCatalog()?.runs ?? noRuns;
+}
+
+export function useRunCatalog() {
   return useSyncExternalStore(
     subscribeSharedRuns,
-    () => sharedRuns.runs,
-    () => noRuns,
+    () => sharedRuns.catalog,
+    () => null,
   );
 }
 

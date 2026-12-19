@@ -52,6 +52,7 @@ const markWords: Readonly<Record<RouteMark, string>> = {
   done: "done",
   running: "working now",
   waiting: "waiting for you",
+  paused: "paused",
   failed: "failed",
   passed: "passed",
   ahead: "not started",
@@ -61,6 +62,7 @@ const markTones: Readonly<Record<RouteMark, string>> = {
   done: "border-success/30 bg-success/10 text-success-foreground",
   running: "border-success/50 bg-success/15 text-success-foreground",
   waiting: "border-warning/50 bg-warning/15 text-warning-foreground",
+  paused: "border-warning/50 bg-warning/15 text-warning-foreground",
   failed: "border-destructive/40 bg-destructive/10 text-destructive",
   passed: "bg-muted text-muted-foreground",
   ahead: "border-dashed text-muted-foreground",
@@ -123,7 +125,8 @@ function MarkIcon(props: { mark: RouteMark }) {
         className="size-1.5 motion-safe:animate-status-pulse rounded-full bg-success"
       />
     );
-  if (props.mark === "waiting") return <PauseIcon aria-hidden className="size-3" />;
+  if (props.mark === "waiting" || props.mark === "paused")
+    return <PauseIcon aria-hidden className="size-3" />;
   return null;
 }
 

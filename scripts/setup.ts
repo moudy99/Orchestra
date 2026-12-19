@@ -4,16 +4,20 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { install, installedIntact } from "../installer/windows/install.ts";
 import { checkManifest, type PackageManifest } from "../installer/windows/manifest.ts";
-import { supports, withLifecycle } from "../installer/windows/preflight.ts";
+import { hostTag, supports, supportsHost, withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
+  canReadThreads,
   digest,
   foreignWorkflow,
   hostWorkers,
   installDeps,
   interfaceMarker,
   interfaceReady,
+  interfaceSource,
+  usesInterface,
   removeGenerated,
+  selectedInterface,
   sweep,
   tidy,
   uninstallDeps,
@@ -85,12 +89,13 @@ function locate(): Places | string {
     return result.status === 0 ? result.stdout : undefined;
   };
   const hostVersion = /\d+\.\d+\.\d+\S*/.exec(cli(["--version"]) ?? "")?.[0];
-  if (!hostVersion) return "The T3 Code version could not be read.";
+  if (!hostVersion || !hostTag(hostVersion)) return "The T3 Code version could not be read.";
   const root = join(local, "Orchestra");
   const stopRuns = flags.has("--stop-runs");
   const serverVersion = runningServer(t3Home, hostVersion);
   const architecture = process.arch;
-  return { root, t3Home, hostVersion, serverVersion, architecture, cli, stopRuns };
+  const threadReader = canReadThreads(cli);
+  return { root, t3Home, hostVersion, serverVersion, architecture, cli, stopRuns, threadReader };
 }
 
 function interfaceFolder(places: Places) {
@@ -108,18 +113,36 @@ function nodeReady() {
   return major > wantMajor || (major === wantMajor && minor >= wantMinor);
 }
 
-function server(places: Places | string) {
-  if (typeof places === "string" || places.serverVersion === places.hostVersion) return "";
-  return ", running server " + places.serverVersion;
+function compatibility(places: Places | string, manifest: PackageManifest): Check {
+  const ok =
+    typeof places !== "string" &&
+    supportsHost(manifest, {
+      desktop: places.hostVersion,
+      server: places.serverVersion,
+      threadReader: places.threadReader === true,
+    });
+  if (!manifest.hostPolicy) {
+    const listed = manifest.hostPairs.map((pair) => pair.desktop);
+    return {
+      label: "Supported T3 Code version",
+      ok,
+      detail: "this release supports " + listed.join(", "),
+      needed: true,
+    };
+  }
+  const mismatch = typeof places !== "string" && places.serverVersion !== places.hostVersion;
+  let detail = "Requires t3 thread show with --json and --messages.";
+  if (mismatch)
+    detail =
+      "Running server " +
+      places.serverVersion +
+      " differs from the desktop. Restart T3 Code to finish the update.";
+  else if (ok) detail = "Thread history and JSON output available.";
+  return { label: "T3 Code compatibility", ok, detail, needed: true };
 }
 
 function environment(places: Places | string, manifest: PackageManifest): Check[] {
   const git = gitVersion();
-  const listed = manifest.hostPairs.map((pair) => pair.desktop);
-  const paired = (places: Places) =>
-    manifest.hostPairs.some(
-      (pair) => pair.desktop === places.hostVersion && pair.server === places.serverVersion,
-    );
   const found = typeof places !== "string";
   const system = process.platform === "win32" && process.arch === manifest.architecture;
   return [
@@ -132,22 +155,27 @@ function environment(places: Places | string, manifest: PackageManifest): Check[
     { label: "Node.js", ok: nodeReady(), detail: "v" + process.versions.node, needed: true },
     { label: "Git", ok: !!git, detail: git ?? "not found, needed for the button", needed: false },
     { label: "T3 Code", ok: found, detail: found ? places.hostVersion : places, needed: true },
-    {
-      label: "Supported T3 Code version",
-      ok: found && paired(places),
-      detail: "this release supports " + listed.join(", ") + server(places),
-      needed: true,
-    },
+    compatibility(places, manifest),
   ];
 }
 
-function nextSteps(places: Places, version: string, button: boolean) {
+function nextSteps(places: Places, version: string, button: boolean, rebuilt = false) {
   const entry = join(places.root, "versions", version, "entry.md");
   const lines = [
     "1. Only the 1.x workflow in step 3 needs Settings > Labs > Workflows turned on in T3 Code.",
     "   Orchestra never edits T3 Code settings.",
   ];
-  if (button)
+  const active = button && usesInterface(places, version, rebuilt);
+  const source = active ? selectedInterface(places)?.host : interfaceSource(places, version);
+  if (button && source && source !== places.hostVersion)
+    lines.push(
+      "   This button uses frontend source " + source + " with T3 Code " + places.hostVersion + ".",
+    );
+  if (active)
+    lines.push(
+      "2. T3 Code already selects this Orchestra button. Your trust settings are unchanged.",
+    );
+  else if (button)
     lines.push(
       "2. For the Orchestra button choose View > Use Custom Frontend, paste",
       "   " + interfaceFolder(places),
@@ -183,6 +211,10 @@ async function runBuild(places: Places) {
 }
 
 async function addButton(places: Places, version: string) {
+  if (usesInterface(places, version)) {
+    say("Reusing the selected Orchestra button across T3 Code updates.");
+    return true;
+  }
   if (!interfaceReady(places, version)) return (await runBuild(places)) === 0;
   say("The Orchestra interface for T3 Code " + places.hostVersion + " is already built.");
   return true;
@@ -197,7 +229,7 @@ function installRefused(reasons: readonly string[], items: readonly string[] = [
         " is missing. Run uninstall, then install again.",
     );
   if (reasons.includes("unsupported-host-pair"))
-    say("This release supports only the T3 Code versions listed in its release notes.");
+    say("Run doctor to check the desktop, running server and thread commands.");
   if (reasons.includes("payload-mismatch"))
     say("Another build with this version is installed. Run uninstall, then install again.");
   return 1;
@@ -372,7 +404,20 @@ async function runStatus(places: Places) {
   const built = existsSync(builds)
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))
     : [];
-  say(built.length ? "Interface built for T3 Code " + built.join(", ") : "No interface build.");
+  say(built.length ? "Interface folders: " + built.join(", ") : "No interface build.");
+  const selected = selectedInterface(places);
+  if (selected) {
+    say("Selected button: Orchestra " + selected.version + " built from T3 Code " + selected.host);
+    if (selected.version !== mine?.version) {
+      const ready = mine && interfaceReady(places, mine.version);
+      warn(
+        "T3 Code still selects a different Orchestra build. " +
+          (ready
+            ? "Use View > Use Custom Frontend to select " + interfaceFolder(places)
+            : "Run install to update the button."),
+      );
+    }
+  }
   return 0;
 }
 
@@ -429,7 +474,7 @@ async function rebuilt(places: Places, version: string) {
   if (code === 0 && !orchestraLib(places, version, ["publish"]))
     warn("The library was not published to the interface. Run orchestra-lib publish later.");
   if (code === 0) publishRuns(places, version);
-  if (code === 0) nextSteps(places, version, true);
+  if (code === 0) nextSteps(places, version, true, true);
   return closing(code, "The Orchestra button is built.");
 }
 

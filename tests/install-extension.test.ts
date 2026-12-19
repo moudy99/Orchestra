@@ -16,11 +16,15 @@ import { install } from "../installer/windows/install.ts";
 import { withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
+  canReadThreads,
   digest,
   foreignWorkflow,
   installDeps,
   interfaceMarker,
   interfaceReady,
+  interfaceSource,
+  usesInterface,
+  selectedInterface,
   removeGenerated,
   tidy,
   uninstallDeps,
@@ -132,6 +136,43 @@ test("refuses an unsupported T3 Code version before writing anything", async () 
     assert.deepEqual(result.report.reasons, ["unsupported-host-pair"]);
     assert.ok(!existsSync(join(places.root, "versions")));
     assert.ok(!existsSync(shim));
+  }
+});
+
+test("the host probe checks thread show options without reading any user thread", () => {
+  assert.equal(
+    canReadThreads((args) => {
+      assert.deepEqual(args, ["thread", "show", "--help"]);
+      return "  --messages integer\r\n  --json   Print JSON\r\n";
+    }),
+    true,
+  );
+  for (const response of [
+    undefined,
+    "",
+    "--json",
+    "--messages --json-lines",
+    "--messages-only --json",
+  ])
+    assert.equal(
+      canReadThreads(() => response),
+      false,
+    );
+});
+
+test("a capability manifest installs on future releases but rejects a missing reader or mixed update", async () => {
+  const portable = { ...manifest, hostPairs: [], hostPolicy: "thread-reader" };
+  const hostVersion = "25.4.9-preview.3";
+  for (const [serverVersion, threadReader, expected] of [
+    [hostVersion, true, true],
+    [hostVersion, false, false],
+    ["25.4.8", true, false],
+  ] as const) {
+    const { places, shim } = machine({ hostVersion, serverVersion, threadReader });
+    const result = await install(installDeps(places), portable, payload);
+    assert.equal(result.ok, expected, JSON.stringify(result.report.reasons));
+    assert.equal(existsSync(shim), expected);
+    if (!expected) assert.deepEqual(result.report.reasons, ["unsupported-host-pair"]);
   }
 });
 
@@ -323,6 +364,32 @@ test("holds the lock outside the Orchestra folder so that complete removal keeps
   assert.ok(!existsSync(places.root));
 });
 
+test("status reads the selected build marker after a host update without changing trust", () => {
+  const { places } = machine({ hostVersion: "0.1.17", serverVersion: "0.1.17" });
+  const settings = join(places.t3Home, "userdata", "desktop-settings.json");
+  const folder = join(places.root, "interface", "0.1.16");
+  mkdirSync(folder, { recursive: true });
+  const selected = JSON.stringify({ customFrontend: { directory: folder } });
+  const marker = join(folder, interfaceMarker);
+  const entry = join(places.root, "versions", "3.3.2", "conduct.md");
+  writeFileSync(marker, JSON.stringify({ host: "0.1.16", entry }));
+  assert.equal(selectedInterface(places), undefined);
+  writeFileSync(settings, selected);
+  assert.equal(selectedInterface(places), undefined);
+  writeFileSync(join(folder, "index.html"), "<html></html>");
+  assert.deepEqual(selectedInterface(places), { host: "0.1.16", version: "3.3.2", folder });
+  assert.equal(usesInterface(places, "3.3.2"), true);
+  assert.equal(usesInterface(places, "3.3.2", true), false);
+  writeFileSync(marker, JSON.stringify({ host: "0.1.17", entry }));
+  assert.deepEqual(selectedInterface(places), { host: "0.1.17", version: "3.3.2", folder });
+  assert.equal(usesInterface(places, "3.3.2", true), false);
+  assert.equal(readFileSync(settings, "utf8"), selected);
+  writeFileSync(settings, JSON.stringify({ customFrontend: { directory: places.root } }));
+  assert.equal(selectedInterface(places), undefined);
+  writeFileSync(settings, "{");
+  assert.equal(selectedInterface(places), undefined);
+});
+
 test("reuses an interface build only for the same T3 Code version and entry file", async () => {
   const { places } = await installed();
   const folder = join(places.root, "interface", "0.1.16");
@@ -340,6 +407,10 @@ test("reuses an interface build only for the same T3 Code version and entry file
   assert.equal(interfaceReady(places, "1.0.1"), false);
   note({ host: "0.1.15", entry });
   assert.equal(interfaceReady(places, "1.0.0"), false);
+  note({ host: "0.1.15", builtFor: "0.1.16", entry });
+  assert.equal(interfaceSource(places, "1.0.0"), "0.1.15");
+  assert.equal(interfaceReady(places, "1.0.0"), true);
+  assert.equal(interfaceReady(places, "1.0.1"), false);
   note({});
   assert.equal(interfaceReady(places, "1.0.0"), false);
 });

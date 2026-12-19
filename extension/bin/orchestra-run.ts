@@ -4,6 +4,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   answer,
+  bind,
+  resume,
   start,
   stop,
   stoppedByUser,
@@ -14,6 +16,7 @@ import {
   type Reply,
   type ThreadView,
 } from "../../src/adapters/conductor/conduct.ts";
+import { threadName } from "../../src/adapters/conductor/journal.ts";
 import {
   publishRuns,
   readJson,
@@ -30,36 +33,18 @@ import {
 import type { StoredRevision } from "../../src/application/library.ts";
 import { requestReader, ticketName } from "../../src/adapters/t3/requests.ts";
 import { orchestraHome } from "./env.ts";
+import { stale } from "./lock.ts";
 
-const threadName = /^[A-Za-z0-9][A-Za-z0-9:%._-]{0,399}$/;
 const reasonLimit = 64 * 1024;
-const staleLockMs = 5 * 60_000;
 const lockWaitMs = 90_000;
 const usage =
-  "Usage: orchestra-run start TICKET | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH] | stop TICKET [--thread-idle] | publish";
+  "Usage: orchestra-run start TICKET | bind TICKET STEP THREAD [STEP THREAD ...] | resume TICKET --thread THREAD [--mode MODE] | submit TICKET STEP --thread THREAD | submit TICKET STEP --failed [--reason-file PATH] | answer TICKET STEP CHOICE [--reason-file PATH] | stop TICKET [--thread-idle --checkpoint N] | publish";
 
 function pause(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 class Busy extends Error {}
-
-function alive(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
-  }
-}
-
-function stale(path: string) {
-  const found = lstatSync(path, { throwIfNoEntry: false });
-  if (found === undefined) return false;
-  if (Date.now() - found.mtimeMs > staleLockMs) return true;
-  const owner = Number(readFileSync(path, "utf8"));
-  return Number.isInteger(owner) && owner > 0 && !alive(owner);
-}
 
 function locked<A>(path: string, work: () => A): A {
   mkdirSync(dirname(path), { recursive: true });
@@ -90,12 +75,14 @@ function t3Path() {
 type Shown = Readonly<{
   thread?: Readonly<{
     status?: string;
+    latestRunId?: string;
+    runtimeMode?: string;
     providerInstanceId?: string | null;
     model?: string | null;
     parentThreadId?: string | null;
     relationshipToParent?: string | null;
   }>;
-  messages?: readonly Readonly<{ role?: string; text?: string }>[];
+  messages?: readonly Readonly<{ role?: string; text?: string; runId?: string }>[];
 }>;
 
 function shown(id: string): Shown | undefined {
@@ -121,14 +108,21 @@ function showThread(id: string): ThreadView | undefined {
   const found = shown(id);
   if (!found?.thread?.status) return undefined;
   const messages = found.messages ?? [];
+  const { latestRunId, runtimeMode } = found.thread;
   return {
     status: found.thread.status,
+    latestRunId,
+    runtimeMode,
     providerInstanceId: found.thread.providerInstanceId ?? null,
     model: found.thread.model ?? null,
     parentThreadId: found.thread.parentThreadId ?? null,
     relationship: found.thread.relationshipToParent ?? null,
     task: messages.find((message) => message.role === "user")?.text ?? "",
-    text: messages.findLast((message) => message.role === "assistant")?.text ?? "",
+    text:
+      messages.findLast(
+        (message) =>
+          message.role === "assistant" && (!latestRunId || message.runId === latestRunId),
+      )?.text ?? "",
   };
 }
 
@@ -184,7 +178,7 @@ function reasonOf(args: readonly string[]) {
 }
 
 function run(args: readonly string[]): Reply {
-  const [command, ticket, step, choice] = args;
+  const [command, ticket] = args;
   const home = orchestraHome();
   if (command === "publish")
     return published(home)
@@ -200,17 +194,30 @@ function run(args: readonly string[]): Reply {
         wired,
         ticket,
         args.includes("--thread-idle") ? stoppedWithThread : stoppedByUser,
+        args.includes("--checkpoint") ? Number(flag(args, "--checkpoint")) : undefined,
       );
-    const thread = flag(args, "--thread");
-    if (command === "submit" && step && thread) return submit(wired, ticket, step, { thread });
-    if (command === "submit" && step && args.includes("--failed"))
-      return submit(wired, ticket, step, { failed: reasonOf(args) ?? "" });
-    if (command === "answer" && step && choice) {
-      const reason = reasonOf(args);
-      return answer(wired, ticket, step, { choice, ...(reason === undefined ? {} : { reason }) });
-    }
-    return { ok: false, reason: "usage", message: usage };
+    return dispatch(wired, args);
   });
+}
+
+function dispatch(wired: ConductPorts, args: readonly string[]): Reply {
+  const [command, ticket, step, choice] = args;
+  const thread = flag(args, "--thread");
+  if (command === "resume" && thread)
+    return resume(wired, ticket, { thread, project: process.cwd(), mode: flag(args, "--mode") });
+  if (command === "bind" && step && choice && args.length % 2 === 0) {
+    const links = [];
+    for (let i = 2; i < args.length; i += 2) links.push({ step: args[i], thread: args[i + 1] });
+    return bind(wired, ticket, links);
+  }
+  if (command === "submit" && step && thread) return submit(wired, ticket, step, { thread });
+  if (command === "submit" && step && args.includes("--failed"))
+    return submit(wired, ticket, step, { failed: reasonOf(args) ?? "" });
+  if (command === "answer" && step && choice) {
+    const reason = reasonOf(args);
+    return answer(wired, ticket, step, { choice, ...(reason === undefined ? {} : { reason }) });
+  }
+  return { ok: false, reason: "usage", message: usage };
 }
 
 function main() {

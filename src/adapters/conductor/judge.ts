@@ -1,4 +1,4 @@
-import { targetOf, tokenOf, type Token } from "./instruct.ts";
+import { fieldsOf, targetOf, tokenOf, type Token } from "./instruct.ts";
 import { refuse, type Journal, type Refused, type Reply, type ThreadView } from "./journal.ts";
 import type { Pending } from "./runtime.ts";
 import { jsonObjects, shapeMismatch, type Shape } from "./shape.ts";
@@ -35,6 +35,9 @@ function wrongAgent(journal: Journal, pending: Pending, id: string, view: Thread
     return refuse("thread-used", "That agent thread already answered another step");
   const parent = wrongParent(journal, view);
   if (parent) return parent;
+  const linked = journal.issued[pending.name]?.child;
+  if (linked && linked !== id)
+    return refuse("wrong-child", "This step is already linked to a different subagent");
   const task = journal.issued[pending.name]?.task;
   if (!task || view.task.trim() !== task)
     return refuse(
@@ -42,6 +45,9 @@ function wrongAgent(journal: Journal, pending: Pending, id: string, view: Thread
       "That agent was not started with the task of " + pending.name + ". Submit the right thread",
     );
   const target = targetOf(pending);
+  const mode = fieldsOf(pending).runtimeMode;
+  if (mode && view.runtimeMode && mode !== view.runtimeMode)
+    return refuse("wrong-mode", "The child thread uses a different permission mode");
   const same =
     !target ||
     (view.providerInstanceId === target.providerInstanceId && view.model === target.model);
@@ -90,4 +96,8 @@ export function judged(
   if ("reason" in result)
     return { value: { outcome: "failed", reason: result.reason, thread }, parent };
   return { value: { outcome: "done", value: result.value, thread }, parent };
+}
+
+export function interrupted(status?: string) {
+  return status === "interrupted" || status === "cancelled";
 }

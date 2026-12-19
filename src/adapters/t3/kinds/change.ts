@@ -29,7 +29,9 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
     ? { workspace: { type: "worktree", baseRef: payload.baseRef } }
     : undefined;
   const value = (yield* consult(ctx, node, {
-    task: "Implement the plan with tests. " + (run.base ? branchRule(branch) : folderRule),
+    task:
+      "Implement the plan with tests. Start at the named files and symbols, verify them locally and expand the search only for gaps. In your summary map changed paths to acceptance criteria, verification commands and remaining risks for reviewers and testers. " +
+      (run.base ? branchRule(branch) : folderRule),
     keep: true,
     workspace,
     returns: reportSchemas(rt).implementation,

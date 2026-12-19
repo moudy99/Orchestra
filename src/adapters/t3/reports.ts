@@ -7,7 +7,11 @@ export function reportSchemas({ Schema }: Runtime) {
   const bug = Schema.Struct({ id: text, title: text, reproduction: text, evidence: text });
   const verdict = Schema.Literals(["valid", "invalid", "inconclusive"]);
   return {
-    requirements: Schema.Struct({ requirements: text, openQuestions: Schema.Array(text) }),
+    requirements: Schema.Struct({
+      requirements: text,
+      openQuestions: Schema.Array(text),
+      discovery: Schema.optional(text),
+    }),
     plan: Schema.Struct({ plan: text }),
     implementation: Schema.Struct({ ...head, branch: text, summary: text }),
     review: Schema.Struct({ ...head, findings: Schema.Array(finding) }),

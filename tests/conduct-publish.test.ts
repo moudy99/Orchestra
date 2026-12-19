@@ -88,6 +88,32 @@ test("publishing with no run yet writes an empty list", () => {
   assert.deepEqual(readdirSync(join(made.built, "orchestra", "runs")), []);
 });
 
+test("republishing migrates an old idle stop, keeps explicit stops final and preserves older unfinished tickets", () => {
+  const made = home();
+  const legacy = {
+    ...view("idle", 1),
+    state: "stopped",
+    reason: "Stopped after its thread stopped",
+    steps: [{ step: "n-plan-1", state: "stopped" }],
+  };
+  writeFileSync(join(made.runs, "idle.view.json"), JSON.stringify(legacy));
+  for (let n = 2; n <= 52; n++) {
+    const ticket = "finished-" + n;
+    writeFileSync(join(made.runs, ticket + ".view.json"), JSON.stringify(view(ticket, n)));
+  }
+  publishRuns(made.root, {
+    ...view("manual", 53),
+    state: "stopped",
+    reason: "Stopped by the user",
+  });
+  const index = readJson(join(made.built, "orchestra", "runs.json")) as RunIndex;
+  assert.equal(index.runs[0].state, "stopped");
+  assert.equal(index.runs.at(-1)?.state, "paused");
+  assert.deepEqual(index.retired, ["finished-3", "finished-2"]);
+  const migrated = readJson(join(made.built, "orchestra", "runs", "idle.json")) as RunView;
+  assert.equal(migrated.steps[0].state, "paused");
+});
+
 test("a redirected runs folder inside the interface is refused", () => {
   const made = home();
   const elsewhere = mkdtempSync(join(tmpdir(), "orchestra-elsewhere-"));

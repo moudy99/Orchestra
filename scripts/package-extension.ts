@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { checkManifest, orchestraRoot } from "../installer/windows/manifest.ts";
 import { digest } from "./setup-host.ts";
 
-import { out, packageName, sources, supportedHosts, version } from "./payload-sources.ts";
+import { out, packageName, sources, version } from "./payload-sources.ts";
 
 function content(path: string, source: string) {
   const text = readFileSync(source, "latin1").replaceAll("\r\n", "\n");
@@ -29,7 +29,8 @@ function payload() {
     registrationId: "orchestra.full-team",
     ownedPaths: Object.keys(files),
     payloadDigests: Object.fromEntries(digests),
-    hostPairs: supportedHosts.map((host) => ({ desktop: host, server: host })),
+    hostPolicy: "thread-reader",
+    hostPairs: [],
   };
   const checked = checkManifest(manifest);
   if (!checked.ok) throw new Error("Invalid manifest: " + JSON.stringify(checked.issues));

@@ -1,8 +1,7 @@
 import { resolve } from "node:path";
 
-export const version = "3.3.2";
+export const version = "3.4.0";
 export const packageName = "@moudy99/orchestra";
-export const supportedHosts = ["0.1.16"];
 export const out = resolve(".run", "npm");
 const fullTeam = [
   "adapters/t3/full-team.js",
@@ -31,6 +30,7 @@ export const sources: Readonly<Record<string, string>> = {
   "designer.md": "extension/designer.md",
   "start.cmd": "extension/start.cmd",
   "interface/build.mjs": "extension/interface/build.mjs",
+  "interface/source.mjs": "extension/interface/source.mjs",
   "interface/orchestra/AgentLineup.tsx": "extension/interface/orchestra/AgentLineup.tsx",
   "interface/orchestra/AgentModelPicker.tsx": "extension/interface/orchestra/AgentModelPicker.tsx",
   "interface/orchestra/ModelBadge.tsx": "extension/interface/orchestra/ModelBadge.tsx",

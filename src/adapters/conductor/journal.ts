@@ -16,6 +16,9 @@ export type Entry = Readonly<{ name: string; value: unknown; at: number }>;
 export type Issued = Readonly<{
   at: number;
   task?: string;
+  child?: string;
+  interrupted?: boolean;
+  interruptedRun?: string;
   title?: string;
   role?: string;
   node?: string;
@@ -28,11 +31,20 @@ export type Journal = {
   entries: Entry[];
   issued: Record<string, Issued>;
   parent?: string;
+  checkpoint?: number;
+  pausedMs?: number;
+  retryMissingTests?: true;
+  confirmWriterRetry?: true;
   stopped?: Readonly<{ at: number; reason: string }>;
 };
 
+export const stoppedWithThread = "Stopped after its thread stopped";
+export const threadName = /^[A-Za-z0-9][A-Za-z0-9:%._-]{0,399}$/;
+
 export type ThreadView = Readonly<{
   status: string;
+  latestRunId?: string;
+  runtimeMode?: string;
   providerInstanceId: string | null;
   model: string | null;
   parentThreadId: string | null;
@@ -58,6 +70,9 @@ export type Target = Readonly<{
 export type Choice = Readonly<{ value: string; description: string; requireReason?: boolean }>;
 export type Delegate = Readonly<{
   do: "delegate";
+  clientRequestId: string;
+  thread?: string;
+  interrupted?: boolean;
   step: string;
   title: string;
   task: string;
@@ -76,6 +91,7 @@ export type Ask = Readonly<{
 export type Instruction = Delegate | Ask;
 export type Head = Readonly<{ ok: true; ticket: string; title: string }>;
 export type Reply =
+  | Readonly<{ ok: true; state: "bound"; ticket: string }>
   | (Head &
       Readonly<{ state: "waiting"; next: readonly Instruction[]; running: readonly Delegate[] }>)
   | (Head & Readonly<{ state: "completed"; result: unknown }>)
@@ -108,10 +124,32 @@ function recorder(journal: Journal, now: () => number): Recorder {
   };
 }
 
+// A synchronous replay ends before the next agent can run. The Git state after
+// one reader is also the starting state for the next reader in that replay.
+function replayHost(host: OrchestraHost, pausedMs: number): OrchestraHost {
+  const read = host.state;
+  const states = new Map<string, string>();
+  const state = (project: string) => {
+    const saved = states.get(project);
+    if (saved !== undefined) return saved;
+    const current = read?.(project) ?? "";
+    states.set(project, current);
+    return current;
+  };
+  return { ...host, now: () => host.now() - pausedMs, ...(read ? { state } : {}) };
+}
+
 export function settle(journal: Journal, host: OrchestraHost): Settled {
   const labels: Labels = { title: "", tags: [] };
-  const rt = localRuntime(recorder(journal, host.now), labels);
-  const definition = defineOrchestra(rt, host) as unknown as Readonly<{ body: Body }>;
+  const rt = {
+    ...localRuntime(recorder(journal, host.now), labels),
+    retryMissingTests: journal.retryMissingTests,
+    confirmWriterRetry: journal.confirmWriterRetry,
+  };
+  const definition = defineOrchestra(
+    rt,
+    replayHost(host, journal.pausedMs ?? 0),
+  ) as unknown as Readonly<{ body: Body }>;
   const run = definition.body({ ticket: journal.ticket }, { id: digest(journal.ticket) });
   try {
     const result = drain(run as unknown as Op<unknown>);

@@ -33,6 +33,8 @@ export type Payload = Readonly<{
   models?: Readonly<Record<string, AgentModel>>;
 }>;
 export type Runtime = Readonly<{
+  retryMissingTests?: boolean;
+  confirmWriterRetry?: boolean;
   T3: Readonly<{
     workflow: (name: string, options: Fields, body: unknown) => unknown;
     step: (name: string, options: Fields, effect: unknown) => Op<unknown>;
