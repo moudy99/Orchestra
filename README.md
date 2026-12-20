@@ -33,7 +33,7 @@ You describe a change once. An analyst asks you about anything unclear, then a p
    npx @moudy99/orchestra@latest
    ```
 
-   The first install takes about a minute and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line.
+   The first install sets up the button in about a minute: it copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line.
 
 3. In T3 Code press **Alt** to show the menu bar, open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
 4. If the installer added Git to your PATH, restart T3 Code.
@@ -50,7 +50,7 @@ The Orchestra button now sits in the composer, next to the model picker.
 1. Write your task in the composer, like any other message.
 2. Click the **Orchestra** button and switch it on. Dev Squad is picked by default. Full Team is in the same list.
 3. Click a model next to an agent to change its model or effort. The composer's model leads the run.
-4. Send it. In a Git repo the team works on an `orchestra/…` branch and never pushes, so commit or stash your own changes first.
+4. Send it. In a Git repo the team works on an `orchestra/…` branch and is told never to push, so commit or stash your own changes first.
 5. Answer when asked. Dev Squad asks you to approve the plan before anyone changes code.
 6. Read the final report: the branch, the changed files, each acceptance criterion and the checks that ran.
 7. Look back any time under **Open Orchestra → Runs**, with each agent's task, result and time.
@@ -65,8 +65,8 @@ The Orchestra button now sits in the composer, next to the model picker.
 1. Open a new thread and type `/add-orch` with a short description of the team: each agent's name, role and model, what it may do, and the route the work takes.
 2. Answer the designer's questions. It shows you the whole plan before saving.
 3. Choose **Save**. The team appears under **Open Orchestra → Definitions** and in the composer's Orchestra menu.
-4. To change a team you made, type `/edit-orch` with the team's name, such as `/edit-orch bug-squad`, then say what to change: an agent's model, prompt or skills, or the route and its loops.
-5. To tweak any team without the designer, open it under **Definitions**: change an agent's model, rename it with the pencil, or click **Use as default**.
+4. To change a team you made, type `/edit-orch` with the team's id, such as `/edit-orch bug-squad` (or `/edit-orch` alone to pick from a list), then say what to change: an agent's model, prompt or skills, or the route and its loops.
+5. To tweak any team without the designer, open it under **Definitions**: change an agent's model, rename an agent with the pencil, or click **Use as default**.
 
 Need an example? **Open Orchestra → How to add** has one you can copy and edit.
 
