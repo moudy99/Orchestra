@@ -21,13 +21,17 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
 ## Quick start
 
-Needs Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (open it once first) and Git for Windows.
+1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
+2. Run the installer. The first install sets up the Orchestra button in about a minute: it copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line:
 
-```sh
-npx @moudy99/orchestra@latest
-```
+   ```sh
+   npx @moudy99/orchestra@latest
+   ```
 
-Then [finish setup in T3 Code](docs/GUIDE.md#set-it-up) and [run your first change](docs/GUIDE.md#run-your-first-change). To create or change a team, **Open Orchestra → How to add** shows you how, with an example.
+3. In T3 Code press **Alt** to show the menu bar, open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
+4. If the installer added Git to your PATH, restart T3 Code.
+
+Then [run your first change](docs/GUIDE.md#run-your-first-change). To create or change a team, **Open Orchestra → How to add** shows you how, with an example.
 
 ## Teams included
 
