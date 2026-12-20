@@ -25,3 +25,9 @@ A local review subagent found no blocking defect. Fixed from its findings:
 - The maintainer script accepts the entry only in JavaScript files.
 
 Kept: Node's `fetch` ignores proxy variables unless `NODE_USE_ENV_PROXY` is set, so a user behind a proxy gets the local build as before.
+
+## T003 · Release and a first install from npm
+
+Merged by rebase as 0fbf5e0. The v3.6.0 release was created as a draft, `orchestra-button-0.1.17.br` (6,095,122 bytes, matching the overlay) was uploaded, then the release was published. The asset answered HTTP 200 publicly. The publish workflow's new overlay check passed before `npm publish`, and npm `latest` is 3.6.0.
+
+Observed on the owner's PC in a disposable profile: its own `LOCALAPPDATA` with a copy of T3 Code 0.1.17's `server.asar`, a stub `t3.cmd` reporting 0.1.17, and a temporary T3 home. `npx -y @moudy99/orchestra@3.6.0 install` took 12.2 s in total, including npx fetching the package. Setup showed "Getting the Orchestra button (5.8 MB to download)" and no build. The button folder holds the 1,099 files, the marker and the published library. The marker names the profile's `active\conduct.md` and the release download. The main bundle carries that entry and no placeholder. The real Orchestra folder, PATH and T3 settings were untouched.
