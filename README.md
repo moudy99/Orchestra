@@ -17,7 +17,7 @@
 
 You describe a change once. An analyst asks you about anything unclear, then a planner, a coder, reviewers and testers take turns on it, each one handing the work to the next and sending it back when something needs fixing. Every agent is a T3 Code subagent running on the model you choose.
 
-<p align="center"><a href="docs/GUIDE.md"><img src="docs/assets/guide-button.svg" alt="Setup and how to use: install steps, a 70-second video tour and screenshots" width="440"></a></p>
+<p align="center"><a href="docs/GUIDE.md"><img src="docs/assets/guide-button.svg" alt="Setup and how to use: install steps, a 46-second video tour and screenshots" width="440"></a></p>
 
 ## Quick start
 
