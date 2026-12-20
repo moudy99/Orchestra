@@ -1,8 +1,12 @@
 # Project handoff
 
+**2026-12-20 · [071-fast-first-install](../specs/071-fast-first-install/progress.md)** · Orchestra 3.6.0 on `071-fast-first-install` from 77461b4. A first install copies the files T3 Code's bundled client shares with the button out of `server.asar`, downloads the rest as one checked Brotli file of about 6 MB from the release and fills in the user's entry. Anything that does not match falls back to the local build. Release steps are in the [development guide](DEVELOPMENT.md#release-the-quick-button).
+
+Next: PR and rebase merge, then a draft v3.6.0 release with `.run/overlay/orchestra-button-0.1.17.br` uploaded before publishing. The publish workflow checks the asset. Then observe a first install from npm in a disposable profile.
+
 **2026-12-20 · [070-reuse-button](../specs/070-reuse-button/progress.md)** · Orchestra 3.5.3 on `070-reuse-button` from f6a19c4. Install writes a stable `active` folder and new buttons use its entry with a fingerprint of their sources, so an upgrade with unchanged button code reuses the button instead of a 15-minute rebuild. A build shows a three-step progress line. Every View menu instruction says to press Alt first. Uninstall stops while T3 still uses the Orchestra frontend.
 
-Next: T003 local review, PR, rebase merge and the 3.5.3 release. Then a spec for a fast first install from a prebuilt overlay of the changed frontend files.
+Released as 3.5.3 on GitHub and npm.
 
 **2026-12-20 · [069-correction-count](../specs/069-correction-count/progress.md)** · Orchestra 3.5.2 on `069-correction-count` from 0f1f577. A writer step that succeeds while issues are pending counts as a correction round in the run memo, so Dev Squad's forward fix step reaches the report writer and the run result as `fixes: 1`. The engine's limits are unchanged.
 

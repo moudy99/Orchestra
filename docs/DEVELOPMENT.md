@@ -66,6 +66,17 @@ For provenance, the initial commands in an empty project were `specify init --he
 
 For custom development skills, edit `.agents/skills/orchestra-*/SKILL.md`, run `npm run skills:sync`, then `npm run check`. Sync only writes the matching Orchestra entrypoints. Each Spec Kit integration owns its own generated files. Run `git diff --check` and inspect staged files for profile details and secrets before committing.
 
+## Release the quick button
+
+A first install downloads a ready-made button when the payload has an overlay for the user's T3 Code version and its fingerprint matches the button sources. Remake the overlay whenever `extension/interface` changes and before every release, on a PC with that T3 Code version installed.
+
+1. Set the release version in `scripts/payload-sources.ts`.
+2. Run `node scripts/make-overlay.ts --t3 <T3 version>`. It builds the button with a placeholder entry, keeps every file that matches T3 Code's bundled client for the installer to copy locally, and writes `extension/interface/overlays/<T3 version>.json` and `.run/overlay/orchestra-button-<T3 version>.br`.
+3. Commit the overlay JSON with the change.
+4. After the merge, create the release as a draft, upload the `.br` file, then publish it, so npm publishes only once the download exists: `gh release create v<version> --target main --draft`, `gh release upload v<version> .run/overlay/orchestra-button-<T3 version>.br`, `gh release edit v<version> --draft=false`.
+
+If the overlay is missing or stale, setup builds the button on the user's PC instead.
+
 ## Common failures
 
 - **Unknown TypeScript extension** — check the Node executable selected by your shell. Use Node 24.12+.

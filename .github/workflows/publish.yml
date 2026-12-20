@@ -33,6 +33,8 @@ jobs:
         run: |
           $version = (Get-Content .run/npm/package.json -Raw | ConvertFrom-Json).version
           if ("v$version" -cne $env:TAG) { throw "Tag $env:TAG does not match package version $version" }
+      - name: Check that each quick button download is on the release
+        run: node scripts/check-overlays.ts
       - name: Publish with npm trusted publishing
         working-directory: .run/npm
         run: npm publish --access public

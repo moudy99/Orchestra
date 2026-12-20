@@ -100,7 +100,10 @@ if (
 const kept = process.argv.includes("--work");
 const work = resolve(option("work", join(root, "build", "t3code-" + version)));
 const out = resolve(option("out", join(root, "interface", version)));
-const entry = resolve(option("entry", join(here, "..", "conduct.md")));
+const portable = process.argv.includes("--portable");
+const entry = portable
+  ? "__ORCHESTRA_ENTRY__"
+  : resolve(option("entry", join(here, "..", "conduct.md")));
 
 function prepare(sourceVersion) {
   if (!kept) rmSync(work, { recursive: true, force: true });

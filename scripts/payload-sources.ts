@@ -1,6 +1,7 @@
+import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const version = "3.5.3";
+export const version = "3.6.0";
 export const packageName = "@moudy99/orchestra";
 export const out = resolve(".run", "npm");
 const fullTeam = [
@@ -14,11 +15,19 @@ const fullTeam = [
   "domain/decisions.js",
   "domain/team.js",
 ];
+const overlayFolder = "extension/interface/overlays";
+const overlays = existsSync(overlayFolder)
+  ? readdirSync(overlayFolder).filter((name) => name.endsWith(".json"))
+  : [];
+const overlaySources = Object.fromEntries(
+  overlays.map((name) => ["interface/overlays/" + name, overlayFolder + "/" + name] as const),
+);
 const fullTeamSources = Object.fromEntries(
   fullTeam.map((path) => ["lib/" + path, "dist/src/" + path] as const),
 );
 export const sources: Readonly<Record<string, string>> = {
   ...fullTeamSources,
+  ...overlaySources,
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
   "lib/dev-squad.v2.json": "templates/dev-squad.v2.json",
