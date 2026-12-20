@@ -12,6 +12,7 @@ import {
   fromApp,
   isOutcome,
   label,
+  correctionRounds,
   newMemo,
   permission,
   stopped,
@@ -136,6 +137,7 @@ function restore(memo: RunMemo, before: RunMemo) {
   memo.requirements = before.requirements;
   memo.discovery = before.discovery;
   memo.approval = before.approval;
+  memo.corrections = before.corrections;
 }
 
 type Retry = Readonly<{ retry: string; automatic: boolean }>;
@@ -220,7 +222,7 @@ function result(state: State, final: Extract<Advance, { kind: "final" }>) {
     head: final.run.base ? final.run.head : "",
     commits: final.run.base ? final.run.commits : [],
     counters: final.run.counters,
-    fixes: final.run.fixes,
+    fixes: correctionRounds(final.run, state.memo),
     minutes: Math.round(final.run.elapsed),
     report: finalReport(state),
   };

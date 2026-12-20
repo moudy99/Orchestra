@@ -89,4 +89,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [065-quiet-call](065-quiet-call/spec.md) · After 3.3.1: a sent Orchestra call shows only the logo, the orchestration's name and the request · after 063 · [In progress](065-quiet-call/progress.md)
 - [066-resume-team](066-resume-team/spec.md) · Reuse discovery and continue an interrupted team in the same thread · after 065 · [Released](066-resume-team/progress.md)
 - [067-dev-squad](067-dev-squad/spec.md) · Dev Squad, a three-agent default team: Walter plans once, the user approves, Jesse builds, Gus reviews with one correction round · after 066 · [Released](067-dev-squad/progress.md)
-- [068-lean-handoffs](068-lean-handoffs/spec.md) · Send the plan, code map and findings once, focus the recheck on the fix commits, lean design advice and a FORCE_COLOR-safe installer · after 067 · [In progress](068-lean-handoffs/progress.md)
+- [068-lean-handoffs](068-lean-handoffs/spec.md) · Send the plan, code map and findings once, focus the recheck on the fix commits, lean design advice and a FORCE_COLOR-safe installer · after 067 · [Released](068-lean-handoffs/progress.md)
+- [069-correction-count](069-correction-count/spec.md) · Report a forward fix step, such as Dev Squad's, as a correction round · after 068 · [In progress](069-correction-count/progress.md)

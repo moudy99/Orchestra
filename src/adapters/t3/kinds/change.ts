@@ -41,10 +41,12 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
       ["Accepted issues to correct", acceptedIssues(ctx)],
     ],
   })) as { head: string; branch: string; summary: string };
+  const correcting = run.pending.length > 0;
   if (!run.base) {
     const earlier = memo.reports[node]?.summary;
     const summary = typeof earlier === "string" ? earlier + "\n\n" + value.summary : value.summary;
     memo.reports[node] = { ...value, summary };
+    if (correcting) memo.corrections += 1;
     return { node, outcome: "committed" };
   }
   if (value.branch !== branch)
@@ -52,5 +54,6 @@ export function* change(ctx: Parameters<Handler>[0], node: string): Flow<Produce
   const tip = yield* verified(ctx, name, branch, value.head);
   if (typeof tip !== "string") return tip;
   memo.reports[node] = value;
+  if (correcting) memo.corrections += 1;
   return { node, outcome: "committed", head: tip };
 }

@@ -58,6 +58,7 @@ test("the plan is always shown for approval, and a clean review goes straight to
   ]);
   assert.equal(squadRun.stopped, undefined, squadRun.stopped);
   assert.equal((squadRun.result as { status: string }).status, "completed");
+  assert.equal((squadRun.result as { fixes: number }).fixes, 0);
   const [ask] = squadRun.asks;
   const choices = (ask.options.choices as { value: string }[]).map((choice) => choice.value);
   assert.deepEqual(choices, ["approve", "revise", "stop"]);
@@ -90,6 +91,8 @@ test("review findings get one fix and one recheck, then the run completes either
     /Earlier findings to verify[\s\S]*F1 greet/,
   );
   assert.match(String(squadRun.calls[5].options.brief), /"gate":"recheck","outcome":"fix"/);
+  assert.match(String(squadRun.calls[5].options.brief), /"fixes":1/);
+  assert.equal((squadRun.result as { fixes: number }).fixes, 1);
   assert.match(String(squadRun.calls[2].options.brief), /C1 adds greet\(\)/);
 });
 
@@ -114,6 +117,25 @@ test("each agent gets the plan and the findings once, and the re-check looks at 
   assert.match(recheck, /Commits since the earlier findings\n\nc{40}\.\.d{40}/);
   assert.match(recheck, /resolve each one and break nothing else/);
   assert.doesNotMatch(review, /Commits since|resolve each one/);
+});
+
+test("a fix round in a folder outside Git also counts as one correction", () => {
+  const changed = { head: "none", branch: "none", summary: "Edited greet.js" };
+  const script = {
+    "n-plan-1": plan,
+    "n-implement-1": changed,
+    "n-review-1": { ...broken, head: "none" },
+    "n-fix-1": changed,
+    "n-recheck-1": { ...clean, head: "none" },
+    "n-report-1": { head: "none", report: "Done." },
+  };
+  const squadRun = start(script, [approve], {
+    library: stored(squad()),
+    extras: { base: "", repository: false },
+  });
+  assert.equal(squadRun.stopped, undefined, squadRun.stopped);
+  assert.equal((squadRun.result as { fixes: number }).fixes, 1);
+  assert.match(String(squadRun.calls[5].options.brief), /"fixes":1/);
 });
 
 test("a different agent after the fix reviews the whole change, not just the fix commits", () => {

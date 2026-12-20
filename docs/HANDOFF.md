@@ -1,8 +1,12 @@
 # Project handoff
 
+**2026-12-20 · [069-correction-count](../specs/069-correction-count/progress.md)** · Orchestra 3.5.2 on `069-correction-count` from 0f1f577. A writer step that succeeds while issues are pending counts as a correction round in the run memo, so Dev Squad's forward fix step reaches the report writer and the run result as `fixes: 1`. The engine's limits are unchanged.
+
+Next: T002 checks, local review, PR, rebase merge and the 3.5.2 release.
+
 **2026-12-20 · [068-lean-handoffs](../specs/068-lean-handoffs/progress.md)** · Orchestra 3.5.1 on `068-lean-handoffs` from d353dd1. Every step after approval gets the plan once: a wired requirements report is dropped, and only the implementer keeps the code map from it. A correction brief carries each finding once, and a `task` recheck by the reviewer who raised the findings gets the fix commit range in a Git run. The designer advises lean teams and starts small ones from Dev Squad. Setup strips color codes from T3 CLI output, so `FORCE_COLOR` no longer breaks the version read. A scripted Dev Squad run with one correction sends about 15 percent fewer brief characters with a 2,000-character plan.
 
-Next: T005 checks, local review, PR, rebase merge and the 3.5.1 release.
+Released as 3.5.1 on GitHub and npm. A live fix-round run on the owner's T3 0.1.17 showed one fix, a recheck pointed at the fix commit and each handoff sent once.
 
 **2026-12-20 · [067-dev-squad](../specs/067-dev-squad/progress.md)** · Orchestra 3.5.0 on `067-dev-squad` from 66c8746. Dev Squad ships beside Full Team as a protected built-in and is the default pick: Walter White plans once, the user always approves the plan, Jesse Pinkman builds, Gus Fring reviews against the plan with one fix and one recheck, then reports. A human step may set `confirm`. `task` gets the base or change summary and the findings to recheck, and records its verdicts for the report.
 
