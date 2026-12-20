@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.5.1";
+export const version = "3.5.2";
 export const packageName = "@moudy99/orchestra";
 export const out = resolve(".run", "npm");
 const fullTeam = [

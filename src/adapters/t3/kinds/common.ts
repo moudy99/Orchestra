@@ -45,6 +45,7 @@ export type RunMemo = {
   attempt: number;
   clock: number;
   approval: string;
+  corrections: number;
 };
 
 export type KindCtx = Readonly<{
@@ -79,6 +80,7 @@ export function newMemo(request: string): RunMemo {
     attempt: 1,
     clock: 0,
     approval: "",
+    corrections: 0,
   };
 }
 
@@ -248,6 +250,10 @@ export function changeSummary(ctx: KindCtx) {
   const nodes = Object.keys(ctx.revision.nodes).filter((node) => kindOf(ctx, node) === "change");
   const notes = nodes.map((node) => ctx.memo.reports[node]?.summary);
   return notes.filter((note) => typeof note === "string").join("\n\n");
+}
+
+export function correctionRounds(run: GraphRun, memo: RunMemo) {
+  return Math.max(run.fixes, memo.corrections);
 }
 
 export function approved(ctx: KindCtx) {

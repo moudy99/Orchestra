@@ -3,6 +3,7 @@ import { reportSchemas } from "../reports.ts";
 import {
   changeSummary,
   consult,
+  correctionRounds,
   headInput,
   label,
   resolved,
@@ -53,7 +54,10 @@ export function* summarize(ctx: Parameters<Handler>[0], node: string): Flow<Prod
       ["Approved requirements", approved(ctx)],
       ...delivered(ctx),
       ["Review and bug decisions", memo.history.join("\n")],
-      ["Correction rounds", JSON.stringify({ fixes: run.fixes, counters: run.counters })],
+      [
+        "Correction rounds",
+        JSON.stringify({ fixes: correctionRounds(run, memo), counters: run.counters }),
+      ],
     ],
   })) as { head: string; report: string };
   memo.reports[node] = value;
