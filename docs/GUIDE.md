@@ -5,7 +5,7 @@
 ## Set it up
 
 1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
-2. Run the installer. The first install also builds the Orchestra button on your machine, which takes about ten minutes. A progress line shows which of its three steps is running:
+2. Run the installer. The first install sets up the Orchestra button in about a minute: it copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line:
 
    ```sh
    npx @moudy99/orchestra@latest

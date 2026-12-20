@@ -29,6 +29,7 @@ import {
   writeActive,
   type Places,
 } from "./setup-host.ts";
+import { assemble, download, overlayFor, t3Archive } from "./setup-fast.ts";
 import { addShellFolder, removeShellFolder, shellState } from "./setup-shell.ts";
 import {
   agree,
@@ -220,13 +221,41 @@ async function runBuild(places: Places) {
   return 0;
 }
 
+async function quickButton(places: Places, version: string) {
+  const overlay = overlayFor(places, version);
+  if (!overlay) return false;
+  const size = (overlay.blob.size / 1024 / 1024).toFixed(1);
+  const job = {
+    overlay,
+    archive: t3Archive(places.root),
+    staging: unlinked(places, join(places.root, "build", "button-" + places.hostVersion)),
+    out: unlinked(places, interfaceFolder(places)),
+    entry: activeEntry(places),
+    download,
+  };
+  try {
+    await step(
+      "Getting the Orchestra button (" + size + " MB to download)",
+      () => assemble(job),
+      () => "Orchestra button ready",
+    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    warn("The quick setup stopped: " + reason + ". Building the button on this PC instead.");
+    return false;
+  }
+  writeActive(places, version);
+  return true;
+}
+
 async function addButton(places: Places, version: string) {
   if (usesInterface(places, version)) {
     writeActive(places, version);
     say("Reusing the selected Orchestra button across T3 Code updates.");
     return true;
   }
-  if (!interfaceReady(places, version)) return (await runBuild(places)) === 0;
+  if (!interfaceReady(places, version))
+    return (await quickButton(places, version)) || (await runBuild(places)) === 0;
   writeActive(places, version);
   say("The Orchestra interface for T3 Code " + places.hostVersion + " is already built.");
   return true;

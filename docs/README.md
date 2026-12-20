@@ -12,6 +12,7 @@
 | Lean handoffs                       | [Send each handoff once](../specs/068-lean-handoffs/spec.md)          | What each agent receives, recheck scope or designer advice change              |
 | Correction count                    | [Count every correction round](../specs/069-correction-count/spec.md) | How fix rounds are counted or reported changes                                 |
 | Button reuse                        | [Keep the button across upgrades](../specs/070-reuse-button/spec.md)  | The button entry, its reuse rule, the build display or uninstall checks change |
+| Quick first install                 | [Fast first install](../specs/071-fast-first-install/spec.md)         | The overlay format, its release steps or the fallback change                   |
 | Scope, acceptance and sequence      | [Full plan](FULL_PLAN.md)                                             | A milestone or product decision changes                                        |
 | Orchestra 2.0 custom orchestrations | [2.0 plan](ORCHESTRA_2_PLAN.md)                                       | A 2.0 requirement, phase or design decision changes                            |
 | Phase 0 spike on T3 Code 0.1.16     | [Spike checklist](PHASE_0_SPIKE.md)                                   | A spike result is recorded or a probe file changes                             |
