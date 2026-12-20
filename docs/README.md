@@ -8,6 +8,7 @@
 | Specialist handoffs | [Report contract](../specs/008-decode-reports/contracts/behavior.md) | Report fields, validation or diagnostics change |
 | Installing and using Orchestra | [Setup and how to use](GUIDE.md) | The installer, the Orchestra menu or a run step changes |
 | Team context and recovery | [Continue the same team run](../specs/066-resume-team/spec.md) | Shared discovery, interruptions or child recovery change |
+| Dev Squad | [Three-agent default team](../specs/067-dev-squad/spec.md) | The built-in teams, plan approval or the default orchestration change |
 | Scope, acceptance and sequence | [Full plan](FULL_PLAN.md) | A milestone or product decision changes |
 | Orchestra 2.0 custom orchestrations | [2.0 plan](ORCHESTRA_2_PLAN.md) | A 2.0 requirement, phase or design decision changes |
 | Phase 0 spike on T3 Code 0.1.16 | [Spike checklist](PHASE_0_SPIKE.md) | A spike result is recorded or a probe file changes |

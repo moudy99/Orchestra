@@ -99,8 +99,10 @@ function checkRoutes(graph: Graph, id: string, policy: Policy) {
 }
 
 function checkSettings(graph: Graph, id: string, kind: string) {
-  if (!graph.revision.nodes[id].settings) return [];
-  if (kind === "score-review") return [];
+  const settings = graph.revision.nodes[id].settings;
+  if (!settings) return [];
+  if (kind === "score-review" && settings.confirm === undefined) return [];
+  if (kind === "human" && settings.fixAbove === undefined) return [];
   return [issue("invalid-setting", graph.pointer("node:" + id) + "/settings")];
 }
 

@@ -46,6 +46,7 @@ import {
   snapshotSchema,
   stopPlan,
   withNames,
+  defaultOrchestrationId,
 } from "../extension/interface/orchestra/logic.ts";
 
 const entry = "C:\\Orchestra\\versions\\2.0.0-dev.1\\conduct.md";
@@ -325,12 +326,31 @@ test("agents carry a person's name beside their role, starter defaults and edits
         approval: "always",
         agents: [agent("coder", "Coder")],
       },
+      {
+        id: "dev-squad",
+        name: "Dev Squad",
+        revision: 1,
+        approval: "always",
+        starter: true,
+        agents: [agent("planner", "Walter White (Planner)")],
+      },
     ],
   });
   const plain = withNames(snapshot, {});
-  const [starter, mine] = plain?.orchestrations ?? [];
+  const [starter, mine, squad] = plain?.orchestrations ?? [];
   assert.equal(agentLabel(starter!.agents[0]!), "Alex (Staff Engineer)");
   assert.equal(agentLabel(mine!.agents[0]!), "Coder");
+  assert.equal(agentLabel(squad!.agents[0]!), "Walter White (Planner)");
+  assert.equal(defaultOrchestrationId(snapshot, "dev-squad"), "dev-squad");
+  assert.equal(defaultOrchestrationId(snapshot, "gone"), "full-team");
+  assert.equal(defaultOrchestrationId(null, "dev-squad"), "dev-squad");
+  const own = snapshotSchema({
+    schema: 1,
+    orchestrations: [
+      { id: "dev-squad", name: "Mine", revision: 1, approval: "always", agents: [] },
+    ],
+  });
+  assert.equal(defaultOrchestrationId(own, "dev-squad"), "full-team");
   const names = renamed(
     renamed({}, "mine", "coder", "  Ada   Lovelace "),
     "full-team",

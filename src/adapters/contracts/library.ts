@@ -61,7 +61,9 @@ const routeSchema = z.strictObject({
   label: name,
   kind: key,
   agents: z.array(key).max(32),
-  settings: z.strictObject({ fixAbove: z.int().min(0).max(10).optional() }).optional(),
+  settings: z
+    .strictObject({ fixAbove: z.int().min(0).max(10).optional(), confirm: z.boolean().optional() })
+    .optional(),
   edges: z.array(edgeSchema).max(32),
 });
 export const librarySnapshotSchema = z.strictObject({

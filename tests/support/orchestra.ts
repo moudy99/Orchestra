@@ -62,8 +62,8 @@ export function harness(script: Record<string, unknown>, answers: unknown[], ext
       seen.add(name);
       if (!journal.has(name)) journal.set(name, make());
       const value = journal.get(name) as A;
-      const written = (value as { value?: { head?: string } } | null)?.value;
-      if (name.startsWith("n-implement-") && written?.head) last.head = written.head;
+      const written = (value as { value?: { head?: string; branch?: string } } | null)?.value;
+      if (written?.branch && written.head) last.head = written.head;
       return value;
     });
   const attempt = (name: string, options: Fields) =>
@@ -71,8 +71,8 @@ export function harness(script: Record<string, unknown>, answers: unknown[], ext
       calls.push({ name, options });
       if (!(name in script)) throw Error("Unexpected agent " + name);
       const value = script[name];
-      const written = (value ?? {}) as { head?: string };
-      if (name.startsWith("n-implement-") && written.head) last.head = written.head;
+      const written = (value ?? {}) as { head?: string; branch?: string };
+      if (written.branch && written.head) last.head = written.head;
       const thread = { id: name };
       if (value instanceof Error)
         return { outcome: "failed" as const, reason: value.message, thread };

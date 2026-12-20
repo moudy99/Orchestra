@@ -29,6 +29,13 @@ npx @moudy99/orchestra@latest
 
 Then [finish setup in T3 Code](docs/GUIDE.md#set-it-up) and [run your first change](docs/GUIDE.md#run-your-first-change). To create or change a team, **Open Orchestra → How to add** shows you how, with an example.
 
+## Teams included
+
+- **Dev Squad** (default) has three agents for everyday changes. Walter White (Planner) reads the code once, asks only what he needs, and writes one plan for you to approve. Jesse Pinkman (Implementer) starts building it straight away. Gus Fring (Code Reviewer) checks the result against the saved plan and can send it back to Jesse once.
+- **Full Team** has nine agents, with a separate analyst, staff scoring and three testers, for bigger changes.
+
+Choose either one in the Orchestra menu.
+
 ## Commands
 
 | Command                                  | Does                                      |
@@ -42,7 +49,7 @@ Then [finish setup in T3 Code](docs/GUIDE.md#set-it-up) and [run your first chan
 ## Good to know
 
 - **T3 updates** usually need no action. Orchestra keeps your selected button and checks for the thread commands it needs. Run `npx @moudy99/orchestra doctor` if something stops working. A breaking change to T3's interfaces can still require an Orchestra update.
-- Agents run on your own provider accounts, and a Full Team run starts at least eight of them.
+- Agents run on your own provider accounts. A Dev Squad run makes four agent calls (one more when Gus sends work back), and a Full Team run makes at least eight.
 - A Git repo needs at least one commit before a run.
 - In a Git repo the team works on an `orchestra/…` branch and is told never to push. Commit or stash your own changes first.
 - Send another message in the same thread with Orchestra on to continue after T3's Stop button. Explicitly cancelling Orchestra ends that run.

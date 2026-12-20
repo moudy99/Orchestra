@@ -74,6 +74,8 @@ export type Draft = Readonly<{
 }>;
 
 export const starterId = "full-team";
+export const squadId = "dev-squad";
+const builtInIds: ReadonlySet<string> = new Set([starterId, squadId]);
 
 type Decision = Readonly<{ result: LibraryResult; next?: Omit<LibraryIndex, "version"> }>;
 
@@ -142,7 +144,7 @@ function addWorkflow(
 ): Decision {
   if (
     index.entries.some((e) => e.workflowId === workflowId) ||
-    (!builtIn && workflowId === starterId)
+    (!builtIn && builtInIds.has(workflowId))
   )
     throw Error("Workflow ID is already in use or reserved");
   const claimed = claimName(index.entries, name);
@@ -179,14 +181,15 @@ export function installStarter(
   ctx: LibraryContext,
   name: string,
   document: WorkflowDocument,
+  workflowId = starterId,
 ) {
   const copy = snapshot(document);
   return mutate(deps, ctx, (index) => {
-    const entry = index.entries.find((e) => e.workflowId === starterId);
-    if (entry && !entry.builtIn) throw Error("The starter ID belongs to another workflow");
+    const entry = index.entries.find((e) => e.workflowId === workflowId);
+    if (entry && !entry.builtIn) throw Error("The built-in ID belongs to another workflow");
     if (entry)
       return { result: { ok: true, entry, revision: entry.currentRevision, replayed: true } };
-    return addWorkflow(index, deps, { workflowId: starterId, name, document: copy, builtIn: true });
+    return addWorkflow(index, deps, { workflowId, name, document: copy, builtIn: true });
   });
 }
 
@@ -194,9 +197,10 @@ export function bindStarterModels(
   deps: LibraryDeps,
   ctx: LibraryContext,
   models: Readonly<Record<string, ModelBinding>>,
+  workflowId = starterId,
 ) {
   return mutate(deps, ctx, (index) => {
-    const entry = index.entries.find((e) => e.workflowId === starterId && e.builtIn);
+    const entry = index.entries.find((e) => e.workflowId === workflowId && e.builtIn);
     if (!entry) return refuse("not-found");
     const latest = current(index, entry);
     const unbound = latest && Object.values(latest.document.modelSlots).every((b) => b === null);
@@ -207,7 +211,7 @@ export function bindStarterModels(
       models[slot] ?? null,
     ]);
     const document = { ...latest.document, modelSlots: Object.fromEntries(slots) };
-    const draft = { workflowId: starterId, expectedParent: entry.currentRevision, document };
+    const draft = { workflowId, expectedParent: entry.currentRevision, document };
     return decidePublish(index, snapshot(draft), deps, "bind-starter-models");
   });
 }

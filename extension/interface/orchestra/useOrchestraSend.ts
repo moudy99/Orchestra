@@ -7,6 +7,7 @@ import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { designerSend } from "./designer";
 import { orchestraEntry } from "./entry";
 import {
+  defaultOrchestrationId,
   findOrchestration,
   orchestraBeforeSend,
   sha256,
@@ -104,7 +105,7 @@ export function useOrchestraSend(context: {
       draftId: context.draftId,
       gitCwd: context.gitCwd,
       snapshot,
-      defaultId: fallback,
+      defaultId: defaultOrchestrationId(snapshot, fallback),
       threadEntry: thread,
       entry: orchestraEntry,
       now: new Date(),
