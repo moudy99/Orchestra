@@ -93,6 +93,47 @@ test("review findings get one fix and one recheck, then the run completes either
   assert.match(String(squadRun.calls[2].options.brief), /C1 adds greet\(\)/);
 });
 
+test("each agent gets the plan and the findings once, and the re-check looks at the fix commits", () => {
+  const map = "src/greet.ts exports nothing yet";
+  const script = {
+    ...base,
+    "n-plan-1": { ...plan, discovery: map },
+    "n-review-1": broken,
+    "n-fix-1": { head: fixed, branch: "orchestra/run-1", summary: "F1 fixed" },
+    "n-recheck-1": { ...clean, head: fixed },
+    "n-report-1": { head: fixed, report: "Done." },
+  };
+  const briefs = run(script, [approve]).calls.map((call) => String(call.options.brief));
+  const count = (text: string, part: string) => text.split(part).length - 1;
+  const [, implement, review, fix, recheck, report] = briefs;
+  for (const brief of [implement, review, fix, recheck, report])
+    assert.equal(count(brief, plan.requirements), 1);
+  assert.equal(count(implement, map), 1);
+  assert.equal(count(review, map) + count(report, map), 0);
+  assert.equal(count(fix, "F1 greet() is unused"), 1);
+  assert.match(recheck, /Commits since the earlier findings\n\nc{40}\.\.d{40}/);
+  assert.match(recheck, /resolve each one and break nothing else/);
+  assert.doesNotMatch(review, /Commits since|resolve each one/);
+});
+
+test("a different agent after the fix reviews the whole change, not just the fix commits", () => {
+  const document = edit(squad(), (d) => (node(d, "recheck").assignments[0].role = "planner"));
+  const script = {
+    ...base,
+    "n-review-1": broken,
+    "n-fix-1": { head: fixed, branch: "orchestra/run-1", summary: "F1 fixed" },
+    "n-recheck-1": { ...clean, head: fixed },
+    "n-report-1": { head: fixed, report: "Done." },
+  };
+  const squadRun = start(script, [approve], {
+    library: stored(document),
+    extras: { tip: (value: string) => value || head },
+  });
+  const recheck = String(squadRun.calls[4].options.brief);
+  assert.match(recheck, /Earlier findings to verify/);
+  assert.doesNotMatch(recheck, /Commits since|resolve each one/);
+});
+
 test("an approval that did not come from the T3 Code app never starts the implementer", () => {
   const stop = { value: { choice: "stop", answeredBySession: "s" } };
   const squadRun = run(base, [{ value: { choice: "approve" } }, stop]);

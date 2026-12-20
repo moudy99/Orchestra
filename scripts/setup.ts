@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { install, installedIntact } from "../installer/windows/install.ts";
 import { checkManifest, type PackageManifest } from "../installer/windows/manifest.ts";
 import { hostTag, supports, supportsHost, withLifecycle } from "../installer/windows/preflight.ts";
@@ -86,7 +87,7 @@ function locate(): Places | string {
   const cli = (args: readonly string[]) => {
     const line = ['"' + launcher + '"', ...args].join(" ");
     const result = spawnSync(line, { encoding: "utf8", shell: true, windowsHide: true });
-    return result.status === 0 ? result.stdout : undefined;
+    return result.status === 0 ? stripVTControlCharacters(result.stdout) : undefined;
   };
   const hostVersion = /\d+\.\d+\.\d+\S*/.exec(cli(["--version"]) ?? "")?.[0];
   if (!hostVersion || !hostTag(hostVersion)) return "The T3 Code version could not be read.";

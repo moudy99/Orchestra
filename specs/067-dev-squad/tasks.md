@@ -8,4 +8,4 @@
 - [x] T004 FR-006 Make Dev Squad the default with a Full Team fallback and scope Full Team nicknames.
 - [x] T005 Update both READMEs, the register and the handoff, then pass checks, package and demo.
 - [x] T006 Install on the owner's T3 and run Dev Squad live on a disposable repository.
-- [ ] T007 Review, merge by rebase and publish 3.5.0.
+- [x] T007 Review, merge by rebase and publish 3.5.0.
