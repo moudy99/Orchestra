@@ -4,7 +4,7 @@
 
 Follow the steps in order the first time: install Orchestra, run a change, look back at the run, then tune or design a team. The last section covers breaks, T3 updates and uninstalling.
 
-## Install
+## Set it up
 
 You need Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
 
@@ -36,8 +36,8 @@ The Orchestra button now sits in the composer, next to the model picker.
 6. **Answer when asked.** Dev Squad asks you to approve the plan before anyone changes code. Full Team's analyst asks only about what's unclear. Pick an option or type your own answer.
 7. **Read the final report.** It lists the branch, the changed files, each acceptance criterion and the checks that ran.
 
-|                                                          Watch the team                                                           |                                                     Approve the plan                                                      |                                                            Read the report                                                             |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------: |
+|                                                              Watch the team                                                              |                                            Approve the plan                                             |                                                           Read the report                                                           |
+| :--------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
 | <img src="assets/guide-send.png" alt="Walter White (Planner) working on the task, with the running agent in the side panel" width="280"> | <img src="assets/guide-questions.png" alt="The plan with approve, revise and stop options" width="280"> | <img src="assets/guide-report.png" alt="The final report with the branch, files, acceptance criteria and test results" width="280"> |
 
 ## Look back at a run
@@ -48,8 +48,8 @@ Open the Orchestra menu and choose **Open Orchestra → Runs**. Runs are grouped
 2. Click **Show its task and what it returned** under a step to read the agent's result, and **Its task** to read exactly what it was asked.
 3. Scroll to the end for the final report, or click **Open thread** to go back to the conversation.
 
-|                                                        A run and its steps                                                        |                                                         One step opened                                                          |
-| :-------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------: |
+|                                                    A run and its steps                                                     |                                                               One step opened                                                               |
+| :------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------: |
 | <img src="assets/guide-history.png" alt="The Runs tab with a Dev Squad run, its agents and each step's times" width="420"> | <img src="assets/guide-run-detail.png" alt="A step opened to show the implementer's summary, commit, changed files and checks" width="420"> |
 
 ## Change a team
@@ -78,7 +78,7 @@ Not sure what to write? **Open Orchestra → How to add** walks you through both
 
 ## When something comes up
 
-### Take a break and continue
+### Continue an interrupted run
 
 Stop the T3 turn when you need a break. After the thread and its children go idle for about 20 seconds, the menu shows **Paused**. Leave Orchestra on and send a message in the same thread to continue. You can also send it before the label changes. If a question is still open, answer it there.
 
