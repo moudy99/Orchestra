@@ -75,6 +75,8 @@ A first install downloads a ready-made button when the payload has an overlay fo
 3. Commit the overlay JSON with the change.
 4. After the merge, create the release as a draft, upload the `.br` file, then publish it, so npm publishes only once the download exists: `gh release create v<version> --target main --draft`, `gh release upload v<version> .run/overlay/orchestra-button-<T3 version>.br`, `gh release edit v<version> --draft=false`.
 
+Start every release's notes with `**Install from npm: [@moudy99/orchestra](https://www.npmjs.com/package/@moudy99/orchestra)** · \`npx @moudy99/orchestra@latest\``, because GitHub's Releases box always opens the release page.
+
 If the overlay is missing or stale, setup builds the button on the user's PC instead.
 
 ## Common failures
