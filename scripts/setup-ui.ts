@@ -198,12 +198,41 @@ function stream(args: readonly string[], log: string, show: (line: string) => vo
   });
 }
 
+const buildSteps = [
+  { start: /^> git /, label: "Downloading T3 Code's source" },
+  { start: /^> npx .* install /, label: "Installing its packages" },
+  { start: /^> npx .* build$/, label: "Building the interface with the Orchestra button" },
+];
+
+export function buildStep(line: string) {
+  const index = buildSteps.findIndex((step) => step.start.test(line));
+  const found = buildSteps[index];
+  return found && "Step " + (index + 1) + " of " + buildSteps.length + " · " + found.label;
+}
+
 export async function build(args: readonly string[], log: string) {
-  if (!interactive) return stream(args, log, (line) => console.log(line));
-  const view = ui.taskLog({ title: "Building the Orchestra interface", limit: 6 });
-  const code = await stream(args, log, (line) => view.message(line));
-  if (code === 0) view.success("Orchestra interface built");
-  else view.error("The interface build stopped. Full log: " + log, { showLog: true });
+  const recent: string[] = [];
+  const spin = interactive
+    ? ui.spinner({ indicator: "timer", frames: notes, delay: 140, styleFrame: noteFrame })
+    : undefined;
+  spin?.start("Preparing the Orchestra button");
+  const code = await stream(args, log, (line) => {
+    recent.push(line);
+    if (recent.length > 8) recent.shift();
+    const text = buildStep(line);
+    if (!text) return;
+    if (spin) spin.message(text);
+    else ui.log.step(text);
+  });
+  if (code === 0) {
+    if (spin) spin.stop("Orchestra button built");
+    else ui.log.success("Orchestra button built");
+    return code;
+  }
+  if (spin) spin.error("The button build stopped");
+  if (code === -1) return code;
+  fail("The button build stopped. Full log: " + log);
+  if (recent.length) ui.log.message(recent.join("\n"));
   return code;
 }
 

@@ -819,9 +819,10 @@ function modeOnly(line: string) {
 
 function ourEntry(line: string | undefined, entry: string) {
   if (line === entryHead + entry) return true;
-  const [root, file] = entry.split(/\\versions\\[^\\]+\\/);
+  const [, root, file] = /^(.*)\\(?:active|versions\\[^\\]+)\\([^\\]+)$/.exec(entry) ?? [];
   if (root === undefined || file === undefined || !line?.startsWith(entryHead)) return false;
   const path = line.slice(entryHead.length);
+  if (path === root + "\\active\\" + file) return true;
   const version = path.slice(root.length + "\\versions\\".length, -("\\" + file).length);
   return /^[0-9A-Za-z.-]+$/.test(version) && path === root + "\\versions\\" + version + "\\" + file;
 }

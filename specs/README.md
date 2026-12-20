@@ -90,4 +90,5 @@ Each feature has a named branch and dedicated PR. Its entry appears on that bran
 - [066-resume-team](066-resume-team/spec.md) · Reuse discovery and continue an interrupted team in the same thread · after 065 · [Released](066-resume-team/progress.md)
 - [067-dev-squad](067-dev-squad/spec.md) · Dev Squad, a three-agent default team: Walter plans once, the user approves, Jesse builds, Gus reviews with one correction round · after 066 · [Released](067-dev-squad/progress.md)
 - [068-lean-handoffs](068-lean-handoffs/spec.md) · Send the plan, code map and findings once, focus the recheck on the fix commits, lean design advice and a FORCE_COLOR-safe installer · after 067 · [Released](068-lean-handoffs/progress.md)
-- [069-correction-count](069-correction-count/spec.md) · Report a forward fix step, such as Dev Squad's, as a correction round · after 068 · [In progress](069-correction-count/progress.md)
+- [069-correction-count](069-correction-count/spec.md) · Report a forward fix step, such as Dev Squad's, as a correction round · after 068 · [Released](069-correction-count/progress.md)
+- [070-reuse-button](070-reuse-button/spec.md) · Keep the button across upgrades through a stable entry and a source fingerprint, a build progress line, Alt hints and a safe uninstall · after 069 · [In progress](070-reuse-button/progress.md)
