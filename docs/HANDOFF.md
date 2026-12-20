@@ -1,5 +1,9 @@
 # Project handoff
 
+**2026-12-20 · [067-dev-squad](../specs/067-dev-squad/progress.md)** · Orchestra 3.5.0 on `067-dev-squad` from 66c8746. Dev Squad ships beside Full Team as a protected built-in and is the default pick: Walter White plans once, the user always approves the plan, Jesse Pinkman builds, Gus Fring reviews against the plan with one fix and one recheck, then reports. A human step may set `confirm`. `task` gets the base or change summary and the findings to recheck, and records its verdicts for the report.
+
+Verified with `npm run check`, two local reviews and a live Dev Squad run on the owner's T3 0.1.17 (plan question, plan approval, one commit, clean review, report). Next: T007 rebase merge and the 3.5.0 release.
+
 **2026-12-19 · [066-resume-team](../specs/066-resume-team/progress.md)** · Orchestra 3.4.0 on `066-resume-team` from 5bced8c. The analyst's code map survives revisions, planning gets the approved scope once, and the conductor recovers the same ticket and verified child threads after idle interruption. New runs require a decision before retrying a writer. Explicit cancellation is final. Git-backed runs retry only missing or invalid tester reports at the same head. See the [guide](GUIDE.md#continue-an-interrupted-run).
 
 Verified 837 tests, two Windows skips, demo, package, and a final 0.1.17 web type check. An authorized disposable Full Team run recovered the planner after Stop and reload, then finished with one writer and all three testers. The parallel interruption check used reconstructed checkpoints with real completed child threads. Verified the installed 3.4.0 package and trusted frontend on T3 0.1.17. The installer checks thread commands and a matching desktop and server. Future versions were simulated. The folder still says 0.1.16. Use `node .run/npm/cli.cjs doctor` to check the selected build.

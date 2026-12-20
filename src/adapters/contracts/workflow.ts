@@ -34,7 +34,10 @@ const assignment = z.strictObject({
   model: model.optional(),
   inputs: z.array(z.strictObject({ from: key, report: key })).max(32),
 });
-const settings = z.strictObject({ fixAbove: z.int().min(0).max(10).optional() });
+const settings = z.strictObject({
+  fixAbove: z.int().min(0).max(10).optional(),
+  confirm: z.boolean().optional(),
+});
 const node = z.strictObject({
   id: key,
   label: text,

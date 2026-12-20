@@ -24,7 +24,7 @@ Parse the `orchestra-design v1` line exactly. If it is missing or appears twice,
 - For an edit that names its orchestration, run `show <id> --revision <revision>`. Its `document` is your starting point, and `summary` is the readable version to talk about.
 - For an edit that names none, run `list`. The orchestrations the user can edit are the ones that are not `starter`, not `archived` and not `damaged`. Show them to the user and ask which one to edit with your normal question tool, one option for each, labelled with its name and described by its id. If you have no question tool, list them in a plain message, end your turn and read the reply. Never choose for the user. Skip the question only when the text of the call names exactly one of them by its name or id, and then say which one you took. When there is none to edit, say so and offer to design a new orchestration instead. After the choice, run `show <id>`: use its `document`, and use the `revision` it prints as the parent revision in section 6.
 - For a new orchestration, run `list`, then `show full-team`, and start from its `document`. Change it to fit what the user wants.
-- `full-team` is the protected starter and cannot be edited. When the user asks to edit it, say so and offer a new orchestration based on it.
+- `full-team` and `dev-squad` are protected built-ins and cannot be edited. When the user asks to edit one, say so and offer a new orchestration based on it.
 
 ## 3. Interview
 

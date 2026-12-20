@@ -9,7 +9,7 @@ export type ModelBinding = Readonly<{
   options?: readonly ModelOption[];
 }>;
 export type ApprovalPolicy = Readonly<{ approval: "always" | "follow-thread" }>;
-export type NodeSettings = Readonly<{ fixAbove?: number }>;
+export type NodeSettings = Readonly<{ fixAbove?: number; confirm?: boolean }>;
 export const defaultFixAbove = 5;
 export type Asset = Readonly<{ id: string; path: string; text: string; requires?: Permission }>;
 export const permissionRank: Readonly<Record<Permission, number>> = {
@@ -138,7 +138,8 @@ const messages = {
   "duplicate-binding": "This alternate uses the same provider and model as an earlier candidate.",
   "prompt-exceeds-role": "This prompt needs more access than its role allows.",
   "blank-asset": "Asset text cannot be blank.",
-  "invalid-setting": "Only a score review step can carry a settings block.",
+  "invalid-setting":
+    "Only a score review step can set fixAbove, and only a human step can set confirm.",
   "missing-requirements": "Every path to approval must pass a requirements step.",
   "damaged-revision": "This saved revision cannot be loaded.",
 } as const;
@@ -322,7 +323,7 @@ function freezeNodes(doc: WorkflowDocument) {
 
 function freezeSettings(node: Node) {
   if (node.kind === "score-review")
-    return { settings: { fixAbove: node.settings?.fixAbove ?? defaultFixAbove } };
+    return { settings: { ...node.settings, fixAbove: node.settings?.fixAbove ?? defaultFixAbove } };
   if (!node.settings) return {};
   return { settings: { ...node.settings } };
 }

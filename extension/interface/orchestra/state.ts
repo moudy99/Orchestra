@@ -51,7 +51,7 @@ export function useOrchestraEnabled(environmentId: string, threadOrDraftId: stri
 export function useDefaultOrchestration() {
   return useLocalStorage<string | null, string | null>(
     defaultKey,
-    "full-team",
+    "dev-squad",
     Schema.NullOr(Schema.String),
   );
 }

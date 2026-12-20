@@ -15,6 +15,7 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import {
+  defaultOrchestrationId,
   findOrchestration,
   type Model,
   type SnapshotOrchestration,
@@ -71,7 +72,7 @@ function useSwitchState(ctx: SwitchContext) {
   const library = useLibrary(30_000);
   const run = threadRun(useSharedRunIndex(), activeThreadId, thread?.ticket);
   useStopOrphanedRun(environmentId, activeThreadId, run);
-  const chosenId = thread?.orchestration ?? fallback;
+  const chosenId = thread?.orchestration ?? defaultOrchestrationId(library.snapshot, fallback);
   const found = findOrchestration(library.snapshot, chosenId);
   const chosen = found?.archived ? null : found;
   const choose = (id: string) => {

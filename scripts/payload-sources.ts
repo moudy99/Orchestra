@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-export const version = "3.4.0";
+export const version = "3.5.0";
 export const packageName = "@moudy99/orchestra";
 export const out = resolve(".run", "npm");
 const fullTeam = [
@@ -21,6 +21,7 @@ export const sources: Readonly<Record<string, string>> = {
   ...fullTeamSources,
   "lib/full-team.json": "templates/full-team.json",
   "lib/full-team.v2.json": "templates/full-team.v2.json",
+  "lib/dev-squad.v2.json": "templates/dev-squad.v2.json",
   "bin/orchestra-lib.cjs": "dist/bin/orchestra-lib.cjs",
   "bin/orchestra-run.cjs": "dist/bin/orchestra-run.cjs",
   "orchestra-lib.cmd": "extension/orchestra-lib.cmd",

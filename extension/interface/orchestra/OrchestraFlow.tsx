@@ -100,7 +100,9 @@ function StepAgents(props: {
   if (props.step.kind === "human")
     return (
       <p className="mt-2 ps-8.5 text-xs text-muted-foreground">
-        You are asked only when the analyst has open questions.
+        {props.step.confirm
+          ? "You approve the plan or ask for changes."
+          : "You are asked only when the analyst has open questions."}
       </p>
     );
   if (props.step.agents.length === 0) return null;
