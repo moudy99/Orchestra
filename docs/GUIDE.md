@@ -1,6 +1,6 @@
 # Setup and how to use
 
-<a href="https://cdn.jsdelivr.net/gh/moudy99/Orchestra@VIDEO_COMMIT/docs/assets/orchestra-tour.mp4"><img src="assets/orchestra-tour.png" alt="Play the 46-second tour: send a task with Dev Squad, approve the plan, read the final report, then open Runs, Definitions and How to add" width="100%"></a>
+<a href="https://cdn.jsdelivr.net/gh/moudy99/Orchestra@ece0cb5b95858d3d48a5ce9939473d6c63886458/docs/assets/orchestra-tour.mp4"><img src="assets/orchestra-tour.png" alt="Play the 46-second tour: send a task with Dev Squad, approve the plan, read the final report, then open Runs, Definitions and How to add" width="100%"></a>
 
 Follow the steps in order the first time: install Orchestra, run a change, look back at the run, then tune or design a team. The last section covers breaks, T3 updates and uninstalling.
 
