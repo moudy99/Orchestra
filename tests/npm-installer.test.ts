@@ -80,17 +80,26 @@ test("doctor probes an unlisted T3 CLI without opening any thread or changing it
   mkdirSync(folder);
   const stub =
     process.platform === "win32"
-      ? '@echo off\r\nif "%1"=="--version" (echo t3 v12.34.56) else if "%1 %2 %3"=="thread show --help" (echo %OPTIONS%)\r\n'
-      : '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "t3 v12.34.56"; elif [ "$*" = "thread show --help" ]; then echo "$OPTIONS"; fi\n';
+      ? '@echo off\r\nif "%1"=="--version" (if defined FORCE_COLOR (echo t3 v12.34.56\x1b[39m) else (echo t3 v12.34.56)) else if "%1 %2 %3"=="thread show --help" (echo %OPTIONS%)\r\n'
+      : '#!/bin/sh\nif [ "$1" = "--version" ]; then if [ -n "$FORCE_COLOR" ]; then printf "t3 v12.34.56\\033[39m\\n"; else echo "t3 v12.34.56"; fi; elif [ "$*" = "thread show --help" ]; then echo "$OPTIONS"; fi\n';
   writeFileSync(join(folder, "t3.cmd"), stub, { mode: 0o755 });
-  const probe = (options: string) =>
+  const probe = (options: string, color = "") =>
     spawnSync(process.execPath, ["scripts/setup.ts", "doctor", "--payload=" + payload], {
       encoding: "utf8",
-      env: { ...process.env, LOCALAPPDATA: local, T3CODE_HOME: places.t3Home, OPTIONS: options },
+      env: {
+        ...process.env,
+        LOCALAPPDATA: local,
+        T3CODE_HOME: places.t3Home,
+        OPTIONS: options,
+        FORCE_COLOR: color || undefined,
+      },
     });
   const ready = probe("--messages integer --json");
   assert.match(ready.stdout, /Thread history and JSON output available/);
   if (process.platform === "win32") assert.equal(ready.status, 0, ready.stderr);
+  const colored = probe("--messages integer --json", "1");
+  assert.match(colored.stdout, /12\.34\.56/);
+  assert.doesNotMatch(colored.stdout, /could not be read/);
   const missing = probe("--json");
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /Requires t3 thread show/);

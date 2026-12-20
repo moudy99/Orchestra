@@ -311,19 +311,37 @@ export function assignmentBrief(
   ]);
 }
 
+const withoutApprovedText = new Set(["requirements", "parallel-tests"]);
+
+function approvedAgain(ctx: KindCtx, node: string, report: string, value: Report | undefined) {
+  return (
+    report === "requirements" &&
+    !withoutApprovedText.has(kindOf(ctx, node)) &&
+    value?.requirements === ctx.memo.requirements &&
+    Array.isArray(value.openQuestions) &&
+    value.openQuestions.length === 0
+  );
+}
+
+function observations(ctx: KindCtx, node: string): Inputs {
+  if (kindOf(ctx, node) !== "change" || !ctx.memo.discovery) return [];
+  return [["Earlier code observations", ctx.memo.discovery]];
+}
+
+function shown(ctx: KindCtx, node: string, from: string, value: Report) {
+  const { findings } = value;
+  const carried =
+    Array.isArray(findings) && findings.every((finding) => ctx.run.pending.includes(finding));
+  const correcting = kindOf(ctx, node) === "change" && kindOf(ctx, from) === "task" && carried;
+  return correcting ? { ...value, findings: undefined } : value;
+}
+
 function portInputs(ctx: KindCtx, node: string, assignment: FrozenAssignment): Inputs {
   return assignment.inputs.flatMap((input): Inputs => {
     const value = ctx.memo.reports[input.from];
-    // The design brief already carries the approved text and its discovery notes.
-    if (
-      kindOf(ctx, node) === "design" &&
-      input.report === "requirements" &&
-      value?.requirements === ctx.memo.requirements &&
-      Array.isArray(value.openQuestions) &&
-      value.openQuestions.length === 0
-    )
-      return [];
-    return [[input.from + " · " + input.report, value === undefined ? "" : JSON.stringify(value)]];
+    if (approvedAgain(ctx, node, input.report, value)) return observations(ctx, node);
+    const text = value === undefined ? "" : JSON.stringify(shown(ctx, node, input.from, value));
+    return [[input.from + " · " + input.report, text]];
   });
 }
 
