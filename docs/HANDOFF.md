@@ -1,8 +1,12 @@
 # Project handoff
 
+**2026-12-20 · [070-reuse-button](../specs/070-reuse-button/progress.md)** · Orchestra 3.5.3 on `070-reuse-button` from f6a19c4. Install writes a stable `active` folder and new buttons use its entry with a fingerprint of their sources, so an upgrade with unchanged button code reuses the button instead of a 15-minute rebuild. A build shows a three-step progress line. Every View menu instruction says to press Alt first. Uninstall stops while T3 still uses the Orchestra frontend.
+
+Next: T003 local review, PR, rebase merge and the 3.5.3 release. Then a spec for a fast first install from a prebuilt overlay of the changed frontend files.
+
 **2026-12-20 · [069-correction-count](../specs/069-correction-count/progress.md)** · Orchestra 3.5.2 on `069-correction-count` from 0f1f577. A writer step that succeeds while issues are pending counts as a correction round in the run memo, so Dev Squad's forward fix step reaches the report writer and the run result as `fixes: 1`. The engine's limits are unchanged.
 
-Next: T002 checks, local review, PR, rebase merge and the 3.5.2 release.
+Released as 3.5.2 on GitHub and npm. Not yet installed on the owner's T3, which runs 3.5.1.
 
 **2026-12-20 · [068-lean-handoffs](../specs/068-lean-handoffs/progress.md)** · Orchestra 3.5.1 on `068-lean-handoffs` from d353dd1. Every step after approval gets the plan once: a wired requirements report is dropped, and only the implementer keeps the code map from it. A correction brief carries each finding once, and a `task` recheck by the reviewer who raised the findings gets the fix commit range in a Git run. The designer advises lean teams and starts small ones from Dev Squad. Setup strips color codes from T3 CLI output, so `FORCE_COLOR` no longer breaks the version read. A scripted Dev Squad run with one correction sends about 15 percent fewer brief characters with a 2,000-character plan.
 

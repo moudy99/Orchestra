@@ -15,8 +15,9 @@ import {
 } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { buttonFingerprint } from "../extension/interface/fingerprint.mjs";
 import type { InstallDeps } from "../installer/windows/install.ts";
 import { orchestraRoot, type Architecture } from "../installer/windows/manifest.ts";
 import { hostTag, type Worker } from "../installer/windows/preflight.ts";
@@ -51,7 +52,17 @@ export const workflows: readonly Workflow[] = [
 ];
 const workflowFile = workflowName + ".ts";
 const workflowFiles = workflows.map((workflow) => workflow.file);
-const generated = ["build", "interface"];
+const generated = ["active", "build", "interface"];
+const activeFiles = [
+  "conduct.md",
+  "designer.md",
+  "orchestra-run.cmd",
+  "orchestra-lib.cmd",
+  "bin/orchestra-run.cjs",
+  "bin/orchestra-lib.cjs",
+  "lib/full-team.v2.json",
+  "lib/dev-squad.v2.json",
+];
 const unsettled = ["running", "waiting", "paused"];
 const pageSize = 500;
 const marker = /^const orchestra = (\{.*\});$/m;
@@ -455,33 +466,91 @@ export function canReadThreads(cli: Places["cli"]) {
   return /(?:^|\s)--messages(?:\s|$)/.test(help) && /(?:^|\s)--json(?:\s|$)/.test(help);
 }
 
-export function selectedInterface(places: Places) {
+export function activeEntry(places: Places) {
+  return join(places.root, "active", "conduct.md");
+}
+
+export function writeActive(places: Places, version: string) {
+  const copies = activeFiles.map((file) => {
+    const parts = file.split("/");
+    const source = unlinked(places, join(places.root, "versions", version, ...parts));
+    return { target: join(places.root, "active", ...parts), text: readFileSync(source) };
+  });
+  for (const { target, text } of copies) {
+    const draft = unlinked(places, target + ".new");
+    mkdirSync(dirname(draft), { recursive: true });
+    writeFileSync(draft, text);
+  }
+  for (const { target } of copies) renameSync(target + ".new", unlinked(places, target));
+}
+
+function chosenFrontend(places: Places) {
   try {
     const settings = join(places.t3Home, "userdata", "desktop-settings.json");
     const parsed = JSON.parse(readFileSync(settings, "utf8")) as {
       customFrontend?: { directory?: unknown };
     };
     const folder = parsed.customFrontend?.directory;
-    if (typeof folder !== "string") return;
+    return typeof folder === "string" ? folder : undefined;
+  } catch {
+    // A desktop selection is optional, including on machines with only the CLI.
+  }
+}
+
+export function frontendInUse(places: Places) {
+  const folder = chosenFrontend(places);
+  if (folder === undefined) return;
+  const path = relative(join(places.root, "interface"), folder);
+  return path.startsWith("..") || isAbsolute(path) ? undefined : folder;
+}
+
+type Built = Readonly<{ version?: string; fingerprint?: string }>;
+export type SelectedButton = Built & Readonly<{ host: string; folder: string }>;
+
+function fingerprintOf(places: Places, version: string) {
+  try {
+    return buttonFingerprint(unlinked(places, join(places.root, "versions", version, "interface")));
+  } catch {
+    return undefined;
+  }
+}
+
+export function serves(places: Places, built: Built, version: string) {
+  if (built.version !== undefined) return built.version === version;
+  return built.fingerprint !== undefined && built.fingerprint === fingerprintOf(places, version);
+}
+
+export function selectedInterface(places: Places): SelectedButton | undefined {
+  try {
+    const folder = chosenFrontend(places);
+    if (folder === undefined) return;
     const tag = relative(join(places.root, "interface"), folder);
     if (!hostTag(tag) || !entry(unlinked(places, join(folder, "index.html")))?.isFile()) return;
     const marker = unlinked(places, join(folder, interfaceMarker));
-    const note = JSON.parse(readFileSync(marker, "utf8")) as { host?: unknown; entry?: unknown };
+    const note = JSON.parse(readFileSync(marker, "utf8")) as {
+      host?: unknown;
+      entry?: unknown;
+      fingerprint?: unknown;
+    };
     if (typeof note.host !== "string" || !hostTag(note.host) || typeof note.entry !== "string")
       return;
+    if (note.entry === activeEntry(places))
+      return typeof note.fingerprint === "string"
+        ? { host: note.host, fingerprint: note.fingerprint, folder }
+        : undefined;
     const path = relative(join(places.root, "versions"), note.entry);
     const [version, file, ...rest] = path.split(sep);
     if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) || file !== "conduct.md" || rest.length)
       return;
     return { host: note.host, version, folder };
   } catch {
-    // A desktop selection is optional, including on machines with only the CLI.
+    // An unreadable marker cannot identify the selected button.
   }
 }
 
 export function usesInterface(places: Places, version: string, rebuilt = false) {
   const selected = selectedInterface(places);
-  if (selected?.version !== version) return false;
+  if (!selected || !serves(places, selected, version)) return false;
   const target = join(places.root, "interface", places.hostVersion);
   return !rebuilt || relative(target, selected.folder) === "";
 }
@@ -495,10 +564,12 @@ export function interfaceSource(places: Places, version: string) {
       host?: string;
       builtFor?: string;
       entry?: string;
+      fingerprint?: string;
     };
     const expected = join(places.root, "versions", version, "conduct.md");
+    const shared = note.entry === activeEntry(places) && serves(places, note, version);
     const target = note.builtFor ?? note.host;
-    const current = target === places.hostVersion && note.entry === expected;
+    const current = target === places.hostVersion && (note.entry === expected || shared);
     if (!current || !note.host || !hostTag(note.host)) return;
     if (entry(unlinked(places, join(folder, "index.html")))?.isFile()) return note.host;
   } catch {
@@ -516,7 +587,8 @@ export function removeGenerated(places: Places) {
   const mine = entry(builds)?.isDirectory()
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))
     : [];
-  for (const path of [join(places.root, "build"), ...mine.map((name) => join(builds, name))]) {
+  const folders = [join(places.root, "active"), join(places.root, "build")];
+  for (const path of [...folders, ...mine.map((name) => join(builds, name))]) {
     if (!entry(path)?.isDirectory()) continue;
     rmSync(path, { recursive: true, force: true });
     removed.push(path);

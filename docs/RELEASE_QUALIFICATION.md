@@ -28,7 +28,7 @@ On 2026-12-14 the project owner chose to publish release 1.0.0 as a pre-release 
 | Desktop and server builds | T3 Code 0.1.16 for both, the only pairing the installer accepts |
 | Observed on that pairing | Install, status, uninstall and reinstall. Three real Full Team runs on a throwaway repository, recorded in [033 progress](../specs/033-ship-live-extension/progress.md) |
 | Not observed | Upgrade in place, rollback, a T3 update, a restart during a run, export and retention, and the A01 to A25 cases as written |
-| Recovery | Run the installer with `--uninstall`. View → Restore Bundled Frontend returns T3 Code's own interface |
+| Recovery | Run the installer with `--uninstall`. Alt, then View → Restore Bundled Frontend, returns T3 Code's own interface |
 
 ## How a decision is made
 

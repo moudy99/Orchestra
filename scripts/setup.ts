@@ -8,9 +8,11 @@ import { checkManifest, type PackageManifest } from "../installer/windows/manife
 import { hostTag, supports, supportsHost, withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
+  activeEntry,
   canReadThreads,
   digest,
   foreignWorkflow,
+  frontendInUse,
   hostWorkers,
   installDeps,
   interfaceMarker,
@@ -19,10 +21,12 @@ import {
   usesInterface,
   removeGenerated,
   selectedInterface,
+  serves,
   sweep,
   tidy,
   uninstallDeps,
   unlinked,
+  writeActive,
   type Places,
 } from "./setup-host.ts";
 import { addShellFolder, removeShellFolder, shellState } from "./setup-shell.ts";
@@ -178,7 +182,7 @@ function nextSteps(places: Places, version: string, button: boolean, rebuilt = f
     );
   else if (button)
     lines.push(
-      "2. For the Orchestra button choose View > Use Custom Frontend, paste",
+      "2. For the Orchestra button press Alt to show the menu, choose View > Use Custom Frontend, paste",
       "   " + interfaceFolder(places),
       "   and choose Trust and Use. Only you can make that choice.",
     );
@@ -206,17 +210,24 @@ async function runBuild(places: Places) {
   const script = join(places.root, "versions", manifest.version, "interface", "build.mjs");
   const log = join(places.root, "build", "interface-" + places.hostVersion + ".log");
   unlinked(places, log);
-  const code = await build([script, "--t3", places.hostVersion], log);
+  const code = await build(
+    [script, "--t3", places.hostVersion, "--entry", activeEntry(places)],
+    log,
+  );
   if (code === -1) fail("Node.js is needed for the Orchestra button and was not found on PATH.");
-  return code === 0 ? 0 : 1;
+  if (code !== 0) return 1;
+  writeActive(places, manifest.version);
+  return 0;
 }
 
 async function addButton(places: Places, version: string) {
   if (usesInterface(places, version)) {
+    writeActive(places, version);
     say("Reusing the selected Orchestra button across T3 Code updates.");
     return true;
   }
   if (!interfaceReady(places, version)) return (await runBuild(places)) === 0;
+  writeActive(places, version);
   say("The Orchestra interface for T3 Code " + places.hostVersion + " is already built.");
   return true;
 }
@@ -277,7 +288,7 @@ async function runInstall(places: Places, version: string) {
   if (mode === "full" && !button) warn("Orchestra works without the button. See the next steps.");
   if (!button && existsSync(join(interfaceFolder(places), interfaceMarker)))
     warn(
-      "The Orchestra button built for an earlier version no longer starts runs. Rebuild it with npx " +
+      "The Orchestra button still runs an earlier Orchestra version. Update it with npx " +
         packageName +
         " build-interface.",
     );
@@ -318,6 +329,15 @@ function refused(places: Places, reason: string, item?: string) {
   return 1;
 }
 
+function frontendRefused(places: Places) {
+  const frontend = frontendInUse(places);
+  if (!frontend) return false;
+  fail("Uninstall stopped: T3 Code still shows the Orchestra button from " + frontend);
+  say("In T3 Code press Alt to show the menu, choose View > Restore Bundled Frontend,");
+  say("then run uninstall again. Nothing was removed.");
+  return true;
+}
+
 async function runUninstall(places: Places) {
   const held = { lock: async () => "held", unlock: async () => undefined };
   const deps = { ...uninstallDeps(places), ...held };
@@ -339,7 +359,6 @@ async function runUninstall(places: Places) {
     say("Kept " + retainedReports.length + " request files. Add --remove-data to delete them.");
   const foreign = foreignWorkflow(places);
   if (foreign) say("Left in place because it was changed after installing: " + foreign);
-  say("If T3 Code still uses the Orchestra interface, choose View > Restore Bundled Frontend.");
   return stage === "complete" ? 0 : 1;
 }
 
@@ -406,20 +425,25 @@ async function runStatus(places: Places) {
     ? readdirSync(builds).filter((name) => existsSync(join(builds, name, interfaceMarker)))
     : [];
   say(built.length ? "Interface folders: " + built.join(", ") : "No interface build.");
-  const selected = selectedInterface(places);
-  if (selected) {
-    say("Selected button: Orchestra " + selected.version + " built from T3 Code " + selected.host);
-    if (selected.version !== mine?.version) {
-      const ready = mine && interfaceReady(places, mine.version);
-      warn(
-        "T3 Code still selects a different Orchestra build. " +
-          (ready
-            ? "Use View > Use Custom Frontend to select " + interfaceFolder(places)
-            : "Run install to update the button."),
-      );
-    }
-  }
+  selectedStatus(places, mine?.version);
   return 0;
+}
+
+function selectedStatus(places: Places, registered: string | undefined) {
+  const selected = selectedInterface(places);
+  if (!selected) return;
+  const current = registered !== undefined && serves(places, selected, registered);
+  const version = selected.version ?? (current ? registered : undefined);
+  const name = version ? "Orchestra " + version : "an earlier Orchestra button";
+  say("Selected button: " + name + " built from T3 Code " + selected.host);
+  if (current) return;
+  const ready = registered !== undefined && interfaceReady(places, registered);
+  warn(
+    "T3 Code still selects a different Orchestra build. " +
+      (ready
+        ? "Press Alt, then use View > Use Custom Frontend to select " + interfaceFolder(places)
+        : "Run install to update the button."),
+  );
 }
 
 async function alone(places: Places, work: () => Promise<number>, fresh = false) {
@@ -486,6 +510,7 @@ async function run(command: string, manifest: PackageManifest) {
   if (typeof places === "string") return closing(2, "", places);
   if (command === "status") return closing(await runStatus(places), "Done.");
   if (command === "build-interface") return rebuilt(places, manifest.version);
+  if (frontendRefused(places)) return closing(1, "", "Nothing was removed.");
   if (!(await agree("Remove Orchestra from this machine?")))
     return closing(1, "", "Nothing was removed.");
   return closing(await alone(places, () => runUninstall(places)), "Orchestra was removed.");

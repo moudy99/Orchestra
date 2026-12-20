@@ -5,24 +5,28 @@
 ## Set it up
 
 1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
-2. Run the installer. The first install also builds the Orchestra button on your machine, which takes about ten minutes:
+2. Run the installer. The first install also builds the Orchestra button on your machine, which takes about ten minutes. A progress line shows which of its three steps is running:
 
    ```sh
    npx @moudy99/orchestra@latest
    ```
 
-3. In T3 Code open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
+3. In T3 Code press **Alt** to show the menu bar, open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
 4. If the installer added Git to your PATH, restart T3 Code.
 
 The Orchestra button now sits in the composer, next to the model picker.
 
 ### After a T3 update
 
-T3 remembers the folder you trusted. Keep using it after a desktop update. The folder name and the frontend source version can differ from the installed desktop. Orchestra reuses the selected button when it points to the installed Orchestra version.
+T3 remembers the folder you trusted. Keep using it after a desktop update. The folder name and the frontend source version can differ from the installed desktop. Orchestra reuses the selected button when it points to the installed Orchestra version. From 3.5.3 an Orchestra upgrade also keeps the button, with no rebuild, unless the new version changes the button itself.
 
-If something stops working, run `npx @moudy99/orchestra doctor`. Restart T3 if its desktop and running server differ. The installer checks that `t3 thread show` offers JSON and message history. A team run also needs T3 subagents and a model that can use tools. If **Selected button** and **Registered** show different Orchestra versions, run setup and choose the printed folder in **View → Use Custom Frontend**.
+If something stops working, run `npx @moudy99/orchestra doctor`. Restart T3 if its desktop and running server differ. The installer checks that `t3 thread show` offers JSON and message history. A team run also needs T3 subagents and a model that can use tools. If **Selected button** and **Registered** show different Orchestra versions, run setup, press **Alt** and choose the printed folder in **View → Use Custom Frontend**.
 
-To request a fresh build, run `npx @moudy99/orchestra build-interface`. It tries the desktop's source tag first. If that fails it tries a tested frontend source and reports the fallback. Changes to T3's underlying protocol can still break compatibility. **View → Restore Bundled Frontend** returns to T3's built-in interface.
+To request a fresh build, run `npx @moudy99/orchestra build-interface`. It tries the desktop's source tag first. If that fails it tries a tested frontend source and reports the fallback. Changes to T3's underlying protocol can still break compatibility. Press **Alt**, then **View → Restore Bundled Frontend** returns to T3's built-in interface.
+
+### Uninstall
+
+First press **Alt** in T3 Code and choose **View → Restore Bundled Frontend**. Then run `npx @moudy99/orchestra uninstall`. If T3 still shows the Orchestra button, uninstall stops without removing anything, so T3 never points at a deleted folder.
 
 ## Run your first change
 

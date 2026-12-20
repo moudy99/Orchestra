@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buttonFingerprint } from "./fingerprint.mjs";
 import { applyPatches, composer, patches } from "./patches.mjs";
 import { buildFromSource } from "./source.mjs";
 
@@ -80,6 +81,7 @@ function publish(work, out, sourceVersion) {
     host: sourceVersion,
     builtFor: version,
     entry,
+    fingerprint: buttonFingerprint(here),
     source,
     notice: "Local unofficial build with the Orchestra button",
     ui: 2,
@@ -116,7 +118,7 @@ try {
 if (!kept) rmSync(work, { recursive: true, force: true });
 console.log("\nThe Orchestra interface for T3 Code " + version + " is ready.");
 console.log(
-  "In T3 Code choose View > Use Custom Frontend, paste this folder and choose Trust and Use:",
+  "In T3 Code press Alt to show the menu, choose View > Use Custom Frontend, paste this folder and choose Trust and Use:",
 );
 console.log(out);
-console.log("View > Restore Bundled Frontend switches back at any time.");
+console.log("Alt, then View > Restore Bundled Frontend, switches back at any time.");
