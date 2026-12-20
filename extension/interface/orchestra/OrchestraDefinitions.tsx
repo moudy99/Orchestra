@@ -25,7 +25,9 @@ import { AgentAvatar } from "./AgentLineup";
 import { AgentModelPicker } from "./AgentModelPicker";
 import {
   agentLabel,
+  askedText,
   cleanNickname,
+  defaultOrchestrationId,
   flowOf,
   maxNickname,
   renamed,
@@ -74,6 +76,7 @@ export function OrchestraDefinitions(props: {
       <DefinitionDetail
         environmentId={props.environmentId}
         orchestration={open}
+        snapshot={props.snapshot}
         onBack={() => withTransition(() => setOpenId(null))}
       />
     );
@@ -173,6 +176,7 @@ function DefinitionTitle(props: { orchestration: SnapshotOrchestration; large?: 
 function DefinitionDetail(props: {
   environmentId: EnvironmentId;
   orchestration: SnapshotOrchestration;
+  snapshot: Snapshot | null;
   onBack: () => void;
 }) {
   const { orchestration } = props;
@@ -190,14 +194,16 @@ function DefinitionDetail(props: {
         <div style={morph(orchestration.id)} className="min-w-0 flex-1">
           <DefinitionTitle orchestration={orchestration} large />
         </div>
-        {orchestration.damaged ? null : <DefaultToggle id={orchestration.id} />}
+        {orchestration.damaged ? null : (
+          <DefaultToggle id={orchestration.id} snapshot={props.snapshot} />
+        )}
         {orchestration.starter ? null : (
           <DeleteButton orchestration={orchestration} onDeleted={props.onBack} />
         )}
       </div>
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheckIcon className="size-3.5 shrink-0" />
-        You are asked only when the analyst has open questions
+        {askedText(orchestration)}
       </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_17rem]">
         <section aria-label="Route" className="rounded-2xl border bg-muted/20 p-4">
@@ -230,7 +236,7 @@ function DeleteButton(props: { orchestration: SnapshotOrchestration; onDeleted: 
     setDeleting(false);
     setAsking(false);
     if (outcome === "done") {
-      if (fallback === id) setFallback("full-team");
+      if (fallback === id) setFallback("dev-squad");
       toastManager.add({ type: "success", title: "Deleted " + name });
       return props.onDeleted();
     }
@@ -269,9 +275,9 @@ function DeleteButton(props: { orchestration: SnapshotOrchestration; onDeleted: 
   );
 }
 
-function DefaultToggle(props: { id: string }) {
+function DefaultToggle(props: { id: string; snapshot: Snapshot | null }) {
   const [fallback, setFallback] = useDefaultOrchestration();
-  const isDefault = fallback === props.id;
+  const isDefault = defaultOrchestrationId(props.snapshot, fallback) === props.id;
   return (
     <Button
       size="xs"

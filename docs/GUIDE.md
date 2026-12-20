@@ -28,7 +28,7 @@ To request a fresh build, run `npx @moudy99/orchestra build-interface`. It tries
 
 <img src="assets/guide-menu.png" alt="The Orchestra menu with Full Team selected and a model next to each of its nine agents" width="340" align="right">
 
-1. **Turn it on and pick a team.** Click the Orchestra button in the composer and switch it on. Full Team is ready to go, and you can change any agent's model and effort from the same menu. The composer's model leads the run.
+1. **Turn it on and pick a team.** Click the Orchestra button in the composer and switch it on. Dev Squad is picked by default: Walter plans, you approve his plan, Jesse builds it and Gus reviews it. Full Team, with nine agents, is one click away. You can change any agent's model and effort from the same menu. The composer's model leads the run.
 2. **Send one task.** Write it like any other message. In a Git repo the team works on an `orchestra/…` branch and is told never to push, so commit or stash your own changes first.
 3. **Answer a few questions.** The analyst asks only about what's unclear. Pick an option or write your own answer.
 4. **Let the team work.** Each agent finishes its part and passes the turn on. The thread and the menu show who's working.

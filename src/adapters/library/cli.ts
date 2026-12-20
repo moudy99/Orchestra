@@ -10,6 +10,8 @@ import {
   listWorkflows,
   renameWorkflow,
   restoreWorkflow,
+  squadId,
+  starterId,
   type LibraryContext,
   type LibraryDeps,
   type LibraryResult,
@@ -37,6 +39,7 @@ export type CliEnv = Readonly<{
   now: () => Date;
   newWorkflowId: () => string;
   starter: () => WorkflowDocument;
+  squad?: () => WorkflowDocument;
 }>;
 export type CliOutcome = Readonly<{ code: number; body: unknown }>;
 
@@ -364,12 +367,40 @@ export function withStarterModels(document: WorkflowDocument): WorkflowDocument 
   return { ...document, modelSlots: Object.fromEntries(slots) };
 }
 
+async function seedBuiltIn(
+  library: LibraryDeps,
+  workflowId: string,
+  name: string,
+  document: WorkflowDocument,
+) {
+  const result = await installStarter(
+    library,
+    context,
+    name,
+    withStarterModels(document),
+    workflowId,
+  );
+  if (!result.ok || !result.replayed) return result;
+  return bindStarterModels(library, context, starterModels, workflowId);
+}
+
+async function seedSquad(env: CliEnv, library: LibraryDeps) {
+  if (!env.squad) return {};
+  try {
+    const result = await seedBuiltIn(library, squadId, "Dev Squad", env.squad());
+    return result.ok ? {} : { squadSkipped: result.reason };
+  } catch (error) {
+    return { squadSkipped: error instanceof Error ? error.message : "Unknown" };
+  }
+}
+
 async function seedCommand(env: CliEnv) {
   return guarded(env, async (library) => {
-    const starter = withStarterModels(env.starter());
-    const result = await installStarter(library, context, "Full Team", starter);
-    if (!result.ok || !result.replayed) return changed(env, library, result);
-    return changed(env, library, await bindStarterModels(library, context, starterModels));
+    const result = await seedBuiltIn(library, starterId, "Full Team", env.starter());
+    if (!result.ok) return changed(env, library, result);
+    const squad = await seedSquad(env, library);
+    const outcome = await changed(env, library, result);
+    return { ...outcome, body: { ...(outcome.body as object), ...squad } };
   });
 }
 

@@ -234,6 +234,7 @@ export type SnapshotNode = Readonly<{
   kind: string;
   agents: readonly string[];
   edges: readonly SnapshotEdge[];
+  confirm?: boolean;
 }>;
 export type Snapshot = Readonly<{ schema: 1; orchestrations: readonly SnapshotOrchestration[] }>;
 
@@ -302,7 +303,16 @@ function routeNode(value: unknown): SnapshotNode | undefined {
   const edges = Array.isArray(value.edges) ? value.edges.map(edge) : [];
   if (edges.some((item) => item === undefined)) return undefined;
   const kind = typeof value.kind === "string" ? value.kind : "";
-  return { node: value.node, label: value.label, kind, agents, edges: edges as SnapshotEdge[] };
+  const node = {
+    node: value.node,
+    label: value.label,
+    kind,
+    agents,
+    edges: edges as SnapshotEdge[],
+  };
+  return isRecord(value.settings) && value.settings.confirm === true
+    ? { ...node, confirm: true }
+    : node;
 }
 
 function routeOf(value: unknown): SnapshotNode[] | undefined {
@@ -355,6 +365,12 @@ export function snapshotSchema(value: unknown): Snapshot | null {
 export function findOrchestration(snapshot: Snapshot | null, id: string | null | undefined) {
   if (!snapshot || !id) return null;
   return snapshot.orchestrations.find((item) => item.id === id) ?? null;
+}
+
+export function defaultOrchestrationId(snapshot: Snapshot | null, id: string | null) {
+  const found = findOrchestration(snapshot, id);
+  const builtInMissing = id === "dev-squad" && !found?.starter;
+  return snapshot && (!found || builtInMissing) ? "full-team" : id;
 }
 
 export type ThreadEntry = Readonly<{
@@ -531,6 +547,7 @@ export type FlowStep = Readonly<{
   agents: readonly SnapshotAgent[];
   next: string | null;
   loops: readonly FlowLoop[];
+  confirm: boolean;
 }>;
 
 export function flowOf(orchestration: SnapshotOrchestration): FlowStep[] {
@@ -562,15 +579,22 @@ export function flowOf(orchestration: SnapshotOrchestration): FlowStep[] {
       agents,
       next: forward?.outcome ?? null,
       loops,
+      confirm: stop.confirm === true,
     };
   });
+}
+
+export function askedText(orchestration: SnapshotOrchestration) {
+  return orchestration.route.some((stop) => stop.confirm)
+    ? "You always approve the plan before anyone changes code"
+    : "You are asked only when the analyst has open questions";
 }
 
 export type AgentNames = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 export const maxNickname = 40;
 
-const starterNames: Readonly<Record<string, string>> = {
+const fullTeamNames: Readonly<Record<string, string>> = {
   analyst: "Maya",
   planner: "Noah",
   implementer: "Leo",
@@ -704,8 +728,8 @@ function nicknameOf(orchestration: SnapshotOrchestration, role: string, names: A
   const chosen = Object.hasOwn(names, orchestration.id) ? names[orchestration.id] : undefined;
   const stored = chosen && Object.hasOwn(chosen, role) ? chosen[role] : undefined;
   if (typeof stored === "string") return cleanNickname(stored);
-  const fallback = Object.hasOwn(starterNames, role) ? starterNames[role] : undefined;
-  return orchestration.starter ? (fallback ?? "") : "";
+  const fallback = Object.hasOwn(fullTeamNames, role) ? fullTeamNames[role] : undefined;
+  return orchestration.starter && orchestration.id === "full-team" ? (fallback ?? "") : "";
 }
 
 export function withNames(snapshot: Snapshot | null, names: AgentNames): Snapshot | null {
