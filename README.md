@@ -21,8 +21,8 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
 ## Quick guide
 
-<details>
-<summary><b>1. Install Orchestra</b></summary>
+<details open>
+<summary><picture><img src="docs/assets/install-button.svg" alt="1. Install Orchestra: npx @moudy99/orchestra@latest" width="440"></picture></summary>
 
 <br>
 
