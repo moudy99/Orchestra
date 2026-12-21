@@ -16,8 +16,15 @@ You need Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3c
 
    The first install sets up the Orchestra button in about a minute. It copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line.
 
-2. **Turn on the button.** In T3 Code press **Alt** to show the menu bar, open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
-3. **Restart T3 Code** if the installer added Git to your PATH.
+2. **Copy the button's folder.** When the installer finishes, it prints the folder under **Next steps**, item 2, marked below. It is `C:\Users\<you>\AppData\Local\Orchestra\interface\` followed by your T3 Code version, such as `0.1.17`. If it says T3 Code already selects the Orchestra button instead, skip the next step.
+
+   <img src="assets/guide-install.png" alt="The end of the installer's output: under Next steps, item 2, the Orchestra button's folder C:\Users\<you>\AppData\Local\Orchestra\interface\0.1.17 is marked" width="100%">
+
+3. **Turn on the button.** In T3 Code press **Alt** to show the menu bar and open **View → Use Custom Frontend**. Paste the folder into **Development server URL or build folder** and pick **Trust and Use**. Only you can make that choice: the installer never changes T3 Code's settings.
+
+   <img src="assets/guide-custom-frontend.png" alt="T3 Code's Custom frontend window with the Orchestra folder pasted into Development server URL or build folder" width="480">
+
+4. **Restart T3 Code** if the installer added Git to your PATH.
 
 The Orchestra button now sits in the composer, next to the model picker.
 
