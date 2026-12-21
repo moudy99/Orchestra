@@ -35,8 +35,15 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
    The first install sets up the button in about a minute: it copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line.
 
-3. In T3 Code press **Alt** to show the menu bar, open **View → Use Custom Frontend**, paste the folder the installer printed and pick **Trust and Use**.
-4. If the installer added Git to your PATH, restart T3 Code.
+3. When the installer finishes, copy the folder it prints under **Next steps**, item 2, marked below. It is `C:\Users\<you>\AppData\Local\Orchestra\interface\` followed by your T3 Code version, such as `0.1.17`. If it says T3 Code already selects the Orchestra button instead, skip the next step.
+
+   <img src="docs/assets/guide-install.png" alt="The end of the installer's output: under Next steps, item 2, the Orchestra button's folder C:\Users\<you>\AppData\Local\Orchestra\interface\0.1.17 is marked" width="100%">
+
+4. In T3 Code press **Alt** to show the menu bar and open **View → Use Custom Frontend**. Paste the folder into **Development server URL or build folder** and pick **Trust and Use**.
+
+   <img src="docs/assets/guide-custom-frontend.png" alt="T3 Code's Custom frontend window with the Orchestra folder pasted into Development server URL or build folder" width="420">
+
+5. If the installer added Git to your PATH, restart T3 Code.
 
 The Orchestra button now sits in the composer, next to the model picker.
 
