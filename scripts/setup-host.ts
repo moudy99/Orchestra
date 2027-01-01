@@ -451,7 +451,7 @@ function occupied(address: string): Promise<boolean> {
       socket.destroy();
       resolve(value);
     };
-    socket.setTimeout(1_000, () => finish(false));
+    socket.setTimeout(1_000, () => finish(true));
     socket.once("connect", () => finish(true));
     socket.once("error", () => finish(false));
   });
@@ -463,9 +463,9 @@ export function lockAddress(places: Places) {
   return join(tmpdir(), "orc-" + hash.slice(0, 24) + ".sock");
 }
 
-function tryGuard(guard: string) {
+function tryGuard(guard: string, token: string) {
   try {
-    writeFileSync(guard, String(process.pid), { flag: "wx" });
+    writeFileSync(guard, token, { flag: "wx" });
     return "held";
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EEXIST" ? "busy" : "failed";
@@ -480,19 +480,28 @@ function clearGuard(guard: string) {
   }
 }
 
+function releaseGuard(guard: string, token: string) {
+  try {
+    if (readFileSync(guard, "utf8") === token) unlinkSync(guard);
+  } catch {
+    // The guard is already gone.
+  }
+}
+
 async function takeGuard(guard: string) {
+  const token = process.pid + ":" + randomUUID();
   const deadline = Date.now() + guardWaitMs;
   for (;;) {
-    const result = tryGuard(guard);
-    if (result === "held") return true;
-    if (result === "failed") return false;
+    const result = tryGuard(guard, token);
+    if (result === "held") return token;
+    if (result === "failed") return undefined;
     const info = lstatSync(guard, { throwIfNoEntry: false });
     if (info === undefined) continue;
     if (Date.now() - info.mtimeMs > guardOlderMs) {
       clearGuard(guard);
       continue;
     }
-    if (Date.now() > deadline) return false;
+    if (Date.now() > deadline) return undefined;
     await wait(10);
   }
 }
@@ -527,13 +536,14 @@ async function acquire(lease: string, address: string): Promise<string | undefin
     if ("server" in first) return keep(lease, first.server);
     if (process.platform === "win32" || first.error.code !== "EADDRINUSE") return undefined;
     const guard = address + ".guard";
-    if (!(await takeGuard(guard))) return undefined;
+    const token = await takeGuard(guard);
+    if (!token) return undefined;
     try {
       const cleaned = await replaceStale(address);
       if (cleaned.kind === "lease") return keep(lease, cleaned.server);
       if (cleaned.kind === "refused") return undefined;
     } finally {
-      rmSync(guard, { force: true });
+      releaseGuard(guard, token);
     }
   }
   return undefined;
