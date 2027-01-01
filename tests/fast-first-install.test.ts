@@ -57,7 +57,8 @@ const ours = {
 function scene() {
   const base = mkdtempSync(join(tmpdir(), "orchestra-fast-"));
   const root = join(base, "Local", "Orchestra");
-  const archive = t3Archive(root);
+  const archive = join(base, "t3", "server.asar");
+  process.env.ORCHESTRA_T3_ARCHIVE = archive;
   mkdirSync(join(archive, ".."), { recursive: true });
   asar(archive, t3Files);
   const files = [
@@ -151,12 +152,21 @@ test("a changed download, T3 file or unsafe path stops the quick setup and keeps
   assert.equal(readFileSync(join(foreign.job.out, "notes.txt"), "utf8"), "mine");
 });
 
-test("the T3 archive sits in the per-user Programs folder beside Orchestra's", () => {
+test("the T3 archive sits in the per-user Programs folder beside Orchestra's", (t) => {
+  const previous = process.env.ORCHESTRA_T3_ARCHIVE;
+  process.env.ORCHESTRA_T3_ARCHIVE = "";
+  t.after(() => {
+    if (previous === undefined) delete process.env.ORCHESTRA_T3_ARCHIVE;
+    else process.env.ORCHESTRA_T3_ARCHIVE = previous;
+  });
   const root = join("C:", "Users", "u", "AppData", "Local", "Orchestra");
   assert.equal(
-    t3Archive(root),
+    t3Archive(root, "win32"),
     join("C:", "Users", "u", "AppData", "Local", "Programs", "t3code", "resources", "server.asar"),
   );
+  const mac = t3Archive("/Users/u/Library/Application Support/Orchestra", "darwin");
+  assert.ok(mac.startsWith("/Applications/"));
+  assert.ok(mac.endsWith("/Contents/Resources/app.asar"));
 });
 
 test("setup picks an overlay only for this T3 Code, these button sources and a present archive", () => {

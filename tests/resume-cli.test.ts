@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import type { Reply } from "../src/adapters/conductor/conduct.ts";
 import { payload, stored } from "./support/orchestra.ts";
 import { stale } from "../extension/bin/lock.ts";
+
+function disposableHome(root: string) {
+  if (process.platform === "win32") return join(root, "Orchestra");
+  if (process.platform === "darwin")
+    return join(root, "Library", "Application Support", "Orchestra");
+  return join(root, ".orchestra");
+}
 
 test("a long recovery keeps its lock while its process is alive", (t) => {
   const root = mkdtempSync(join(tmpdir(), "orchestra-lock-"));
@@ -22,9 +37,9 @@ test("a long recovery keeps its lock while its process is alive", (t) => {
 });
 
 test("separate CLI processes recover one ticket, child and latest turn in a disposable profile", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "orchestra-resume-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "orchestra-resume-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const data = join(root, "Orchestra", "data");
+  const data = join(disposableHome(root), "data");
   const project = join(root, "plain folder");
   const ticket = "orchestra-20261219-1345-aabb";
   for (const folder of [project, join(data, "requests"), join(data, "orchestrations")])
@@ -38,8 +53,10 @@ test("separate CLI processes recover one ticket, child and latest turn in a disp
     join(data, "orchestrations", "library.json"),
     JSON.stringify({ revisions: [stored()] }),
   );
-  const fake = join(root, "host.cmd");
-  writeFileSync(fake, '@type "%~dp0child.json"\r\n');
+  const windows = process.platform === "win32";
+  const fake = join(root, windows ? "host.cmd" : "host");
+  if (windows) writeFileSync(fake, '@type "%~dp0child.json"\r\n');
+  else writeFileSync(fake, '#!/bin/sh\ncat "$(dirname "$0")/child.json"\n', { mode: 0o755 });
   const cli = (...args: string[]) => {
     const result = spawnSync(
       process.execPath,
@@ -47,7 +64,7 @@ test("separate CLI processes recover one ticket, child and latest turn in a disp
       {
         cwd: project,
         encoding: "utf8",
-        env: { ...process.env, LOCALAPPDATA: root, T3CODE_CLI_PATH: fake },
+        env: { ...process.env, LOCALAPPDATA: root, HOME: root, T3CODE_CLI_PATH: fake },
         windowsHide: true,
       },
     );
@@ -64,7 +81,6 @@ test("separate CLI processes recover one ticket, child and latest turn in a disp
   const resume = () => cli("resume", "--thread", "main", "--mode", "auto");
   assert.equal(cli("resume", "--thread", "main", "--mode", "full-access").ok, false);
   assert.equal(cli("resume", "--thread", "other", "--mode", "auto").ok, false);
-  if (process.platform !== "win32") return;
   const child = (status: string, latestRunId: string) =>
     writeFileSync(
       join(root, "child.json"),

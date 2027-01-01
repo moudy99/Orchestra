@@ -4,7 +4,12 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { install, installedIntact } from "../installer/windows/install.ts";
-import { checkManifest, type PackageManifest } from "../installer/windows/manifest.ts";
+import {
+  architectureFits,
+  checkManifest,
+  type Architecture,
+  type PackageManifest,
+} from "../installer/windows/manifest.ts";
 import { hostTag, supports, supportsHost, withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
@@ -82,21 +87,47 @@ function runningServer(t3Home: string, fallback: string) {
   }
 }
 
+function orchestraFolder() {
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA;
+    return local ? join(local, "Orchestra") : undefined;
+  }
+  if (process.platform === "darwin")
+    return join(homedir(), "Library", "Application Support", "Orchestra");
+  return join(homedir(), ".orchestra");
+}
+
+function platformLabel(arch: string) {
+  if (process.platform === "win32") return "Windows " + arch;
+  if (process.platform === "darwin") return "macOS " + arch;
+  return process.platform + " " + arch;
+}
+
+function menuHint(action: string) {
+  if (process.platform === "win32")
+    return "In T3 Code press Alt to show the menu, choose View > " + action + ",";
+  return "In T3 Code open View > " + action + " from the menu bar,";
+}
+
 function locate(): Places | string {
-  const local = process.env.LOCALAPPDATA;
-  if (!local) return "LOCALAPPDATA is not set. Orchestra installs per user on Windows.";
+  const folder = orchestraFolder();
+  if (!folder) return "LOCALAPPDATA is not set. Orchestra installs per user on Windows.";
   if (process.arch !== "x64" && process.arch !== "arm64") return "Unsupported processor.";
   const t3Home = process.env.T3CODE_HOME ?? join(homedir(), ".t3");
-  const launcher = join(t3Home, "bin", "t3.cmd");
+  const launcher = join(t3Home, "bin", process.platform === "win32" ? "t3.cmd" : "t3");
   if (!existsSync(launcher)) return "T3 Code was not found. Install it and open it once.";
   const cli = (args: readonly string[]) => {
-    const line = ['"' + launcher + '"', ...args].join(" ");
-    const result = spawnSync(line, { encoding: "utf8", shell: true, windowsHide: true });
+    if (process.platform === "win32") {
+      const line = ['"' + launcher + '"', ...args].join(" ");
+      const result = spawnSync(line, { encoding: "utf8", shell: true, windowsHide: true });
+      return result.status === 0 ? stripVTControlCharacters(result.stdout) : undefined;
+    }
+    const result = spawnSync(launcher, args, { encoding: "utf8" });
     return result.status === 0 ? stripVTControlCharacters(result.stdout) : undefined;
   };
   const hostVersion = /\d+\.\d+\.\d+\S*/.exec(cli(["--version"]) ?? "")?.[0];
   if (!hostVersion || !hostTag(hostVersion)) return "The T3 Code version could not be read.";
-  const root = join(local, "Orchestra");
+  const root = folder;
   const stopRuns = flags.has("--stop-runs");
   const serverVersion = runningServer(t3Home, hostVersion);
   const architecture = process.arch;
@@ -150,10 +181,15 @@ function compatibility(places: Places | string, manifest: PackageManifest): Chec
 function environment(places: Places | string, manifest: PackageManifest): Check[] {
   const git = gitVersion();
   const found = typeof places !== "string";
-  const system = process.platform === "win32" && process.arch === manifest.architecture;
+  const architecture: Architecture | undefined =
+    process.arch === "x64" || process.arch === "arm64" ? process.arch : undefined;
+  const system =
+    (process.platform === "win32" || process.platform === "darwin") &&
+    architecture !== undefined &&
+    architectureFits(manifest, architecture);
   return [
     {
-      label: "Windows " + manifest.architecture,
+      label: platformLabel(process.arch),
       ok: system,
       detail: process.platform + " " + process.arch,
       needed: true,
@@ -181,13 +217,18 @@ function nextSteps(places: Places, version: string, button: boolean, rebuilt = f
     lines.push(
       "2. T3 Code already selects this Orchestra button. Your trust settings are unchanged.",
     );
-  else if (button)
+  else if (button) {
+    const hint = menuHint("Use Custom Frontend");
+    const instruction =
+      process.platform === "win32"
+        ? "2. For the Orchestra button " + hint.slice("In T3 Code ".length) + " paste"
+        : "2. For the Orchestra button " + hint + " paste";
     lines.push(
-      "2. For the Orchestra button press Alt to show the menu, choose View > Use Custom Frontend, paste",
+      instruction,
       "   " + interfaceFolder(places),
       "   and choose Trust and Use. Only you can make that choice.",
     );
-  else
+  } else
     lines.push(
       "2. The Orchestra button was not built. Add it later with",
       "   npx " + packageName + " build-interface  (needs Git and Node.js)",
@@ -362,7 +403,7 @@ function frontendRefused(places: Places) {
   const frontend = frontendInUse(places);
   if (!frontend) return false;
   fail("Uninstall stopped: T3 Code still shows the Orchestra button from " + frontend);
-  say("In T3 Code press Alt to show the menu, choose View > Restore Bundled Frontend,");
+  say(menuHint("Restore Bundled Frontend"));
   say("then run uninstall again. Nothing was removed.");
   return true;
 }
@@ -467,11 +508,13 @@ function selectedStatus(places: Places, registered: string | undefined) {
   say("Selected button: " + name + " built from T3 Code " + selected.host);
   if (current) return;
   const ready = registered !== undefined && interfaceReady(places, registered);
+  const choose =
+    process.platform === "win32"
+      ? "Press Alt, then use View > Use Custom Frontend to select "
+      : "Open View > Use Custom Frontend from the menu bar and select ";
   warn(
     "T3 Code still selects a different Orchestra build. " +
-      (ready
-        ? "Press Alt, then use View > Use Custom Frontend to select " + interfaceFolder(places)
-        : "Run install to update the button."),
+      (ready ? choose + interfaceFolder(places) : "Run install to update the button."),
   );
 }
 

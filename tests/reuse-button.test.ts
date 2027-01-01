@@ -24,6 +24,9 @@ const activeFiles = [
   "designer.md",
   "orchestra-run.cmd",
   "orchestra-lib.cmd",
+  "orchestra-run",
+  "orchestra-lib",
+  "start",
   "bin/orchestra-run.cjs",
   "bin/orchestra-lib.cjs",
   "lib/full-team.v2.json",
@@ -179,6 +182,64 @@ test("a button on the active entry still recognizes calls sent by earlier versio
   assert.deepEqual(quietCall(call(root + "\\versions\\3.5.2\\conduct.md"), entry), shown);
   assert.equal(quietCall(call("C:\\elsewhere\\active\\conduct.md"), entry), null);
   assert.equal(quietCall(call(root + "\\versions\\3.5.2\\designer.md"), entry), null);
+  const versioned = root + "\\versions\\3.5.2\\conduct.md";
+  assert.deepEqual(quietCall(call(entry), versioned), shown);
+});
+
+test("a button on a macOS active entry recognizes calls from earlier versions", () => {
+  const root = "/Users/u/Library/Application Support/Orchestra";
+  const entry = root + "/active/conduct.md";
+  const request = "Fix the login";
+  const call = (sent: string) =>
+    buildCall({
+      orchestration: "dev-squad",
+      revision: 1,
+      name: "Dev Squad",
+      thread: "th-1",
+      request,
+      ticket: "orchestra-20261220-1104-5091",
+      entry: sent,
+      runtimeMode: "full-access",
+    });
+  const shown = { name: "Dev Squad", request };
+  assert.deepEqual(quietCall(call(entry), entry), shown);
+  assert.deepEqual(quietCall(call(root + "/versions/3.5.2/conduct.md"), entry), shown);
+  assert.equal(quietCall(call("/elsewhere/active/conduct.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/3.5.2/designer.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/../conduct.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/./conduct.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/3..2/conduct.md"), entry), null);
+  assert.equal(
+    quietCall(
+      call("\\Users\\u\\Library\\Application Support\\Orchestra\\active\\conduct.md"),
+      entry,
+    ),
+    null,
+  );
+  assert.equal(quietCall(call(root.replaceAll("/", "\\") + "\\active\\conduct.md"), entry), null);
+  const versioned = root + "/versions/3.5.2/conduct.md";
+  assert.deepEqual(quietCall(call(entry), versioned), shown);
+});
+
+test("a button on a UNC active entry recognizes calls from earlier versions", () => {
+  const root = "\\\\server\\share\\Orchestra";
+  const entry = root + "\\active\\conduct.md";
+  const request = "Fix the login";
+  const call = (sent: string) =>
+    buildCall({
+      orchestration: "dev-squad",
+      revision: 1,
+      name: "Dev Squad",
+      thread: "th-1",
+      request,
+      ticket: "orchestra-20261220-1104-5091",
+      entry: sent,
+      runtimeMode: "full-access",
+    });
+  const shown = { name: "Dev Squad", request };
+  assert.deepEqual(quietCall(call(entry), entry), shown);
+  assert.deepEqual(quietCall(call(root + "\\versions\\3.5.2\\conduct.md"), entry), shown);
+  assert.equal(quietCall(call("\\\\elsewhere\\share\\Orchestra\\active\\conduct.md"), entry), null);
   const versioned = root + "\\versions\\3.5.2\\conduct.md";
   assert.deepEqual(quietCall(call(entry), versioned), shown);
 });

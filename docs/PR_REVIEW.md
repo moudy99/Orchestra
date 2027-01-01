@@ -4,7 +4,7 @@
 
 ## Current status: automated review paused
 
-Since 2026-12-14 the GitHub reviewer is paused at the owner's request. The **Reviewer agent** workflow is disabled, and `Orchestra / published review` is no longer a required check on main. Validation still runs. PRs need `verify (ubuntu-latest)`, `verify (windows-latest)` and `scope`. Auto-merge and the implementer only run from the disabled workflow, so neither runs now. With authorization, the author merges with `gh pr merge --rebase` once those checks pass and the local review below is resolved: every valid finding fixed and every rejected one recorded. Keep `REVIEW_BOOTSTRAP_SHA` unset, because the Validation `bootstrap` job still calls the reviewer when it matches a PR head.
+Since 2026-12-14 the GitHub reviewer is paused at the owner's request. The **Reviewer agent** workflow is disabled, and `Orchestra / published review` is no longer a required check on main. Validation still runs. PRs need `verify (ubuntu-latest)`, `verify (windows-latest)`, `verify (macos-latest)` and `scope`. Auto-merge and the implementer only run from the disabled workflow, so neither runs now. With authorization, the author merges with `gh pr merge --rebase` once those checks pass and the local review below is resolved: every valid finding fixed and every rejected one recorded. Keep `REVIEW_BOOTSTRAP_SHA` unset, because the Validation `bootstrap` job still calls the reviewer when it matches a PR head.
 
 **Local review before every push.** When the code is complete, and before pushing it, run a review subagent on the change. It must not inherit the author's conclusions. In Claude Code use the `Agent` tool; in Codex use a spawned agent.
 1. Give it the diff against `origin/main`, the active spec, its contract and data model, and the [review skill](../.agents/skills/orchestra-review/SKILL.md) checklist. Add races, replays, error paths and tests that do not drive the real path.
@@ -40,7 +40,7 @@ Choose a valid model from the [OpenCode provider catalog](https://opencode.ai/do
 
 ## What actually runs
 
-1. Validation runs on opened, updated, reopened and ready-for-review PRs, and pushes to main. Both Ubuntu and Windows run `npm ci --ignore-scripts`, `npm run check`, `npm run build` and `node dist/scripts/demo.js`. This builds the TypeScript application that exists today. There is no desktop installer build yet.
+1. Validation runs on opened, updated, reopened and ready-for-review PRs, and pushes to main. Ubuntu, Windows and macOS run `npm ci --ignore-scripts`, `npm run check`, `npm run build` and `node dist/scripts/demo.js`. This builds the TypeScript application that exists today. There is no desktop installer build yet.
 2. PRs also require `scope`. One [listener](../.github/workflows/review-agent.yml) serializes review and writes per head after Validation passes.
 3. The reviewer checks the repository, branch, exact head and open state. It reads changed files through the GitHub API without running PR content or accepting artifacts. Only text patches from the first 100 files within a combined 60,000-character budget are sent. It flags omitted files. A diff without usable text requires manual review.
 4. The trusted job checks the pinned OpenCode binary digest. The model runs in a temporary workspace with tool permissions denied and no GitHub token. It receives the trusted prompt and untrusted patch data. Review content goes to the provider you choose, including contributions from forks. Apply Actions approval and provider spending policies accordingly.
@@ -50,7 +50,7 @@ Leave `REVIEW_TIMEOUT_MINUTES` unset for GitHub runner limits. An optional posit
 
 ## Merge requirements
 
-While the reviewer is active, require a PR and Actions checks `verify (ubuntu-latest)`, `verify (windows-latest)`, `scope` and `Orchestra / published review` on main. While it is paused, the first three suffice (see Current status). MEDIUM or higher blocks. LOW, SUGGESTION or no findings permit **WE CAN MERGE NOW**.
+While the reviewer is active, require a PR and Actions checks `verify (ubuntu-latest)`, `verify (windows-latest)`, `verify (macos-latest)`, `scope` and `Orchestra / published review` on main. While it is paused, the validation checks and `scope` suffice (see Current status). MEDIUM or higher blocks. LOW, SUGGESTION or no findings permit **WE CAN MERGE NOW**.
 
 `AUTO_MERGE_ENABLED=true` enables [rebase](../.github/workflows/merge.yml) for non-draft owner PRs within this repository targeting main. Apply `agent:paused` before review. GitHub pins the head. Label and review changes after the final check cannot recall a merge. To resume, remove the label and rerun Validation.
 

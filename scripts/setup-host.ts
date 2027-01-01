@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -13,9 +15,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { connect, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buttonFingerprint } from "../extension/interface/fingerprint.mjs";
 import type { InstallDeps } from "../installer/windows/install.ts";
@@ -58,11 +60,15 @@ const activeFiles = [
   "designer.md",
   "orchestra-run.cmd",
   "orchestra-lib.cmd",
+  "orchestra-run",
+  "orchestra-lib",
+  "start",
   "bin/orchestra-run.cjs",
   "bin/orchestra-lib.cjs",
   "lib/full-team.v2.json",
   "lib/dev-squad.v2.json",
 ];
+const posixLaunchers = new Set(["orchestra-run", "orchestra-lib", "start"]);
 const unsettled = ["running", "waiting", "paused"];
 const pageSize = 500;
 const marker = /^const orchestra = (\{.*\});$/m;
@@ -76,6 +82,10 @@ export function digest(text: string) {
 
 function read(path: string) {
   return readFileSync(path, "latin1");
+}
+
+function makeExecutable(path: string) {
+  if (process.platform !== "win32" && posixLaunchers.has(basename(path))) chmodSync(path, 0o755);
 }
 
 function entry(path: string) {
@@ -328,6 +338,7 @@ export function installDeps(places: Places): InstallDeps {
       const target = inside(places, path);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, text, "latin1");
+      makeExecutable(target);
     },
     remove: async (path) => rmSync(inside(places, path), { force: true }),
     register: async (registrationId, version) => register(places, registrationId, version),
@@ -339,6 +350,9 @@ export function installDeps(places: Places): InstallDeps {
     },
     record: async (registrationId, step) => journal(places, { registrationId, step }),
     hash: digest,
+    ensureModes: async (paths) => {
+      for (const path of paths) makeExecutable(inside(places, path));
+    },
   };
 }
 
@@ -409,20 +423,189 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
 
 const leases = new Map<string, Server>();
 
-function lock(places: Places, holder: string) {
-  const name = "orchestra-setup-" + createHash("sha256").update(places.root).digest("hex");
-  const address =
-    process.platform === "win32" ? "\\\\.\\pipe\\" + name : join(tmpdir(), name + ".sock");
-  const lease = holder + ":" + randomUUID();
-  return new Promise<string | undefined>((resolve) => {
+type ListenResult = Readonly<{ server: Server }> | Readonly<{ error: NodeJS.ErrnoException }>;
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+function listen(address: string): Promise<ListenResult> {
+  return new Promise((resolve) => {
     const server = createServer();
-    server.once("error", () => resolve(undefined));
+    server.once("error", (error: NodeJS.ErrnoException) => resolve({ error }));
     server.listen(address, () => {
       server.unref();
-      leases.set(lease, server);
-      resolve(lease);
+      resolve({ server });
     });
   });
+}
+
+function close(server: Server) {
+  return new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
+function occupied(address: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(address);
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(value);
+    };
+    socket.setTimeout(1_000, () => finish(true));
+    socket.once("connect", () => finish(true));
+    socket.once("error", (error: NodeJS.ErrnoException) =>
+      finish(error.code !== "ECONNREFUSED" && error.code !== "ENOENT"),
+    );
+  });
+}
+
+function lockName(places: Places) {
+  const hash = createHash("sha256").update(places.root).digest("hex");
+  return "orc-" + hash.slice(0, 24) + ".sock";
+}
+
+export function lockAddress(places: Places) {
+  const hash = createHash("sha256").update(places.root).digest("hex");
+  if (process.platform === "win32") return "\\\\.\\pipe\\orchestra-setup-" + hash;
+  const name = lockName(places);
+  for (const folder of [tmpdir(), "/tmp"]) {
+    const address = join(folder, name);
+    if (Buffer.byteLength(address) <= 100 && existsSync(folder)) return address;
+  }
+  return join(tmpdir(), name);
+}
+
+function guardAlive(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+type Guard = Readonly<{ pid: number; token: string }>;
+
+function guardHolder(path: string): Guard | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Guard>;
+    if (typeof parsed.pid !== "number" || typeof parsed.token !== "string") return undefined;
+    return { pid: parsed.pid, token: parsed.token };
+  } catch {
+    return undefined;
+  }
+}
+
+function guardOurs(guard: string, token: string) {
+  const holder = guardHolder(guard);
+  return holder !== undefined && holder.pid === process.pid && holder.token === token;
+}
+
+function publishGuard(guard: string, token: string) {
+  const temporary = guard + ".new-" + process.pid + "-" + randomUUID();
+  const content = JSON.stringify({ pid: process.pid, token });
+  try {
+    writeFileSync(temporary, content, { flag: "wx" });
+    linkSync(temporary, guard);
+    return "held";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "busy" : "failed";
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+function removeStaleGuard(guard: string, expected: Guard) {
+  const current = guardHolder(guard);
+  if (!current || current.token !== expected.token || current.pid !== expected.pid) return;
+  if (guardAlive(current.pid)) return;
+  try {
+    unlinkSync(guard);
+  } catch {
+    // Another setup removed the stale guard first.
+  }
+}
+
+async function takeGuard(guard: string) {
+  const token = process.pid + ":" + randomUUID();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = publishGuard(guard, token);
+    if (result === "held") return token;
+    if (result === "failed") return undefined;
+    const holder = guardHolder(guard);
+    if (!holder) return undefined;
+    if (guardAlive(holder.pid)) return undefined;
+    removeStaleGuard(guard, holder);
+    await wait(10);
+  }
+  return undefined;
+}
+
+function releaseGuard(guard: string, token: string) {
+  if (!guardOurs(guard, token)) return;
+  try {
+    unlinkSync(guard);
+  } catch {
+    // The guard is already gone.
+  }
+}
+
+type Cleaned =
+  | Readonly<{ kind: "lease"; server: Server }>
+  | Readonly<{ kind: "retry" }>
+  | Readonly<{ kind: "refused" }>;
+
+async function replaceStale(guard: string, token: string, address: string): Promise<Cleaned> {
+  if (!guardOurs(guard, token)) return { kind: "refused" };
+  if (await occupied(address)) return { kind: "refused" };
+  if (!guardOurs(guard, token)) return { kind: "refused" };
+  const stale = lstatSync(address, { throwIfNoEntry: false });
+  if (stale === undefined) return { kind: "retry" };
+  if (!stale.isSocket()) return { kind: "refused" };
+  try {
+    unlinkSync(address);
+  } catch {
+    return { kind: "refused" };
+  }
+  const retry = await listen(address);
+  if (!("server" in retry)) return { kind: "refused" };
+  if (!guardOurs(guard, token)) {
+    await close(retry.server);
+    return { kind: "refused" };
+  }
+  return { kind: "lease", server: retry.server };
+}
+
+function keep(lease: string, server: Server) {
+  leases.set(lease, server);
+  return lease;
+}
+
+async function acquire(lease: string, address: string): Promise<string | undefined> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const first = await listen(address);
+    if ("server" in first) return keep(lease, first.server);
+    if (process.platform === "win32" || first.error.code !== "EADDRINUSE") return undefined;
+    const guard = address + ".guard";
+    const token = await takeGuard(guard);
+    if (!token) return undefined;
+    try {
+      const cleaned = await replaceStale(guard, token, address);
+      if (cleaned.kind === "lease") return keep(lease, cleaned.server);
+      if (cleaned.kind === "refused") return undefined;
+    } finally {
+      releaseGuard(guard, token);
+    }
+  }
+  return undefined;
+}
+
+function lock(places: Places, holder: string) {
+  return acquire(holder + ":" + randomUUID(), lockAddress(places));
 }
 
 function unlock(lease: string) {
@@ -481,7 +664,11 @@ export function writeActive(places: Places, version: string) {
     mkdirSync(dirname(draft), { recursive: true });
     writeFileSync(draft, text);
   }
-  for (const { target } of copies) renameSync(target + ".new", unlinked(places, target));
+  for (const { target } of copies) {
+    const destination = unlinked(places, target);
+    renameSync(target + ".new", destination);
+    makeExecutable(destination);
+  }
 }
 
 function chosenFrontend(places: Places) {

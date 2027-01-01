@@ -25,7 +25,7 @@ Write numbered requirements a tester can check: the behaviour to add or change, 
 ## 3. Start the run
 
 1. Choose a ticket name: `orchestra-`, the date and time, and four random characters, for example `orchestra-20261214-2130-k3f9`. Use only letters, digits and hyphens.
-2. Write the request file `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` as UTF-8 JSON. Resolve `%LOCALAPPDATA%` first and create the folder when it is missing.
+2. Write UTF-8 JSON to `data/requests/<ticket>.json` under the Orchestra home folder once, creating the folder if needed. The home folder is `%LOCALAPPDATA%\Orchestra` on Windows, `~/Library/Application Support/Orchestra` on macOS and `~/.orchestra` on Linux. Use only these fields.
 
    ```json
    {
@@ -40,10 +40,11 @@ Write numbered requirements a tester can check: the behaviour to add or change, 
    - `"runtimeMode"`: `"full-access"`, `"auto"`, `"auto-accept-edits"` or `"approval-required"`. It applies to the implementer and the testers. The project default applies to the other roles and when it is left out.
    - `"models"`: an object with any of the slots `reasoning`, `coding`, `testing` and `alternate`, each `{ "instanceId": "...", "model": "..." }`. The project default model applies to a slot that is left out.
 
-3. Run `start.cmd` from the folder that holds this file, with the ticket as its only argument.
-   - PowerShell: `& "<folder>\start.cmd" <ticket>`
-   - Git Bash: `"<folder>/start.cmd" <ticket>`
-   - Command Prompt: `"<folder>\start.cmd" <ticket>`
+3. Run the `start` launcher from the folder that holds this file, with the ticket as its only argument.
+   - macOS or Linux: `"<folder>/start" <ticket>`
+   - Windows PowerShell: `& "<folder>\start.cmd" <ticket>`
+   - Windows Git Bash: `"<folder>/start.cmd" <ticket>`
+   - Windows Command Prompt: `"<folder>\start.cmd" <ticket>`
 
 If the command says workflows are off, ask the user to turn on Settings → Labs → Workflows in T3 Code, then run it again with the same ticket.
 
@@ -51,7 +52,7 @@ If the command says workflows are off, ask the user to turn on Settings → Labs
 
 Tell the user:
 
-- the run id that `start.cmd` printed;
+- the run id that the `start` launcher printed;
 - that T3 Code now asks them to approve the scope, with the choices approve, revise and stop, and that no work starts before they approve;
 - that they must answer in the T3 Code app, because Orchestra refuses an approval, a bug ruling or a retry sent by a tool or an agent;
 - that the team commits on a branch named `orchestra/` plus the start of the run id and never pushes;

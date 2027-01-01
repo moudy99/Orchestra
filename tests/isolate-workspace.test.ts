@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -172,7 +181,7 @@ test("PR 35 review 2 a failed removal keeps the lease and a foreign create is oc
   assert.equal(f.owned.size, 0);
 });
 
-test("PR 35 review 3 a released run reopens its kept branch and case is exact off Windows", async () => {
+test("PR 35 review 3 a released run reopens its kept branch and case follows the filesystem", async () => {
   const f = await fixture();
   assert.ok((await prepare(f)).ok);
   assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
@@ -185,8 +194,13 @@ test("PR 35 review 3 a released run reopens its kept branch and case is exact of
   assert.equal(await releaseWorkspace(gitWorktrees, f.leases, f.request()), "released");
   assert.deepEqual(await prepare(f), { ok: false, reason: "moved" });
   assert.equal(readFileSync(join(workspace, "c.txt"), "utf8").trim(), "kept");
-  const upper = await prepare(f, f.request("R2", join(f.base, "REPO")));
-  assert.equal(upper.ok, process.platform !== "win32");
+  const upperPath = join(f.base, "REPO");
+  const caseInsensitive =
+    existsSync(upperPath) &&
+    statSync(upperPath).ino === statSync(join(f.base, "repo")).ino &&
+    statSync(upperPath).dev === statSync(join(f.base, "repo")).dev;
+  const upper = await prepare(f, f.request("R2", upperPath));
+  assert.equal(upper.ok, !caseInsensitive);
 });
 
 test("PR 35 review 4 release ignores the base and a missing parent folder resolves", async () => {

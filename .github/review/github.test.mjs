@@ -69,6 +69,7 @@ function mockGitHub(t, current, reviews, jobStatus = "success", gate = "success"
           "scope",
           "verify (ubuntu-latest)",
           "verify (windows-latest)",
+          "verify (macos-latest)",
           "Orchestra / published review",
         ].map((name, i) => ({
           id: 10 + i,

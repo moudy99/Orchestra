@@ -1,0 +1,15 @@
+#!/bin/sh
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ticket=${1:-}
+case "$ticket" in
+  '' | *[!A-Za-z0-9-]* | [!A-Za-z0-9]*)
+    echo "Usage: start TICKET" >&2
+    exit 64
+    ;;
+esac
+t3=${T3CODE_CLI_PATH:-"$HOME/.t3/bin/t3"}
+if [ ! -x "$t3" ]; then
+  echo "T3 Code's command line was not found. Open T3 Code once, then try again." >&2
+  exit 127
+fi
+exec "$t3" workflow start orchestra-full-team --key "$ticket" --input "{\"ticket\":\"$ticket\"}"

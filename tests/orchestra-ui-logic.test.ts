@@ -697,6 +697,29 @@ test("the delete button builds one fixed archive command or none", () => {
     assert.equal(archivePlan(path, "quick-fix"), null, path);
 });
 
+test("macOS version folders build archive and stop commands", () => {
+  const entry = "/Users/u/Library/Application Support/Orchestra/versions/3.6.0/conduct.md";
+  const folder = "/Users/u/Library/Application Support/Orchestra/versions/3.6.0";
+  assert.deepEqual(archivePlan(entry, "quick-fix"), {
+    command:
+      'node "/Users/u/Library/Application Support/Orchestra/versions/3.6.0/bin/orchestra-lib.cjs" archive quick-fix',
+    cwd: folder,
+    env: {
+      ORCHESTRA_LIB_STARTER:
+        "/Users/u/Library/Application Support/Orchestra/versions/3.6.0/lib/full-team.v2.json",
+      COLORTERM: "",
+      T3CODE_TERMINAL_SHELL: "",
+    },
+  });
+  assert.deepEqual(stopPlan(entry, "orchestra-20261217-1009-bdad"), {
+    command:
+      'node "/Users/u/Library/Application Support/Orchestra/versions/3.6.0/bin/orchestra-run.cjs" stop orchestra-20261217-1009-bdad --thread-idle',
+    cwd: folder,
+    env: { COLORTERM: "", T3CODE_TERMINAL_SHELL: "" },
+  });
+  assert.equal(archivePlan("/Users/u/a$b/Orchestra/versions/3.6.0/conduct.md", "quick-fix"), null);
+});
+
 test("a stop runs orchestra-run stop for a valid ticket from the version folder", () => {
   const entry = "C:\\Users\\A B\\AppData\\Local\\Orchestra\\versions\\3.2.1\\conduct.md";
   const root = "C:/Users/A B/AppData/Local/Orchestra/versions/3.2.1";
