@@ -49,7 +49,12 @@ export async function api(
 }
 
 export async function checksPassed(requireReview = false) {
-  const required = ["verify (ubuntu-latest)", "verify (windows-latest)", "scope"];
+  const required = [
+    "verify (ubuntu-latest)",
+    "verify (windows-latest)",
+    "verify (macos-latest)",
+    "scope",
+  ];
   if (requireReview) required.push(gateName);
   const latest = new Map();
   for (let page = 1; ; page++) {

@@ -15,6 +15,7 @@ import test from "node:test";
 import { install } from "../installer/windows/install.ts";
 import { orchestraRoot } from "../installer/windows/manifest.ts";
 import { digest, installDeps, type Places } from "../scripts/setup-host.ts";
+import { manifestArchitecture, packageJson } from "../scripts/package-extension.ts";
 import { sources, version } from "../scripts/payload-sources.ts";
 import { librarySnapshotSchema } from "../src/adapters/contracts/library.ts";
 
@@ -240,4 +241,11 @@ test("a real payload seeds one starter, publishes it, and a second install adds 
   const after = JSON.parse(readFileSync(library, "utf8")) as { entries: readonly unknown[] };
   assert.equal(after.entries.length, 1);
   rmSync(base, { recursive: true, force: true });
+});
+
+test("the package lists Windows and macOS for both architectures", () => {
+  const pkg = packageJson();
+  assert.deepEqual(pkg.os, ["win32", "darwin"]);
+  assert.deepEqual(pkg.cpu, ["x64", "arm64"]);
+  assert.equal(manifestArchitecture, "universal");
 });

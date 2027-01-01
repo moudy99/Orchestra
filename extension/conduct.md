@@ -10,7 +10,7 @@ A message headed `🎼 Orchestra · Continue` with this single line immediately 
 orchestra-resume v1 · ticket <ticket> · thread <thread> · mode <mode> · message sha256:<hex>
 ```
 
-Run `orchestra-run resume <ticket> --thread <thread> --mode <mode>`. Use the exact fields. Never create a request file or start a new ticket for this message. The text above the line is the user's follow-up. Respect it, including requests to pause or cancel. For explicit cancellation use `orchestra-run stop <ticket>`. A follow-up never grants approval by itself. Use an actual answer to the pending question if provided. Otherwise follow the returned instructions below. If the follow-up changes agreed scope, flag the conflict before sending work.
+Run `orchestra-run resume <ticket> --thread <thread> --mode <mode>` on macOS or Linux, or `orchestra-run.cmd resume <ticket> --thread <thread> --mode <mode>` on Windows. Use the exact fields. Never create a request file or start a new ticket for this message. The text above the line is the user's follow-up. Respect it, including requests to pause or cancel. For explicit cancellation use `orchestra-run stop <ticket>` on macOS or Linux or `orchestra-run.cmd stop <ticket>` on Windows. A follow-up never grants approval by itself. Use an actual answer to the pending question if provided. Otherwise follow the returned instructions below. If the follow-up changes agreed scope, flag the conflict before sending work.
 
 ## Start a new run
 
@@ -36,7 +36,7 @@ Write UTF-8 JSON to `data/requests/<ticket>.json` under the Orchestra home folde
 - `orchestration`, numeric `revision`, `threadId` (including `new`) and `requestSha256` (hex only) come from the call.
 - Copy `models` and `runtimeMode` exactly when supplied. Omit absent fields.
 
-Run `orchestra-run start <ticket>`. Repeating start for the same ticket returns its saved state. Never borrow earlier tickets or answers.
+Run `orchestra-run start <ticket>` on macOS or Linux, or `orchestra-run.cmd start <ticket>` on Windows. Repeating start for the same ticket returns its saved state. Never borrow earlier tickets or answers.
 
 ## Follow the reply
 
@@ -49,13 +49,15 @@ Use T3 Code's `delegate_task` with the instruction's exact `clientRequestId`, `t
 Immediately save the returned **child thread IDs** with one command for the batch, before ending your turn. Use each step's own childThreadId, never its taskId.
 
 ```
-orchestra-run bind <ticket> <step> <childThreadId> [<step> <childThreadId> ...]
+macOS or Linux: orchestra-run bind <ticket> <step> <childThreadId> [<step> <childThreadId> ...]
+Windows:        orchestra-run.cmd bind <ticket> <step> <childThreadId> [<step> <childThreadId> ...]
 ```
 
 `bound` confirms the receipt. Follow T3's wait instructions. Do not poll or answer child questions. If T3 will wake you, end your turn and continue on wake. As each child finishes, submit its thread one at a time. Orchestra checks and reads the result. Never retype or repair it.
 
 ```
-orchestra-run submit <ticket> <step> --thread <childThreadId>
+macOS or Linux: orchestra-run submit <ticket> <step> --thread <childThreadId>
+Windows:        orchestra-run.cmd submit <ticket> <step> --thread <childThreadId>
 ```
 
 Only for a confirmed failure to launch use `submit <ticket> <step> --failed`, optionally adding `--reason-file <path>`.
@@ -75,7 +77,8 @@ With `questions`, ask each in the analyst's words using your question tool. Offe
 Otherwise show `body` in full and ask `title` with the offered choices and descriptions. Obtain a reason for `requireReason`. Without a question tool, ask in chat and wait. Never decide for the user.
 
 ```
-orchestra-run answer <ticket> <step> <choice> [--reason-file <path>]
+macOS or Linux: orchestra-run answer <ticket> <step> <choice> [--reason-file <path>]
+Windows:        orchestra-run.cmd answer <ticket> <step> <choice> [--reason-file <path>]
 ```
 
 ### Completion and errors

@@ -1,10 +1,18 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { checkManifest, orchestraRoot } from "../installer/windows/manifest.ts";
+import { fileURLToPath } from "node:url";
+import {
+  checkManifest,
+  orchestraRoot,
+  type ManifestArchitecture,
+} from "../installer/windows/manifest.ts";
 import { digest } from "./setup-host.ts";
 
 import { out, packageName, sources, version } from "./payload-sources.ts";
+
+export const manifestArchitecture: ManifestArchitecture = "universal";
+export const packageArchitectures = ["x64", "arm64"] as const;
 
 function content(path: string, source: string) {
   const text = readFileSync(source, "latin1").replaceAll("\r\n", "\n");
@@ -25,7 +33,7 @@ function payload() {
   const manifest = {
     protocol: 1,
     version,
-    architecture: process.arch,
+    architecture: manifestArchitecture,
     registrationId: "orchestra.full-team",
     ownedPaths: Object.keys(files),
     payloadDigests: Object.fromEntries(digests),
@@ -74,7 +82,7 @@ function notices() {
   return "\n\nThird-party software bundled in cli.cjs\n" + parts.join("");
 }
 
-function packageJson() {
+export function packageJson() {
   return {
     name: packageName,
     version,
@@ -90,11 +98,15 @@ function packageJson() {
     files: ["cli.cjs", "payload.json"],
     engines: { node: ">=24.12" },
     os: ["win32", "darwin"],
-    cpu: [process.arch],
+    cpu: [...packageArchitectures],
   };
 }
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
-writeFileSync(join(out, "payload.json"), JSON.stringify(payload()));
-npmPackage();
+function main() {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "payload.json"), JSON.stringify(payload()));
+  npmPackage();
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

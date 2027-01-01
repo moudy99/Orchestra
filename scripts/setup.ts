@@ -4,7 +4,12 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { install, installedIntact } from "../installer/windows/install.ts";
-import { checkManifest, type PackageManifest } from "../installer/windows/manifest.ts";
+import {
+  architectureFits,
+  checkManifest,
+  type Architecture,
+  type PackageManifest,
+} from "../installer/windows/manifest.ts";
 import { hostTag, supports, supportsHost, withLifecycle } from "../installer/windows/preflight.ts";
 import { evidenceConfirmation, uninstall } from "../installer/windows/uninstall.ts";
 import {
@@ -176,12 +181,15 @@ function compatibility(places: Places | string, manifest: PackageManifest): Chec
 function environment(places: Places | string, manifest: PackageManifest): Check[] {
   const git = gitVersion();
   const found = typeof places !== "string";
+  const architecture: Architecture | undefined =
+    process.arch === "x64" || process.arch === "arm64" ? process.arch : undefined;
   const system =
     (process.platform === "win32" || process.platform === "darwin") &&
-    process.arch === manifest.architecture;
+    architecture !== undefined &&
+    architectureFits(manifest, architecture);
   return [
     {
-      label: platformLabel(manifest.architecture),
+      label: platformLabel(process.arch),
       ok: system,
       detail: process.platform + " " + process.arch,
       needed: true,
@@ -500,11 +508,13 @@ function selectedStatus(places: Places, registered: string | undefined) {
   say("Selected button: " + name + " built from T3 Code " + selected.host);
   if (current) return;
   const ready = registered !== undefined && interfaceReady(places, registered);
+  const choose =
+    process.platform === "win32"
+      ? "Press Alt, then use View > Use Custom Frontend to select "
+      : "Open View > Use Custom Frontend from the menu bar and select ";
   warn(
     "T3 Code still selects a different Orchestra build. " +
-      (ready
-        ? "Press Alt, then use View > Use Custom Frontend to select " + interfaceFolder(places)
-        : "Run install to update the button."),
+      (ready ? choose + interfaceFolder(places) : "Run install to update the button."),
   );
 }
 

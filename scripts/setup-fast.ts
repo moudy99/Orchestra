@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { interfaceMarker, serves, unlinked, type Places } from "./setup-host.ts";
 
@@ -59,7 +59,7 @@ export function sha256(bytes: Uint8Array) {
 }
 
 function darwinArchive() {
-  const folders = ["/Applications", join(homedir(), "Applications")];
+  const folders = ["/Applications", posix.join(homedir(), "Applications")];
   for (const folder of folders) {
     let names: string[];
     try {
@@ -71,11 +71,11 @@ function darwinArchive() {
       .filter((name) => /^T3 Code.*\.app$/.test(name))
       .sort((a, b) => Number(b === "T3 Code.app") - Number(a === "T3 Code.app"));
     for (const name of matches) {
-      const path = join(folder, name, "Contents", "Resources", "app.asar");
+      const path = posix.join(folder, name, "Contents", "Resources", "app.asar");
       if (existsSync(path)) return path;
     }
   }
-  return join("/Applications", "T3 Code.app", "Contents", "Resources", "app.asar");
+  return posix.join("/Applications", "T3 Code.app", "Contents", "Resources", "app.asar");
 }
 
 export function t3Archive(

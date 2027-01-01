@@ -1,4 +1,9 @@
-import { orchestraRoot, type Architecture, type PackageManifest } from "./manifest.ts";
+import {
+  architectureFits,
+  orchestraRoot,
+  type Architecture,
+  type PackageManifest,
+} from "./manifest.ts";
 import { supportsHost } from "./preflight.ts";
 
 export type Registration = Readonly<{ registrationId: string; version: string; active: boolean }>;
@@ -67,7 +72,7 @@ export function checkCompatibility(
   const reasons: StopReason[] = [];
   if (payload.signature !== "valid") reasons.push("invalid-signature");
   if (!supportsHost(manifest, host)) reasons.push("unsupported-host-pair");
-  if (manifest.architecture !== host.architecture) reasons.push("architecture-mismatch");
+  if (!architectureFits(manifest, host.architecture)) reasons.push("architecture-mismatch");
   const expected = Object.keys(manifest.payloadDigests).sort();
   const actual = Object.keys(payload.files).sort();
   const matches =

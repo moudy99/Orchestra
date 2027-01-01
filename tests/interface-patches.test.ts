@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -11,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { guidance, hostVersion } from "../extension/interface/build.mjs";
 import {
   applyPatches,
   composer,
@@ -210,4 +212,41 @@ test("the patch table names every patch it applies", () => {
 test("the marker records the patch ids", () => {
   const text = readFileSync(join("extension", "interface", "build.mjs"), "utf8");
   assert.match(text, /patches: patches\.map\(\(patch\) => patch\.id\)/);
+});
+
+test(
+  "the build reads the T3 launcher without a shell on POSIX",
+  { skip: process.platform === "win32" },
+  (t) => {
+    const base = mkdtempSync(join(tmpdir(), "orchestra-build-"));
+    t.after(() => rmSync(base, { recursive: true, force: true }));
+    const literal = join(base, "$(printf INJECTED)");
+    const injected = join(base, "INJECTED");
+    for (const [folder, version] of [
+      [literal, "0.1.16"],
+      [injected, "9.9.9"],
+    ] as const) {
+      mkdirSync(folder, { recursive: true });
+      const stub = join(folder, "t3");
+      writeFileSync(stub, '#!/bin/sh\necho "t3 v' + version + '"\n');
+      chmodSync(stub, 0o755);
+    }
+    const previous = process.env.T3CODE_CLI_PATH;
+    process.env.T3CODE_CLI_PATH = join(literal, "t3");
+    try {
+      assert.equal(hostVersion(), "0.1.16");
+    } finally {
+      if (previous === undefined) delete process.env.T3CODE_CLI_PATH;
+      else process.env.T3CODE_CLI_PATH = previous;
+    }
+  },
+);
+
+test("the build's final menu hint names Alt only on Windows", () => {
+  const mac = guidance("/tmp/button", "0.1.16", "darwin").join("\n");
+  assert.doesNotMatch(mac, /Alt/);
+  assert.match(mac, /View > Use Custom Frontend/);
+  assert.match(mac, /menu bar/);
+  const win = guidance("C:\\button", "0.1.16", "win32").join("\n");
+  assert.match(win, /press Alt/);
 });

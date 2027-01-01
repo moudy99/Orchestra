@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,6 +27,7 @@ import {
   interfaceMarker,
   interfaceReady,
   interfaceSource,
+  lockAddress,
   usesInterface,
   selectedInterface,
   removeGenerated,
@@ -127,6 +131,31 @@ test("stages the POSIX launchers and makes them executable off Windows", async (
     assert.ok(existsSync(path), name);
     if (process.platform !== "win32") assert.notEqual(statSync(path).mode & 0o111, 0, name);
   }
+});
+
+test(
+  "installing again repairs lost executable bits on the POSIX launchers",
+  { skip: process.platform === "win32" },
+  async () => {
+    const { places } = await installed();
+    for (const name of ["orchestra-run", "orchestra-lib", "start"])
+      chmodSync(staged(places, name), 0o644);
+    const again = await install(installDeps(places), manifest, payload);
+    assert.equal(again.ok, true);
+    for (const name of ["orchestra-run", "orchestra-lib", "start"])
+      assert.notEqual(statSync(staged(places, name)).mode & 0o111, 0, name);
+  },
+);
+
+test("a universal manifest installs on either architecture and a fixed one refuses the other", async () => {
+  const universal = { ...manifest, architecture: "universal" };
+  const arm = machine({ architecture: "arm64" });
+  const ok = await install(installDeps(arm.places), universal, payload);
+  assert.equal(ok.ok, true);
+  const wrong = machine({ architecture: "arm64" });
+  const refused = await install(installDeps(wrong.places), manifest, payload);
+  assert.equal(refused.ok, false);
+  assert.deepEqual(refused.report.reasons, ["architecture-mismatch"]);
 });
 
 test("installing again reuses the registration and changes nothing", async () => {
@@ -293,6 +322,56 @@ test("install, uninstall and the interface build share one lock", async () => {
   assert.equal(after?.ok, true);
   assert.ok(await deps.lock("fifth"));
 });
+
+async function abandonedSocket(address: string) {
+  const script =
+    'require("node:net").createServer().listen(' +
+    JSON.stringify(address) +
+    ', () => console.log("ready"))';
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise<void>((resolve, reject) => {
+    let text = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      text += chunk;
+      if (text.includes("ready")) resolve();
+    });
+    child.once("error", reject);
+  });
+  child.kill("SIGKILL");
+  await once(child, "exit");
+  assert.ok(existsSync(address));
+}
+
+test(
+  "two setups racing for an abandoned socket get one lock",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const { places } = machine();
+    const address = lockAddress(places);
+    t.after(() => rmSync(address, { force: true }));
+    await abandonedSocket(address);
+    const deps = uninstallDeps(places);
+    const leases = await Promise.all([deps.lock("first"), deps.lock("second")]);
+    const held = leases.filter((lease) => lease !== undefined);
+    assert.equal(held.length, 1);
+    for (const lease of held) await deps.unlock(lease);
+  },
+);
+
+test(
+  "a setup lock refuses a regular file at its address and keeps it",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const { places } = machine();
+    const address = lockAddress(places);
+    writeFileSync(address, "keep me");
+    t.after(() => rmSync(address, { force: true }));
+    const deps = uninstallDeps(places);
+    assert.equal(await deps.lock("first"), undefined);
+    assert.equal(readFileSync(address, "utf8"), "keep me");
+  },
+);
 
 test("treats a changed workflow file as someone else's and never deletes it", async () => {
   const { places, shim } = await installed();

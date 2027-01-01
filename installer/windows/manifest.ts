@@ -1,9 +1,10 @@
 export type Architecture = "x64" | "arm64";
+export type ManifestArchitecture = Architecture | "universal";
 export type HostPair = Readonly<{ desktop: string; server: string }>;
 export type PackageManifest = Readonly<{
   protocol: 1;
   version: string;
-  architecture: Architecture;
+  architecture: ManifestArchitecture;
   registrationId: string;
   ownedPaths: readonly string[];
   payloadDigests: Readonly<Record<string, string>>;
@@ -44,6 +45,13 @@ export function ownedPath(path: string): boolean {
 
 export function pathIdentity(path: string) {
   return path.toLowerCase();
+}
+
+export function architectureFits(
+  manifest: Pick<PackageManifest, "architecture">,
+  architecture: Architecture,
+) {
+  return manifest.architecture === "universal" || manifest.architecture === architecture;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -109,7 +117,11 @@ export function checkManifest(value: unknown): ManifestCheck {
   if (value.protocol !== 1) issues.push({ code: "unsupported-protocol", path: "/protocol" });
   if (typeof value.version !== "string" || !release.test(value.version))
     issues.push({ code: "invalid", path: "/version" });
-  if (value.architecture !== "x64" && value.architecture !== "arm64")
+  if (
+    value.architecture !== "x64" &&
+    value.architecture !== "arm64" &&
+    value.architecture !== "universal"
+  )
     issues.push({ code: "unsupported-architecture", path: "/architecture" });
   if (typeof value.registrationId !== "string" || !identifier.test(value.registrationId))
     issues.push({ code: "invalid", path: "/registrationId" });

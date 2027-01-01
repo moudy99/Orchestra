@@ -206,6 +206,17 @@ test("a button on a macOS active entry recognizes calls from earlier versions", 
   assert.deepEqual(quietCall(call(root + "/versions/3.5.2/conduct.md"), entry), shown);
   assert.equal(quietCall(call("/elsewhere/active/conduct.md"), entry), null);
   assert.equal(quietCall(call(root + "/versions/3.5.2/designer.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/../conduct.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/./conduct.md"), entry), null);
+  assert.equal(quietCall(call(root + "/versions/3..2/conduct.md"), entry), null);
+  assert.equal(
+    quietCall(
+      call("\\Users\\u\\Library\\Application Support\\Orchestra\\active\\conduct.md"),
+      entry,
+    ),
+    null,
+  );
+  assert.equal(quietCall(call(root.replaceAll("/", "\\") + "\\active\\conduct.md"), entry), null);
   const versioned = root + "/versions/3.5.2/conduct.md";
   assert.deepEqual(quietCall(call(entry), versioned), shown);
 });

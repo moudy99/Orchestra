@@ -349,6 +349,9 @@ export function installDeps(places: Places): InstallDeps {
     },
     record: async (registrationId, step) => journal(places, { registrationId, step }),
     hash: digest,
+    ensureModes: async (paths) => {
+      for (const path of paths) makeExecutable(inside(places, path));
+    },
   };
 }
 
@@ -418,8 +421,14 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
 }
 
 const leases = new Map<string, Server>();
+const guardOlderMs = 10_000;
+const guardWaitMs = 2_000;
 
 type ListenResult = Readonly<{ server: Server }> | Readonly<{ error: NodeJS.ErrnoException }>;
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
 
 function listen(address: string): Promise<ListenResult> {
   return new Promise((resolve) => {
@@ -435,37 +444,99 @@ function listen(address: string): Promise<ListenResult> {
 function occupied(address: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect(address);
-    socket.once("connect", () => {
-      socket.end();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(value);
+    };
+    socket.setTimeout(1_000, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
   });
 }
 
-function lockAddress(places: Places) {
+export function lockAddress(places: Places) {
   const hash = createHash("sha256").update(places.root).digest("hex");
   if (process.platform === "win32") return "\\\\.\\pipe\\orchestra-setup-" + hash;
   return join(tmpdir(), "orc-" + hash.slice(0, 24) + ".sock");
 }
 
-async function acquire(lease: string, address: string): Promise<string | undefined> {
-  const first = await listen(address);
-  if ("server" in first) {
-    leases.set(lease, first.server);
-    return lease;
+function tryGuard(guard: string) {
+  try {
+    writeFileSync(guard, String(process.pid), { flag: "wx" });
+    return "held";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "busy" : "failed";
   }
-  if (process.platform === "win32" || first.error.code !== "EADDRINUSE") return undefined;
-  if (await occupied(address)) return undefined;
+}
+
+function clearGuard(guard: string) {
+  try {
+    unlinkSync(guard);
+  } catch {
+    // Another setup removed the stale guard first.
+  }
+}
+
+async function takeGuard(guard: string) {
+  const deadline = Date.now() + guardWaitMs;
+  for (;;) {
+    const result = tryGuard(guard);
+    if (result === "held") return true;
+    if (result === "failed") return false;
+    const info = lstatSync(guard, { throwIfNoEntry: false });
+    if (info === undefined) continue;
+    if (Date.now() - info.mtimeMs > guardOlderMs) {
+      clearGuard(guard);
+      continue;
+    }
+    if (Date.now() > deadline) return false;
+    await wait(10);
+  }
+}
+
+type Cleaned =
+  | Readonly<{ kind: "lease"; server: Server }>
+  | Readonly<{ kind: "retry" }>
+  | Readonly<{ kind: "refused" }>;
+
+async function replaceStale(address: string): Promise<Cleaned> {
+  if (await occupied(address)) return { kind: "refused" };
+  const stale = lstatSync(address, { throwIfNoEntry: false });
+  if (stale === undefined) return { kind: "retry" };
+  if (!stale.isSocket()) return { kind: "refused" };
   try {
     unlinkSync(address);
   } catch {
-    return undefined;
+    return { kind: "refused" };
   }
   const retry = await listen(address);
-  if (!("server" in retry)) return undefined;
-  leases.set(lease, retry.server);
+  return "server" in retry ? { kind: "lease", server: retry.server } : { kind: "refused" };
+}
+
+function keep(lease: string, server: Server) {
+  leases.set(lease, server);
   return lease;
+}
+
+async function acquire(lease: string, address: string): Promise<string | undefined> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const first = await listen(address);
+    if ("server" in first) return keep(lease, first.server);
+    if (process.platform === "win32" || first.error.code !== "EADDRINUSE") return undefined;
+    const guard = address + ".guard";
+    if (!(await takeGuard(guard))) return undefined;
+    try {
+      const cleaned = await replaceStale(address);
+      if (cleaned.kind === "lease") return keep(lease, cleaned.server);
+      if (cleaned.kind === "refused") return undefined;
+    } finally {
+      rmSync(guard, { force: true });
+    }
+  }
+  return undefined;
 }
 
 function lock(places: Places, holder: string) {

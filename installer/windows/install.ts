@@ -20,6 +20,7 @@ export type InstallDeps = Readonly<{
   remember: (manifest: PackageManifest) => Promise<void>;
   record: (registrationId: string, step: InstallStep) => Promise<void>;
   hash: (text: string) => string;
+  ensureModes?: (paths: readonly string[]) => Promise<void>;
 }>;
 export type Installed =
   | Readonly<{ ok: true; report: CompatibilityReport; registrationId: string; reused: boolean }>
@@ -52,11 +53,16 @@ export async function stage(
   );
   if (conflict) return undefined;
   const created: string[] = [];
+  const existing: string[] = [];
   for (const { path, target } of targets) {
-    if (Object.hasOwn(host.files, target)) continue;
+    if (Object.hasOwn(host.files, target)) {
+      existing.push(target);
+      continue;
+    }
     created.push(target);
     await deps.write(target, payload.files[path]);
   }
+  await deps.ensureModes?.(existing);
   await deps.record(manifest.registrationId, "staged");
   return { targets, created };
 }

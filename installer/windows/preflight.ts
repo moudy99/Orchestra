@@ -1,4 +1,4 @@
-import type { HostPair, PackageManifest } from "./manifest.ts";
+import { architectureFits, type HostPair, type PackageManifest } from "./manifest.ts";
 import type { HostSnapshot } from "./verify.ts";
 
 export type Worker = Readonly<{
@@ -40,7 +40,7 @@ export function supportsHost(
 }
 
 export function supports(manifest: PackageManifest, host: HostSnapshot) {
-  return manifest.architecture === host.architecture && supportsHost(manifest, host);
+  return architectureFits(manifest, host.architecture) && supportsHost(manifest, host);
 }
 
 export async function unsettledWriter(deps: LifecycleDeps) {
