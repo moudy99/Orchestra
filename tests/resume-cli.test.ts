@@ -8,6 +8,13 @@ import type { Reply } from "../src/adapters/conductor/conduct.ts";
 import { payload, stored } from "./support/orchestra.ts";
 import { stale } from "../extension/bin/lock.ts";
 
+function disposableHome(root: string) {
+  if (process.platform === "win32") return join(root, "Orchestra");
+  if (process.platform === "darwin")
+    return join(root, "Library", "Application Support", "Orchestra");
+  return join(root, ".orchestra");
+}
+
 test("a long recovery keeps its lock while its process is alive", (t) => {
   const root = mkdtempSync(join(tmpdir(), "orchestra-lock-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -24,7 +31,7 @@ test("a long recovery keeps its lock while its process is alive", (t) => {
 test("separate CLI processes recover one ticket, child and latest turn in a disposable profile", (t) => {
   const root = mkdtempSync(join(tmpdir(), "orchestra-resume-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const data = join(root, "Orchestra", "data");
+  const data = join(disposableHome(root), "data");
   const project = join(root, "plain folder");
   const ticket = "orchestra-20261219-1345-aabb";
   for (const folder of [project, join(data, "requests"), join(data, "orchestrations")])
@@ -47,7 +54,7 @@ test("separate CLI processes recover one ticket, child and latest turn in a disp
       {
         cwd: project,
         encoding: "utf8",
-        env: { ...process.env, LOCALAPPDATA: root, T3CODE_CLI_PATH: fake },
+        env: { ...process.env, LOCALAPPDATA: root, HOME: root, T3CODE_CLI_PATH: fake },
         windowsHide: true,
       },
     );

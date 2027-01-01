@@ -69,7 +69,10 @@ function locked<A>(path: string, work: () => A): A {
 }
 
 function t3Path() {
-  return process.env.T3CODE_CLI_PATH ?? join(homedir(), ".t3", "bin", "t3.cmd");
+  return (
+    process.env.T3CODE_CLI_PATH ??
+    join(homedir(), ".t3", "bin", process.platform === "win32" ? "t3.cmd" : "t3")
+  );
 }
 
 type Shown = Readonly<{
@@ -85,22 +88,40 @@ type Shown = Readonly<{
   messages?: readonly Readonly<{ role?: string; text?: string; runId?: string }>[];
 }>;
 
-function shown(id: string): Shown | undefined {
-  const line = '"' + t3Path() + '" thread show "%ORCHESTRA_THREAD%" --json --messages 100000';
-  const result = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], {
-    windowsVerbatimArguments: true,
-    windowsHide: true,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: 60_000,
-    env: { ...process.env, ORCHESTRA_THREAD: id },
-  });
+type ShownSpawnResult = Readonly<{ status: number | null; stdout: string }>;
+
+function parseShown(result: ShownSpawnResult): Shown | undefined {
   if (result.status !== 0) return undefined;
   try {
     return JSON.parse(result.stdout) as Shown;
   } catch {
     return undefined;
   }
+}
+
+function shown(id: string): Shown | undefined {
+  if (process.platform === "win32") {
+    const line = '"' + t3Path() + '" thread show "%ORCHESTRA_THREAD%" --json --messages 100000';
+    const result = spawnSync(
+      process.env.ComSpec ?? "cmd.exe",
+      ["/d", "/s", "/c", '"' + line + '"'],
+      {
+        windowsVerbatimArguments: true,
+        windowsHide: true,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 60_000,
+        env: { ...process.env, ORCHESTRA_THREAD: id },
+      },
+    );
+    return parseShown(result);
+  }
+  const result = spawnSync(t3Path(), ["thread", "show", id, "--json", "--messages", "100000"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  return parseShown(result);
 }
 
 function showThread(id: string): ThreadView | undefined {

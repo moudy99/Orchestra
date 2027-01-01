@@ -26,20 +26,22 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
 <br>
 
-1. Make sure you have Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git for Windows.
+1. Make sure you have Windows x64 or macOS (Apple Silicon or Intel), Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (opened at least once) and Git.
 2. Run the installer:
 
    ```sh
    npx @moudy99/orchestra@latest
    ```
 
+   **From this macOS fork's checkout**, run `npm ci --ignore-scripts`, `npm run package`, `node .run/npm/cli.cjs install --yes`, and `node .run/npm/cli.cjs build-interface --yes`. The button folder on macOS is `~/Library/Application Support/Orchestra/interface/<version>` (for example `~/Library/Application Support/Orchestra/interface/0.1.16`).
+
    The first install sets up the button in about a minute: it copies most files from your T3 Code and downloads about 6 MB, checking every file. If no ready-made button matches your T3 Code version, it builds one on your machine instead, which takes about ten minutes with a progress line.
 
-3. When the installer finishes, copy the folder it prints under **Next steps**, item 2, marked below. It is `C:\Users\<you>\AppData\Local\Orchestra\interface\` followed by your T3 Code version, such as `0.1.17`. If it says T3 Code already selects the Orchestra button instead, skip the next step.
+3. When the installer finishes, copy the folder it prints under **Next steps**, item 2, marked below. On Windows it is `C:\Users\<you>\AppData\Local\Orchestra\interface\` followed by your T3 Code version, such as `0.1.17`; on macOS it is `~/Library/Application Support/Orchestra/interface/<version>`. If it says T3 Code already selects the Orchestra button instead, skip the next step.
 
    <img src="docs/assets/guide-install.png" alt="The end of the installer's output: under Next steps, item 2, the Orchestra button's folder C:\Users\<you>\AppData\Local\Orchestra\interface\0.1.17 is marked" width="100%">
 
-4. In T3 Code press **Alt** to show the menu bar and open **View → Use Custom Frontend**. Paste the folder into **Development server URL or build folder** and pick **Trust and Use**.
+4. In T3 Code open **View → Use Custom Frontend** from the menu bar (on Windows press **Alt** first to show the menu bar). Paste the folder into **Development server URL or build folder** and pick **Trust and Use**.
 
    <img src="docs/assets/guide-custom-frontend.png" alt="T3 Code's Custom frontend window with the Orchestra folder pasted into Development server URL or build folder" width="420">
 
@@ -97,6 +99,8 @@ Choose either one in the Orchestra menu.
 | `npx @moudy99/orchestra doctor`          | Check this machine, change nothing        |
 | `npx @moudy99/orchestra build-interface` | Rebuild the Orchestra button              |
 | `npx @moudy99/orchestra uninstall`       | Remove Orchestra, keep your request files |
+
+From this checkout, `node .run/npm/cli.cjs <command>` runs the same commands: `install`, `status`, `doctor`, `build-interface`, and `uninstall`.
 
 ## Good to know
 

@@ -8,7 +8,10 @@ import type { WorkflowDocument } from "../../src/domain/revision.ts";
 
 export function orchestraHome() {
   const local = process.env.LOCALAPPDATA;
-  return local ? join(local, "Orchestra") : join(homedir(), ".orchestra");
+  if (process.platform === "win32" && local) return join(local, "Orchestra");
+  if (process.platform === "darwin")
+    return join(homedir(), "Library", "Application Support", "Orchestra");
+  return join(homedir(), ".orchestra");
 }
 
 function folders(interfaceRoot: string) {

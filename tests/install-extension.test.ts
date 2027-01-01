@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -43,6 +44,9 @@ const files: Record<string, string> = {
   "Orchestra/lib/adapters/t3/requests.js": "export const requestReader = () => () => ({});",
   "Orchestra/entry.md": Buffer.from("# Orchestra entry → analyst", "utf8").toString("latin1"),
   "Orchestra/start.cmd": "@echo off\r\n",
+  "Orchestra/orchestra-run": "#!/bin/sh\nexit 0\n",
+  "Orchestra/orchestra-lib": "#!/bin/sh\nexit 0\n",
+  "Orchestra/start": "#!/bin/sh\nexit 0\n",
 };
 const manifest = {
   protocol: 1,
@@ -114,6 +118,15 @@ test("stages the payload per version and registers one workflow file", async () 
   assert.ok(text.includes(JSON.stringify(join(places.root, "data", "requests"))));
   assert.ok(existsSync(join(places.root, "data", "requests")));
   assert.ok(untouched());
+});
+
+test("stages the POSIX launchers and makes them executable off Windows", async () => {
+  const { places } = await installed();
+  for (const name of ["orchestra-run", "orchestra-lib", "start"]) {
+    const path = staged(places, name);
+    assert.ok(existsSync(path), name);
+    if (process.platform !== "win32") assert.notEqual(statSync(path).mode & 0o111, 0, name);
+  }
 });
 
 test("installing again reuses the registration and changes nothing", async () => {

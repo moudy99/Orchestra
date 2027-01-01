@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -13,9 +14,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { connect, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buttonFingerprint } from "../extension/interface/fingerprint.mjs";
 import type { InstallDeps } from "../installer/windows/install.ts";
@@ -58,11 +59,15 @@ const activeFiles = [
   "designer.md",
   "orchestra-run.cmd",
   "orchestra-lib.cmd",
+  "orchestra-run",
+  "orchestra-lib",
+  "start",
   "bin/orchestra-run.cjs",
   "bin/orchestra-lib.cjs",
   "lib/full-team.v2.json",
   "lib/dev-squad.v2.json",
 ];
+const posixLaunchers = new Set(["orchestra-run", "orchestra-lib", "start"]);
 const unsettled = ["running", "waiting", "paused"];
 const pageSize = 500;
 const marker = /^const orchestra = (\{.*\});$/m;
@@ -76,6 +81,10 @@ export function digest(text: string) {
 
 function read(path: string) {
   return readFileSync(path, "latin1");
+}
+
+function makeExecutable(path: string) {
+  if (process.platform !== "win32" && posixLaunchers.has(basename(path))) chmodSync(path, 0o755);
 }
 
 function entry(path: string) {
@@ -328,6 +337,7 @@ export function installDeps(places: Places): InstallDeps {
       const target = inside(places, path);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, text, "latin1");
+      makeExecutable(target);
     },
     remove: async (path) => rmSync(inside(places, path), { force: true }),
     register: async (registrationId, version) => register(places, registrationId, version),
@@ -409,20 +419,57 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
 
 const leases = new Map<string, Server>();
 
-function lock(places: Places, holder: string) {
-  const name = "orchestra-setup-" + createHash("sha256").update(places.root).digest("hex");
-  const address =
-    process.platform === "win32" ? "\\\\.\\pipe\\" + name : join(tmpdir(), name + ".sock");
-  const lease = holder + ":" + randomUUID();
-  return new Promise<string | undefined>((resolve) => {
+type ListenResult = Readonly<{ server: Server }> | Readonly<{ error: NodeJS.ErrnoException }>;
+
+function listen(address: string): Promise<ListenResult> {
+  return new Promise((resolve) => {
     const server = createServer();
-    server.once("error", () => resolve(undefined));
+    server.once("error", (error: NodeJS.ErrnoException) => resolve({ error }));
     server.listen(address, () => {
       server.unref();
-      leases.set(lease, server);
-      resolve(lease);
+      resolve({ server });
     });
   });
+}
+
+function occupied(address: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(address);
+    socket.once("connect", () => {
+      socket.end();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}
+
+function lockAddress(places: Places) {
+  const hash = createHash("sha256").update(places.root).digest("hex");
+  if (process.platform === "win32") return "\\\\.\\pipe\\orchestra-setup-" + hash;
+  return join(tmpdir(), "orc-" + hash.slice(0, 24) + ".sock");
+}
+
+async function acquire(lease: string, address: string): Promise<string | undefined> {
+  const first = await listen(address);
+  if ("server" in first) {
+    leases.set(lease, first.server);
+    return lease;
+  }
+  if (process.platform === "win32" || first.error.code !== "EADDRINUSE") return undefined;
+  if (await occupied(address)) return undefined;
+  try {
+    unlinkSync(address);
+  } catch {
+    return undefined;
+  }
+  const retry = await listen(address);
+  if (!("server" in retry)) return undefined;
+  leases.set(lease, retry.server);
+  return lease;
+}
+
+function lock(places: Places, holder: string) {
+  return acquire(holder + ":" + randomUUID(), lockAddress(places));
 }
 
 function unlock(lease: string) {
@@ -481,7 +528,11 @@ export function writeActive(places: Places, version: string) {
     mkdirSync(dirname(draft), { recursive: true });
     writeFileSync(draft, text);
   }
-  for (const { target } of copies) renameSync(target + ".new", unlinked(places, target));
+  for (const { target } of copies) {
+    const destination = unlinked(places, target);
+    renameSync(target + ".new", destination);
+    makeExecutable(destination);
+  }
 }
 
 function chosenFrontend(places: Places) {

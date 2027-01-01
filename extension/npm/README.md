@@ -16,7 +16,7 @@ You describe a change once. An analyst asks you about anything unclear, then a p
 
 ## Quick start
 
-Needs Windows x64, Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (open it once first) and Git for Windows.
+Needs Windows x64 or macOS (arm64/x64), Node.js 24.12+, [T3 Code](https://github.com/pingdotgg/t3code) (open it once first) and Git.
 
 ```
 npx @moudy99/orchestra@latest

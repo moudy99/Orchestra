@@ -817,14 +817,33 @@ function modeOnly(line: string) {
   return runtimeModes.some((mode) => line === "orchestra-mode v1 · " + mode);
 }
 
+function entryPath(path: string) {
+  const parts = path.split(/[\\/]/);
+  if (parts.length < 3) return null;
+  const leaf = parts.at(-1) ?? "";
+  if (parts.at(-2) === "active")
+    return { root: parts.slice(0, -2), kind: "active" as const, version: "", leaf };
+  if (parts.at(-3) === "versions")
+    return {
+      root: parts.slice(0, -3),
+      kind: "versions" as const,
+      version: parts.at(-2) ?? "",
+      leaf,
+    };
+  return null;
+}
+
 function ourEntry(line: string | undefined, entry: string) {
   if (line === entryHead + entry) return true;
-  const [, root, file] = /^(.*)\\(?:active|versions\\[^\\]+)\\([^\\]+)$/.exec(entry) ?? [];
-  if (root === undefined || file === undefined || !line?.startsWith(entryHead)) return false;
-  const path = line.slice(entryHead.length);
-  if (path === root + "\\active\\" + file) return true;
-  const version = path.slice(root.length + "\\versions\\".length, -("\\" + file).length);
-  return /^[0-9A-Za-z.-]+$/.test(version) && path === root + "\\versions\\" + version + "\\" + file;
+  if (!line?.startsWith(entryHead)) return false;
+  const expected = entryPath(entry);
+  const cited = entryPath(line.slice(entryHead.length));
+  if (!expected || !cited) return false;
+  if (expected.leaf !== cited.leaf) return false;
+  if (expected.root.length !== cited.root.length) return false;
+  if (expected.root.some((part, index) => part !== cited.root[index])) return false;
+  if (cited.kind === "versions" && !/^[0-9A-Za-z.-]+$/.test(cited.version)) return false;
+  return true;
 }
 
 export function quietCall(text: string, entry: string) {

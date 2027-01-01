@@ -82,7 +82,9 @@ test("doctor probes an unlisted T3 CLI without opening any thread or changing it
     process.platform === "win32"
       ? '@echo off\r\nif "%1"=="--version" (if defined FORCE_COLOR (echo t3 v12.34.56\x1b[39m) else (echo t3 v12.34.56)) else if "%1 %2 %3"=="thread show --help" (echo %OPTIONS%)\r\n'
       : '#!/bin/sh\nif [ "$1" = "--version" ]; then if [ -n "$FORCE_COLOR" ]; then printf "t3 v12.34.56\\033[39m\\n"; else echo "t3 v12.34.56"; fi; elif [ "$*" = "thread show --help" ]; then echo "$OPTIONS"; fi\n';
-  writeFileSync(join(folder, "t3.cmd"), stub, { mode: 0o755 });
+  writeFileSync(join(folder, process.platform === "win32" ? "t3.cmd" : "t3"), stub, {
+    mode: 0o755,
+  });
   const probe = (options: string, color = "") =>
     spawnSync(process.execPath, ["scripts/setup.ts", "doctor", "--payload=" + payload], {
       encoding: "utf8",
@@ -171,6 +173,13 @@ function libraryMachine() {
   return { places, local, base };
 }
 
+function libraryHome(local: string) {
+  if (process.platform === "win32") return join(local, "Orchestra");
+  if (process.platform === "darwin")
+    return join(local, "Library", "Application Support", "Orchestra");
+  return join(local, ".orchestra");
+}
+
 function libraryCommand(places: Places, local: string, command: string) {
   const folder = join(places.root, "versions", version);
   return spawnSync(process.execPath, [join(folder, "bin", "orchestra-lib.cjs"), command], {
@@ -178,6 +187,7 @@ function libraryCommand(places: Places, local: string, command: string) {
     env: {
       ...process.env,
       LOCALAPPDATA: local,
+      HOME: local,
       ORCHESTRA_LIB_STARTER: join(folder, "lib", "full-team.v2.json"),
     },
   });
@@ -198,7 +208,8 @@ test("a real payload seeds one starter, publishes it, and a second install adds 
   };
   const payload = { signature: "valid", files } as const;
   const { places, local, base } = libraryMachine();
-  const built = join(places.root, "interface", "0.1.16");
+  const home = libraryHome(local);
+  const built = join(home, "interface", "0.1.16");
   mkdirSync(built, { recursive: true });
   writeFileSync(join(built, "orchestra-interface.json"), "{}");
 
@@ -206,7 +217,7 @@ test("a real payload seeds one starter, publishes it, and a second install adds 
   assert.equal(first.ok, true);
   assert.ok(existsSync(join(places.root, "versions", version, "bin", "orchestra-lib.cjs")));
 
-  const library = join(places.root, "data", "orchestrations", "library.json");
+  const library = join(home, "data", "orchestrations", "library.json");
   const seeded = libraryCommand(places, local, "seed");
   assert.equal(seeded.status, 0, seeded.stderr);
   const published = libraryCommand(places, local, "publish");
@@ -218,7 +229,7 @@ test("a real payload seeds one starter, publishes it, and a second install adds 
   assert.equal(before.entries.length, 1);
   assert.equal(before.entries[0]?.builtIn, true);
   const snapshot = JSON.parse(
-    readFileSync(join(places.root, "interface", "0.1.16", "orchestra", "library.json"), "utf8"),
+    readFileSync(join(home, "interface", "0.1.16", "orchestra", "library.json"), "utf8"),
   ) as unknown;
   assert.equal(librarySnapshotSchema.safeParse(snapshot).success, true);
 

@@ -34,8 +34,15 @@ function capture(command, args) {
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
+function t3Launcher() {
+  return (
+    process.env.T3CODE_CLI_PATH ??
+    join(homedir(), ".t3", "bin", process.platform === "win32" ? "t3.cmd" : "t3")
+  );
+}
+
 function hostVersion() {
-  const launcher = '"' + join(homedir(), ".t3", "bin", "t3.cmd") + '"';
+  const launcher = '"' + t3Launcher() + '"';
   return (capture(launcher, ["--version"]).match(/\d+\.\d+\.\d+\S*/) ?? [""])[0];
 }
 

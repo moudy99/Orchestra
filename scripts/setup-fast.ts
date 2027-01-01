@@ -6,10 +6,12 @@ import {
   openSync,
   readFileSync,
   readSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { interfaceMarker, serves, unlinked, type Places } from "./setup-host.ts";
@@ -56,7 +58,33 @@ export function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function t3Archive(orchestraRoot: string) {
+function darwinArchive() {
+  const folders = ["/Applications", join(homedir(), "Applications")];
+  for (const folder of folders) {
+    let names: string[];
+    try {
+      names = readdirSync(folder);
+    } catch {
+      continue;
+    }
+    const matches = names
+      .filter((name) => /^T3 Code.*\.app$/.test(name))
+      .sort((a, b) => Number(b === "T3 Code.app") - Number(a === "T3 Code.app"));
+    for (const name of matches) {
+      const path = join(folder, name, "Contents", "Resources", "app.asar");
+      if (existsSync(path)) return path;
+    }
+  }
+  return join("/Applications", "T3 Code.app", "Contents", "Resources", "app.asar");
+}
+
+export function t3Archive(
+  orchestraRoot: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const override = process.env.ORCHESTRA_T3_ARCHIVE;
+  if (override) return override;
+  if (platform === "darwin") return darwinArchive();
   return join(dirname(orchestraRoot), "Programs", "t3code", "resources", "server.asar");
 }
 

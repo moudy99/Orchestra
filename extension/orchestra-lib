@@ -1,0 +1,3 @@
+#!/bin/sh
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ORCHESTRA_LIB_STARTER="$here/lib/full-team.v2.json" exec node "$here/bin/orchestra-lib.cjs" "$@"

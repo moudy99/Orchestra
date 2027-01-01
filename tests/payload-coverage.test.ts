@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { sources } from "../scripts/payload-sources.ts";
@@ -60,13 +60,29 @@ test("the payload leaves the save workflow out, so no question is asked outside 
 });
 
 test("the payload carries the conductor command, its launcher and its instructions", () => {
-  const wanted = ["bin/orchestra-run.cjs", "orchestra-run.cmd", "conduct.md"];
+  const wanted = [
+    "bin/orchestra-run.cjs",
+    "orchestra-run.cmd",
+    "orchestra-run",
+    "orchestra-lib",
+    "start",
+    "conduct.md",
+  ];
   assert.deepEqual(
     wanted.filter((path) => !(path in sources)),
     [],
   );
   const missing = wanted.map((path) => sources[path]).filter((source) => !existsSync(source));
   assert.deepEqual(missing, [], "run npm run cli:build before the tests");
+});
+
+test("POSIX launchers are LF shell scripts with a /bin/sh shebang", () => {
+  for (const file of ["extension/orchestra-run", "extension/orchestra-lib", "extension/start"]) {
+    const text = readFileSync(file, "utf8");
+    assert.ok(text.startsWith("#!/bin/sh\n"), file);
+    assert.equal(text.includes("\r"), false, file);
+    if (process.platform !== "win32") assert.notEqual(statSync(file).mode & 0o111, 0, file);
+  }
 });
 
 test("the interface build, the readiness check and the designer call agree on conduct.md", () => {

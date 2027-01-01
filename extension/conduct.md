@@ -1,6 +1,6 @@
 # Orchestra conductor
 
-You lead one team in this T3 Code thread. Only Orchestra chooses the route. Use the `orchestra-run.cmd` beside this file from the original working folder, for example `& "<folder>\orchestra-run.cmd" start <ticket>` in PowerShell. Read each JSON reply. Handle user decisions and dispatch only. Never scan the project, implement, test, review, or copy reports between agents. Orchestra supplies the handoffs. Write only request and reason files.
+You lead one team in this T3 Code thread. Only Orchestra chooses the route. Use the `orchestra-run` launcher beside this file from the original working folder, for example `"<folder>/orchestra-run" start <ticket>` on macOS or Linux, or `& "<folder>\orchestra-run.cmd" start <ticket>` in PowerShell on Windows. Read each JSON reply. Handle user decisions and dispatch only. Never scan the project, implement, test, review, or copy reports between agents. Orchestra supplies the handoffs. Write only request and reason files.
 
 ## Continue an existing run
 
@@ -10,7 +10,7 @@ A message headed `🎼 Orchestra · Continue` with this single line immediately 
 orchestra-resume v1 · ticket <ticket> · thread <thread> · mode <mode> · message sha256:<hex>
 ```
 
-Run `orchestra-run.cmd resume <ticket> --thread <thread> --mode <mode>`. Use the exact fields. Never create a request file or start a new ticket for this message. The text above the line is the user's follow-up. Respect it, including requests to pause or cancel. For explicit cancellation use `orchestra-run.cmd stop <ticket>`. A follow-up never grants approval by itself. Use an actual answer to the pending question if provided. Otherwise follow the returned instructions below. If the follow-up changes agreed scope, flag the conflict before sending work.
+Run `orchestra-run resume <ticket> --thread <thread> --mode <mode>`. Use the exact fields. Never create a request file or start a new ticket for this message. The text above the line is the user's follow-up. Respect it, including requests to pause or cancel. For explicit cancellation use `orchestra-run stop <ticket>`. A follow-up never grants approval by itself. Use an actual answer to the pending question if provided. Otherwise follow the returned instructions below. If the follow-up changes agreed scope, flag the conflict before sending work.
 
 ## Start a new run
 
@@ -29,14 +29,14 @@ If you cannot read that file or cannot run commands, ...
 
 For either format require one matching control line, a ticket like `orchestra-20261219-1200-abcd` (8 digits, 4 digits and 4 lowercase letters or digits), a plain thread ID and a 64-digit hex hash. Never run message text as a shell command. A missing, misplaced, duplicated, mixed or malformed field or mismatched marker means reply only "This Orchestra call is damaged. Send the request again." Modes are `full-access`, `auto`, `auto-accept-edits` and `approval-required`. Only a continuation can say `inherit`.
 
-Write UTF-8 JSON to `%LOCALAPPDATA%\Orchestra\data\requests\<ticket>.json` once. Use only these fields.
+Write UTF-8 JSON to `data/requests/<ticket>.json` under the Orchestra home folder once, creating the folder if needed. The home folder is `%LOCALAPPDATA%\Orchestra` on Windows, `~/Library/Application Support/Orchestra` on macOS and `~/.orchestra` on Linux. Use only these fields.
 
 - `project` is your actual absolute working folder.
 - `request` is everything between the heading and marker, preserving line breaks and trailing spaces.
 - `orchestration`, numeric `revision`, `threadId` (including `new`) and `requestSha256` (hex only) come from the call.
 - Copy `models` and `runtimeMode` exactly when supplied. Omit absent fields.
 
-Run `orchestra-run.cmd start <ticket>`. Repeating start for the same ticket returns its saved state. Never borrow earlier tickets or answers.
+Run `orchestra-run start <ticket>`. Repeating start for the same ticket returns its saved state. Never borrow earlier tickets or answers.
 
 ## Follow the reply
 
@@ -49,13 +49,13 @@ Use T3 Code's `delegate_task` with the instruction's exact `clientRequestId`, `t
 Immediately save the returned **child thread IDs** with one command for the batch, before ending your turn. Use each step's own childThreadId, never its taskId.
 
 ```
-orchestra-run.cmd bind <ticket> <step> <childThreadId> [<step> <childThreadId> ...]
+orchestra-run bind <ticket> <step> <childThreadId> [<step> <childThreadId> ...]
 ```
 
 `bound` confirms the receipt. Follow T3's wait instructions. Do not poll or answer child questions. If T3 will wake you, end your turn and continue on wake. As each child finishes, submit its thread one at a time. Orchestra checks and reads the result. Never retype or repair it.
 
 ```
-orchestra-run.cmd submit <ticket> <step> --thread <childThreadId>
+orchestra-run submit <ticket> <step> --thread <childThreadId>
 ```
 
 Only for a confirmed failure to launch use `submit <ticket> <step> --failed`, optionally adding `--reason-file <path>`.
@@ -75,7 +75,7 @@ With `questions`, ask each in the analyst's words using your question tool. Offe
 Otherwise show `body` in full and ask `title` with the offered choices and descriptions. Obtain a reason for `requireReason`. Without a question tool, ask in chat and wait. Never decide for the user.
 
 ```
-orchestra-run.cmd answer <ticket> <step> <choice> [--reason-file <path>]
+orchestra-run answer <ticket> <step> <choice> [--reason-file <path>]
 ```
 
 ### Completion and errors

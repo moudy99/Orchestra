@@ -89,7 +89,7 @@ function packageJson() {
     bin: { orchestra: "cli.cjs" },
     files: ["cli.cjs", "payload.json"],
     engines: { node: ">=24.12" },
-    os: ["win32"],
+    os: ["win32", "darwin"],
     cpu: [process.arch],
   };
 }
