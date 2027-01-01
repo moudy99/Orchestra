@@ -11,8 +11,10 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -370,6 +372,74 @@ test(
     const deps = uninstallDeps(places);
     assert.equal(await deps.lock("first"), undefined);
     assert.equal(readFileSync(address, "utf8"), "keep me");
+  },
+);
+
+test(
+  "a live lock socket that refuses the probe is never replaced",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const { places } = machine();
+    const address = lockAddress(places);
+    const server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(address, resolve);
+    });
+    t.after(async () => {
+      chmodSync(address, 0o700);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      rmSync(address, { force: true });
+    });
+    const before = statSync(address).ino;
+    chmodSync(address, 0o000);
+    const deps = uninstallDeps(places);
+    assert.equal(await deps.lock("first"), undefined);
+    assert.equal(existsSync(address), true);
+    assert.equal(statSync(address).ino, before);
+  },
+);
+
+test(
+  "a guard held by a live setup keeps the lock refused even when aged",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const { places } = machine();
+    const address = lockAddress(places);
+    const guard = address + ".guard";
+    t.after(() => {
+      rmSync(guard, { force: true });
+      rmSync(address, { force: true });
+    });
+    await abandonedSocket(address);
+    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "aged" }));
+    utimesSync(guard, 1, 1);
+    assert.equal(await uninstallDeps(places).lock("first"), undefined);
+    assert.ok(existsSync(guard));
+  },
+);
+
+test(
+  "a long temporary folder still fits the lock socket limit",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const { places } = machine();
+    const base = mkdtempSync(join(tmpdir(), "orchestra-long-tmp-"));
+    const long = join(base, "a".repeat(40), "b".repeat(40));
+    mkdirSync(long, { recursive: true });
+    const previous = process.env.TMPDIR;
+    process.env.TMPDIR = long;
+    t.after(() => {
+      if (previous === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previous;
+      rmSync(base, { recursive: true, force: true });
+    });
+    const address = lockAddress(places);
+    assert.ok(Buffer.byteLength(address) <= 100, address);
+    const deps = uninstallDeps(places);
+    const lease = await deps.lock("long");
+    assert.ok(lease);
+    if (lease) await deps.unlock(lease);
   },
 );
 

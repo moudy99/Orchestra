@@ -818,9 +818,8 @@ function modeOnly(line: string) {
 }
 
 function plainEntry(parts: readonly string[]) {
-  return parts.every(
-    (part, index) => part !== "." && part !== ".." && (part !== "" || index === 0),
-  );
+  const lead = parts[0] === "" ? 1 + Number(parts[1] === "") : 0;
+  return parts.slice(lead).every((part) => part !== "" && part !== "." && part !== "..");
 }
 
 function entryVersion(version: string) {

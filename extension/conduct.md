@@ -60,7 +60,7 @@ macOS or Linux: orchestra-run submit <ticket> <step> --thread <childThreadId>
 Windows:        orchestra-run.cmd submit <ticket> <step> --thread <childThreadId>
 ```
 
-Only for a confirmed failure to launch use `submit <ticket> <step> --failed`, optionally adding `--reason-file <path>`.
+Only for a confirmed failure to launch use `orchestra-run submit <ticket> <step> --failed` on macOS or Linux, or `orchestra-run.cmd submit <ticket> <step> --failed` on Windows, optionally adding `--reason-file <path>`.
 
 ### Recover pending work
 

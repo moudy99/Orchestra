@@ -3,6 +3,7 @@ import {
   appendFileSync,
   chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -421,8 +422,6 @@ function removeRequests(places: Places, items: readonly EvidenceItem[]) {
 }
 
 const leases = new Map<string, Server>();
-const guardOlderMs = 10_000;
-const guardWaitMs = 2_000;
 
 type ListenResult = Readonly<{ server: Server }> | Readonly<{ error: NodeJS.ErrnoException }>;
 
@@ -441,6 +440,10 @@ function listen(address: string): Promise<ListenResult> {
   });
 }
 
+function close(server: Server) {
+  return new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
 function occupied(address: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect(address);
@@ -453,26 +456,73 @@ function occupied(address: string): Promise<boolean> {
     };
     socket.setTimeout(1_000, () => finish(true));
     socket.once("connect", () => finish(true));
-    socket.once("error", () => finish(false));
+    socket.once("error", (error: NodeJS.ErrnoException) =>
+      finish(error.code !== "ECONNREFUSED" && error.code !== "ENOENT"),
+    );
   });
+}
+
+function lockName(places: Places) {
+  const hash = createHash("sha256").update(places.root).digest("hex");
+  return "orc-" + hash.slice(0, 24) + ".sock";
 }
 
 export function lockAddress(places: Places) {
   const hash = createHash("sha256").update(places.root).digest("hex");
   if (process.platform === "win32") return "\\\\.\\pipe\\orchestra-setup-" + hash;
-  return join(tmpdir(), "orc-" + hash.slice(0, 24) + ".sock");
+  const name = lockName(places);
+  for (const folder of [tmpdir(), "/tmp"]) {
+    const address = join(folder, name);
+    if (Buffer.byteLength(address) <= 100 && existsSync(folder)) return address;
+  }
+  return join(tmpdir(), name);
 }
 
-function tryGuard(guard: string, token: string) {
+function guardAlive(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
-    writeFileSync(guard, token, { flag: "wx" });
-    return "held";
+    process.kill(pid, 0);
+    return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "busy" : "failed";
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
-function clearGuard(guard: string) {
+type Guard = Readonly<{ pid: number; token: string }>;
+
+function guardHolder(path: string): Guard | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Guard>;
+    if (typeof parsed.pid !== "number" || typeof parsed.token !== "string") return undefined;
+    return { pid: parsed.pid, token: parsed.token };
+  } catch {
+    return undefined;
+  }
+}
+
+function guardOurs(guard: string, token: string) {
+  const holder = guardHolder(guard);
+  return holder !== undefined && holder.pid === process.pid && holder.token === token;
+}
+
+function publishGuard(guard: string, token: string) {
+  const temporary = guard + ".new-" + process.pid + "-" + randomUUID();
+  const content = JSON.stringify({ pid: process.pid, token });
+  try {
+    writeFileSync(temporary, content, { flag: "wx" });
+    linkSync(temporary, guard);
+    return "held";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "busy" : "failed";
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+function removeStaleGuard(guard: string, expected: Guard) {
+  const current = guardHolder(guard);
+  if (!current || current.token !== expected.token || current.pid !== expected.pid) return;
+  if (guardAlive(current.pid)) return;
   try {
     unlinkSync(guard);
   } catch {
@@ -480,29 +530,27 @@ function clearGuard(guard: string) {
   }
 }
 
-function releaseGuard(guard: string, token: string) {
-  try {
-    if (readFileSync(guard, "utf8") === token) unlinkSync(guard);
-  } catch {
-    // The guard is already gone.
-  }
-}
-
 async function takeGuard(guard: string) {
   const token = process.pid + ":" + randomUUID();
-  const deadline = Date.now() + guardWaitMs;
-  for (;;) {
-    const result = tryGuard(guard, token);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const result = publishGuard(guard, token);
     if (result === "held") return token;
     if (result === "failed") return undefined;
-    const info = lstatSync(guard, { throwIfNoEntry: false });
-    if (info === undefined) continue;
-    if (Date.now() - info.mtimeMs > guardOlderMs) {
-      clearGuard(guard);
-      continue;
-    }
-    if (Date.now() > deadline) return undefined;
+    const holder = guardHolder(guard);
+    if (!holder) return undefined;
+    if (guardAlive(holder.pid)) return undefined;
+    removeStaleGuard(guard, holder);
     await wait(10);
+  }
+  return undefined;
+}
+
+function releaseGuard(guard: string, token: string) {
+  if (!guardOurs(guard, token)) return;
+  try {
+    unlinkSync(guard);
+  } catch {
+    // The guard is already gone.
   }
 }
 
@@ -511,8 +559,10 @@ type Cleaned =
   | Readonly<{ kind: "retry" }>
   | Readonly<{ kind: "refused" }>;
 
-async function replaceStale(address: string): Promise<Cleaned> {
+async function replaceStale(guard: string, token: string, address: string): Promise<Cleaned> {
+  if (!guardOurs(guard, token)) return { kind: "refused" };
   if (await occupied(address)) return { kind: "refused" };
+  if (!guardOurs(guard, token)) return { kind: "refused" };
   const stale = lstatSync(address, { throwIfNoEntry: false });
   if (stale === undefined) return { kind: "retry" };
   if (!stale.isSocket()) return { kind: "refused" };
@@ -522,7 +572,12 @@ async function replaceStale(address: string): Promise<Cleaned> {
     return { kind: "refused" };
   }
   const retry = await listen(address);
-  return "server" in retry ? { kind: "lease", server: retry.server } : { kind: "refused" };
+  if (!("server" in retry)) return { kind: "refused" };
+  if (!guardOurs(guard, token)) {
+    await close(retry.server);
+    return { kind: "refused" };
+  }
+  return { kind: "lease", server: retry.server };
 }
 
 function keep(lease: string, server: Server) {
@@ -539,7 +594,7 @@ async function acquire(lease: string, address: string): Promise<string | undefin
     const token = await takeGuard(guard);
     if (!token) return undefined;
     try {
-      const cleaned = await replaceStale(address);
+      const cleaned = await replaceStale(guard, token, address);
       if (cleaned.kind === "lease") return keep(lease, cleaned.server);
       if (cleaned.kind === "refused") return undefined;
     } finally {

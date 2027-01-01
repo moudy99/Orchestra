@@ -126,3 +126,13 @@ test("the payload carries every file of the composer interface", () => {
     .filter((path) => !listed.has(path));
   assert.deepEqual(missing, []);
 });
+
+test("the conductor prompt names the POSIX and Windows launchers for every command", () => {
+  const conduct = readFileSync("extension/conduct.md", "utf8");
+  for (const command of ["resume", "stop", "start", "bind", "submit", "answer"]) {
+    assert.match(conduct, new RegExp("orchestra-run " + command + " "), command);
+    assert.match(conduct, new RegExp("orchestra-run\\.cmd " + command + " "), command);
+  }
+  assert.match(conduct, /orchestra-run submit <ticket> <step> --failed/);
+  assert.match(conduct, /orchestra-run\.cmd submit <ticket> <step> --failed/);
+});

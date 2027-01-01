@@ -163,7 +163,7 @@ function libraryMachine() {
   const local = join(base, "local");
   mkdirSync(local);
   const places: Places = {
-    root: join(local, "Orchestra"),
+    root: libraryHome(local),
     t3Home,
     hostVersion: "0.1.16",
     serverVersion: "0.1.16",
